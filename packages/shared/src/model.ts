@@ -188,9 +188,78 @@ export const directorLogEntrySchema = z.object({
 });
 export type DirectorLogEntry = z.infer<typeof directorLogEntrySchema>;
 
+// ---------- director settings ----------
+
+/**
+ * off: never wakes on its own.
+ * learning: asks before it acts and remembers each answer.
+ * autonomous: acts on what it has learned. Approval cards still stop for the user.
+ */
+export const directorModes = ["off", "learning", "autonomous"] as const;
+export type DirectorMode = (typeof directorModes)[number];
+
+export const effortLevels = ["low", "medium", "high", "xhigh"] as const;
+export type EffortLevel = (typeof effortLevels)[number];
+
+export const directorScopes = ["all", "pinned", "custom"] as const;
+export type DirectorScope = (typeof directorScopes)[number];
+
+export const limitGuards = ["off", "auto", "80", "90"] as const;
+export type LimitGuard = (typeof limitGuards)[number];
+
+export const DEFAULT_PING_MESSAGE =
+  "Review the stopped threads in your focus, pick what matters most, and unblock the obvious ones.";
+
+export const directorModelSchema = z.object({
+  model: z.string(),
+  effort: z.enum(effortLevels),
+});
+export type DirectorModel = z.infer<typeof directorModelSchema>;
+
+export const directorSettingsSchema = z.object({
+  mode: z.enum(directorModes),
+  wakeEveryMin: z.number(),
+  /** Fallback chain: the director moves down it when a model or plan hits a limit. */
+  models: z.array(directorModelSchema),
+  scope: z.enum(directorScopes),
+  /** Only read when scope is "custom". */
+  scopeBusinessIds: z.array(z.string()),
+  offerOpenThread: z.boolean(),
+  role: z.string(),
+  pingMessage: z.string(),
+  autoCompact: z.boolean(),
+  autoCompactPct: z.number(),
+  limitGuard: z.enum(limitGuards),
+});
+export type DirectorSettings = z.infer<typeof directorSettingsSchema>;
+
+export const directorLearningSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  source: z.string(),
+  createdAt: z.string(),
+});
+export type DirectorLearning = z.infer<typeof directorLearningSchema>;
+
+export const directorStatusSchema = z.object({
+  nextPingAt: z.string().nullable(),
+  lastPingAt: z.string().nullable(),
+  lastPingSummary: z.string().nullable(),
+  tokenUsageWeekPct: z.number(),
+});
+export type DirectorStatus = z.infer<typeof directorStatusSchema>;
+
+export const directorStateSchema = z.object({
+  settings: directorSettingsSchema,
+  status: directorStatusSchema,
+  learnings: z.array(directorLearningSchema),
+});
+export type DirectorState = z.infer<typeof directorStateSchema>;
+
 // ---------- snapshot ----------
 
 export const snapshotSchema = z.object({
+  director: directorStateSchema,
   businesses: z.array(businessSchema),
   agents: z.array(agentSchema),
   teams: z.array(teamSchema),

@@ -3,11 +3,13 @@ import type {
   Business,
   Card,
   DirectorLogEntry,
+  DirectorState,
   Message,
   Snapshot,
   Team,
   WorkItem,
 } from "@agentic-ops/shared";
+import { DEFAULT_PING_MESSAGE } from "@agentic-ops/shared";
 
 export const PALETTE = [
   "#6366f1",
@@ -100,7 +102,7 @@ const agents: Agent[] = [
     currentAction: null,
     color: "#6366f1",
     shape: "circle",
-    model: "claude-sonnet-4-5",
+    model: "claude-sonnet-5-5",
     tools: ["Notes", "Calendar", "Email"],
     budgetDailyUsd: 10,
     pinned: true,
@@ -118,7 +120,7 @@ const agents: Agent[] = [
     currentAction: "Holding a draft for you",
     color: "#ec4899",
     shape: "squircle",
-    model: "claude-haiku-4-5",
+    model: "claude-haiku-5-5",
     tools: ["Email", "Calendar"],
     budgetDailyUsd: 3,
     pinned: true,
@@ -136,7 +138,7 @@ const agents: Agent[] = [
     currentAction: null,
     color: "#14b8a6",
     shape: "hex",
-    model: "claude-haiku-4-5",
+    model: "claude-haiku-5-5",
     tools: ["Search", "Notes"],
     budgetDailyUsd: 2,
     pinned: false,
@@ -154,7 +156,7 @@ const agents: Agent[] = [
     currentAction: null,
     color: "#f97316",
     shape: "squircle",
-    model: "claude-sonnet-4-5",
+    model: "claude-sonnet-5-5",
     tools: ["GitHub", "Shell", "Files"],
     budgetDailyUsd: 5,
     pinned: false,
@@ -172,7 +174,7 @@ const agents: Agent[] = [
     currentAction: "Redrawing the pricing table",
     color: "#a855f7",
     shape: "circle",
-    model: "claude-sonnet-4-5",
+    model: "claude-sonnet-5-5",
     tools: ["Figma", "Files"],
     budgetDailyUsd: 4,
     pinned: false,
@@ -190,7 +192,7 @@ const agents: Agent[] = [
     currentAction: "Waiting on a deploy retry",
     color: "#f43f5e",
     shape: "hex",
-    model: "claude-sonnet-4-5",
+    model: "claude-sonnet-5-5",
     tools: ["GitHub", "Shell", "Browser"],
     budgetDailyUsd: 4,
     pinned: false,
@@ -208,7 +210,7 @@ const agents: Agent[] = [
     currentAction: null,
     color: "#eab308",
     shape: "circle",
-    model: "claude-haiku-4-5",
+    model: "claude-haiku-5-5",
     tools: ["Email", "Browser", "Files"],
     budgetDailyUsd: 3,
     pinned: false,
@@ -429,8 +431,63 @@ const directorLog: DirectorLogEntry[] = [
   },
 ];
 
+const LEARNING_TEXTS: [string, string][] = [
+  ["Retry a failed staging deploy once before asking. Never retry production.", "Omar, checkout crash"],
+  ["Client emails always wait for me, however small the change.", "Jenny, Acme follow-up"],
+  ["Ideas older than two days get queued, not left sitting.", "Diego, Q3 harvest report"],
+  ["Don't nudge a bot that reported progress in the last hour.", "Priya, security review prep"],
+  ["Anything that spends more than $20 needs my approval first.", "Acme Launch"],
+  ["Golden Road copy says guests or customers.", "Diego, tasting room page"],
+  ["Calendar holds are fine to place. Sending invites is not.", "Jenny, interview scheduling"],
+  ["If two bots are blocked on the same thing, tell me once.", "Acme Launch"],
+];
+
+const director: DirectorState = {
+  settings: {
+    mode: "learning",
+    wakeEveryMin: 15,
+    models: [
+      { model: "claude-opus-5-5", effort: "xhigh" },
+      { model: "claude-sonnet-5-5", effort: "high" },
+      { model: "gpt-5.2", effort: "high" },
+    ],
+    scope: "pinned",
+    scopeBusinessIds: [],
+    offerOpenThread: true,
+    role: [
+      "You are the Director.",
+      "You keep the rest of the roster moving on work the user already asked for.",
+      "",
+      "On each ping you get the stopped threads in your focus. Pick the ones that matter most, read them, and either unblock the bot, retry what failed, or leave it for the user with a reason.",
+      "",
+      "Never approve something on the user's behalf. If a thread is waiting on a card, escalate it and move on.",
+    ].join("\n"),
+    pingMessage: DEFAULT_PING_MESSAGE,
+    autoCompact: true,
+    autoCompactPct: 70,
+    limitGuard: "off",
+  },
+  status: {
+    nextPingAt: null,
+    lastPingAt: ago(95 * MIN),
+    lastPingSummary: "Woke to pick from 4 threads",
+    tokenUsageWeekPct: 12,
+  },
+  learnings: LEARNING_TEXTS.map(([text, source], index) => ({
+    id: `l${index + 1}`,
+    text,
+    source,
+    createdAt: ago((index + 2) * 9 * HOUR),
+  })),
+};
+
 export function seedSnapshot(): Snapshot {
   return {
+    director: {
+      settings: { ...director.settings, models: director.settings.models.map((m) => ({ ...m })) },
+      status: { ...director.status },
+      learnings: director.learnings.map((l) => ({ ...l })),
+    },
     businesses: businesses.map((b) => ({ ...b })),
     agents: agents.map((a) => ({ ...a, tools: [...a.tools] })),
     teams: teams.map((t) => ({ ...t, memberAgentIds: [...t.memberAgentIds] })),

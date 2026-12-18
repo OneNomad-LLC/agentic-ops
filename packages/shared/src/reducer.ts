@@ -50,6 +50,21 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "director_log":
         s = { ...s, directorLog: [ev.entry, ...s.directorLog] };
         break;
+      case "director_settings":
+        s = { ...s, director: { ...s.director, settings: ev.settings } };
+        break;
+      case "director_status":
+        s = { ...s, director: { ...s.director, status: ev.status } };
+        break;
+      case "learning_removed":
+        s = {
+          ...s,
+          director: { ...s.director, learnings: s.director.learnings.filter((l) => l.id !== ev.learningId) },
+        };
+        break;
+      case "thread_cleared":
+        s = { ...s, threads: s.threads.filter((message) => message.threadId !== ev.threadId) };
+        break;
     }
   }
   return s;

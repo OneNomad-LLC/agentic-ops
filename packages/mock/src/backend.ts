@@ -5,6 +5,7 @@ import type {
   Card,
   CreateAgentInput,
   DirectorLogEntry,
+  DirectorSettings,
   Message,
   OpsBackend,
   OpsEvent,
@@ -88,6 +89,7 @@ export function createMockBackend(): OpsBackend {
   const listeners = new Set<(events: OpsEvent[]) => void>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let scans = 0;
+  let pingTimer: ReturnType<typeof setTimeout> | null = null;
 
   function emit(...events: OpsEvent[]) {
     snap = applyEvents(snap, events);
@@ -350,6 +352,62 @@ export function createMockBackend(): OpsBackend {
     ];
   }
 
+  function setStatus(patch: Partial<Snapshot["director"]["status"]>) {
+    emit({ type: "director_status", status: { ...snap.director.status, ...patch } });
+  }
+
+  function schedulePing() {
+    if (pingTimer) clearTimeout(pingTimer);
+    pingTimer = null;
+    const { mode, wakeEveryMin } = snap.director.settings;
+    if (mode === "off") {
+      setStatus({ nextPingAt: null });
+      return;
+    }
+    const ms = Math.max(1, wakeEveryMin) * 60_000;
+    setStatus({ nextPingAt: new Date(Date.now() + ms).toISOString() });
+    pingTimer = setTimeout(() => wake("timer"), ms);
+  }
+
+  function wake(reason: "timer" | "manual") {
+    const d = director();
+    if (!d) return;
+    const stopped = snap.agents.filter((a) => a.state === "waiting" || a.state === "blocked").length;
+    emit({
+      type: "message_upsert",
+      message: eventMessage(d.id, reason === "timer" ? "Woke on the timer" : "Woke on your ping"),
+    });
+    setStatus({
+      lastPingAt: nowIso(),
+      lastPingSummary: `Woke to pick from ${stopped} stopped ${stopped === 1 ? "thread" : "threads"}`,
+    });
+    runScan();
+    schedulePing();
+  }
+
+  function runScan() {
+    const d = director();
+    if (!d) return;
+    scans += 1;
+    setState(d.id, "thinking", "Scanning your focus");
+    const steps = scanPlan();
+    let elapsed = 0;
+    for (const step of steps) {
+      elapsed += step.delay;
+      const at = elapsed;
+      after(at, () => {
+        if (step.entry) emit({ type: "director_log", entry: step.entry });
+        step.effect?.();
+      });
+    }
+    const summaryStep = steps.find((s) => s.summary);
+    if (summaryStep) {
+      after(elapsed + 400, () => streamAgent(d, summaryStep.summary ?? ""));
+    }
+  }
+
+  schedulePing();
+
   return {
     snapshot() {
       return snap;
@@ -450,24 +508,29 @@ export function createMockBackend(): OpsBackend {
     },
 
     runDirectorScan() {
+      runScan();
+    },
+
+    pingDirector() {
+      wake("manual");
+    },
+
+    updateDirectorSettings(patch: Partial<DirectorSettings>) {
+      const prev = snap.director.settings;
+      const settings = { ...prev, ...patch };
+      emit({ type: "director_settings", settings });
+      if (settings.mode !== prev.mode || settings.wakeEveryMin !== prev.wakeEveryMin) schedulePing();
+    },
+
+    removeDirectorLearning(learningId: string) {
+      emit({ type: "learning_removed", learningId });
+    },
+
+    resetDirectorChat() {
       const d = director();
       if (!d) return;
-      scans += 1;
-      setState(d.id, "thinking", "Scanning your focus");
-      const steps = scanPlan();
-      let elapsed = 0;
-      for (const step of steps) {
-        elapsed += step.delay;
-        const at = elapsed;
-        after(at, () => {
-          if (step.entry) emit({ type: "director_log", entry: step.entry });
-          step.effect?.();
-        });
-      }
-      const summaryStep = steps.find((s) => s.summary);
-      if (summaryStep) {
-        after(elapsed + 400, () => streamAgent(d, summaryStep.summary ?? ""));
-      }
+      emit({ type: "thread_cleared", threadId: d.id });
+      emit({ type: "message_upsert", message: eventMessage(d.id, "Chat reset. Learnings and settings kept.") });
     },
 
     spawnTeam(input: SpawnTeamInput): Team {
@@ -485,7 +548,7 @@ export function createMockBackend(): OpsBackend {
         currentAction: null,
         color: PALETTE[(snap.agents.length + index) % PALETTE.length] ?? "#6366f1",
         shape: AVATAR_SHAPES[index % AVATAR_SHAPES.length] ?? "circle",
-        model: "claude-sonnet-4-5",
+        model: "claude-sonnet-5-5",
         tools: ["Browser", "Shell", "Files"],
         budgetDailyUsd: Math.max(1, Math.round(input.budgetSliceUsd / Math.max(1, input.roles.length))),
         pinned: false,
