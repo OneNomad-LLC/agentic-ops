@@ -37,7 +37,7 @@ export function TeamsView({ selectedTeamId }: { selectedTeamId: string | null })
         <div className="border-b border-line px-4 py-3">
           <button
             onClick={() => setSpawnTeamOpen(true)}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[12.5px] font-medium text-white hover:bg-accent-ink"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[12.5px] font-medium text-white hover:bg-accent-hover"
           >
             <Plus className="h-3.5 w-3.5" /> New team
           </button>

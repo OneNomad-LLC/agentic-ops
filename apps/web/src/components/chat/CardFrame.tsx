@@ -11,14 +11,15 @@ import {
 } from "lucide-react";
 import type { Agent, Card } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { tint } from "../../lib/states";
 import { fmtClock } from "../../lib/time";
 import { backend } from "../../state/backend";
 import { MiniAvatar } from "../avatar/AgentAvatar";
 
 const RISK_META = {
-  low: { label: "Low risk", color: "#059669", soft: "#e5f5ef" },
-  medium: { label: "Medium risk", color: "#d97706", soft: "#fdf3e3" },
-  high: { label: "High risk", color: "#e11d48", soft: "#fde8ec" },
+  low: { label: "Low risk", color: "#059669" },
+  medium: { label: "Medium risk", color: "#d97706" },
+  high: { label: "High risk", color: "#e11d48" },
 } as const;
 
 function DecidedChip({ status, at, note }: { status: string; at: string | null; note?: string | null }) {
@@ -27,7 +28,7 @@ function DecidedChip({ status, at, note }: { status: string; at: string | null; 
     <span
       className={cn(
         "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
-        approved ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
+        approved ? "bg-good-bg text-good-ink" : "bg-bad-bg text-bad-ink",
       )}
     >
       {approved ? <Send className="h-3 w-3" /> : <X className="h-3 w-3" />}
@@ -51,8 +52,8 @@ export function CardFrame({ card, agents }: { card: Card; agents: Agent[] }) {
           <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />
           <span className="min-w-0 truncate text-[13px] font-semibold">{card.title}</span>
           <span
-            className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-            style={{ background: risk.soft, color: risk.color }}
+            className="tint shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+            style={tint(risk.color)}
           >
             {risk.label}
           </span>
@@ -75,7 +76,7 @@ export function CardFrame({ card, agents }: { card: Card; agents: Agent[] }) {
             </button>
             <button
               onClick={() => backend.decideCard(card.id, "approved")}
-              className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-ink"
+              className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
             >
               Approve
             </button>
@@ -120,7 +121,7 @@ export function CardFrame({ card, agents }: { card: Card; agents: Agent[] }) {
             </button>
             <button
               onClick={() => backend.decideCard(card.id, "approved")}
-              className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-ink"
+              className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
         >
               Send
             </button>

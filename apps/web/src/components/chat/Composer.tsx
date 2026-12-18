@@ -47,7 +47,7 @@ export function Composer({ agent }: { agent: Agent }) {
         <button
           title={`Mention @${agent.name}`}
           onClick={() => setText((t) => (t && !t.endsWith(" ") ? `${t}@${agent.name} ` : `${t}@${agent.name} `))}
-          className="rounded-lg p-1.5 text-ink-faint hover:bg-black/[0.05] hover:text-ink"
+          className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
         >
           <AtSign className="h-4 w-4" />
         </button>
@@ -56,7 +56,7 @@ export function Composer({ agent }: { agent: Agent }) {
           disabled={!text.trim()}
           className={cn(
             "rounded-lg p-1.5 transition-colors",
-            text.trim() ? "bg-accent text-white hover:bg-accent-ink" : "text-ink-faint",
+            text.trim() ? "bg-accent text-white hover:bg-accent-hover" : "text-ink-faint",
           )}
         >
           <ArrowUp className="h-4 w-4" />

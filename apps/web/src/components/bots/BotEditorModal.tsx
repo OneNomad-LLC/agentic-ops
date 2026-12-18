@@ -26,7 +26,7 @@ export function BotEditorModal() {
   const [businessId, setBusinessId] = useState<string>("");
   const [color, setColor] = useState(AGENT_PALETTE[0] ?? "#6366f1");
   const [shape, setShape] = useState<AvatarShape>("circle");
-  const [model, setModel] = useState(MODELS[0] ?? "claude-sonnet-4-5");
+  const [model, setModel] = useState("claude-sonnet-5-5");
   const [tools, setTools] = useState<string[]>(["Browser", "Files"]);
   const [budget, setBudget] = useState("10");
 
@@ -178,7 +178,7 @@ export function BotEditorModal() {
           <button
             onClick={create}
             disabled={!canCreate}
-            className="rounded-lg bg-accent px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-accent-ink disabled:opacity-40"
+            className="rounded-lg bg-accent px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-accent-hover disabled:opacity-40"
           >
             Create bot
           </button>

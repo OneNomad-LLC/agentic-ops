@@ -51,7 +51,7 @@ function EventMessage({ message }: { message: Extract<Message, { kind: "event" }
       <span
         className={cn(
           "text-[11.5px]",
-          message.tone === "good" ? "text-st-done" : message.tone === "warn" ? "text-amber-700" : "text-ink-faint",
+          message.tone === "good" ? "text-st-done" : message.tone === "warn" ? "text-warn-ink" : "text-ink-faint",
         )}
       >
         {message.text}

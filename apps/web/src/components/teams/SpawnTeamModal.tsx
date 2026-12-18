@@ -146,7 +146,7 @@ export function SpawnTeamModal() {
           <button
             onClick={spawn}
             disabled={!canSpawn}
-            className="rounded-lg bg-accent px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-accent-ink disabled:opacity-40"
+            className="rounded-lg bg-accent px-3.5 py-2 text-[12.5px] font-medium text-white hover:bg-accent-hover disabled:opacity-40"
           >
             Spawn team
           </button>

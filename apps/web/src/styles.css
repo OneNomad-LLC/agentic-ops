@@ -11,8 +11,21 @@
   --color-ink-soft: #67677a;
   --color-ink-faint: #9d9dae;
   --color-accent: #5457d6;
+  --color-accent-hover: #4346c2;
   --color-accent-soft: #eeeefc;
   --color-accent-ink: #3d3fb0;
+  --color-hover: rgb(0 0 0 / 0.045);
+  --color-chip: #ececf1;
+  --color-chip-on: #1d1d25;
+  --color-chip-on-ink: #ffffff;
+
+  --color-warn-bg: #fffbeb;
+  --color-warn-line: #fde68a;
+  --color-warn-ink: #92400e;
+  --color-good-bg: #ecfdf5;
+  --color-good-ink: #047857;
+  --color-bad-bg: #fff1f2;
+  --color-bad-ink: #be123c;
 
   --color-st-idle: #9d9dae;
   --color-st-thinking: #d97706;
@@ -20,6 +33,54 @@
   --color-st-waiting: #7c3aed;
   --color-st-blocked: #e11d48;
   --color-st-done: #059669;
+}
+
+:root {
+  color-scheme: light;
+  --scrollbar: #c9c9d4;
+  --shimmer-a: #ececf1;
+  --shimmer-b: #f7f7fa;
+  --tint-bg: 13%;
+  --tint-lift: 0%;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #161618;
+  --color-panel: #1e1e21;
+  --color-line: #2f2f35;
+  --color-ink: #ececf0;
+  --color-ink-soft: #a5a5b3;
+  --color-ink-faint: #70707f;
+  --color-accent: #6b6ef0;
+  --color-accent-hover: #7f82f6;
+  --color-accent-soft: #2a2b4d;
+  --color-accent-ink: #b9bbff;
+  --color-hover: rgb(255 255 255 / 0.06);
+  --color-chip: #2c2c31;
+  --color-chip-on: #e6e6ea;
+  --color-chip-on-ink: #17171a;
+
+  --color-warn-bg: #2e2510;
+  --color-warn-line: #57431a;
+  --color-warn-ink: #f5c66b;
+  --color-good-bg: #10291f;
+  --color-good-ink: #5fd3a4;
+  --color-bad-bg: #2f141b;
+  --color-bad-ink: #fb8ba0;
+
+  --color-st-idle: #70707f;
+  --color-st-thinking: #f0a53a;
+  --color-st-working: #6ba0f7;
+  --color-st-waiting: #a98bf5;
+  --color-st-blocked: #f76b85;
+  --color-st-done: #3fc493;
+
+  --scrollbar: #3d3d45;
+  --shimmer-a: #26262b;
+  --shimmer-b: #303036;
+  --tint-bg: 20%;
+  --tint-lift: 38%;
 }
 
 html,
@@ -31,11 +92,18 @@ body,
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  background: var(--color-canvas);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #c9c9d4 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+/* A pill tinted from one colour: set --tint on the element. */
+.tint {
+  background: color-mix(in srgb, var(--tint) var(--tint-bg), transparent);
+  color: color-mix(in srgb, var(--tint), white var(--tint-lift));
 }
 
 /* ---------- avatar state motion ---------- */
@@ -218,7 +286,7 @@ body {
 }
 
 .shimmer {
-  background: linear-gradient(90deg, #ececf1 25%, #f7f7fa 50%, #ececf1 75%);
+  background: linear-gradient(90deg, var(--shimmer-a) 25%, var(--shimmer-b) 50%, var(--shimmer-a) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
 }

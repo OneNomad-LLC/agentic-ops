@@ -6,7 +6,24 @@ export type View =
   | { kind: "teams"; teamId: string | null }
   | { kind: "board" };
 
+export type Theme = "light" | "dark";
+
+function initialTheme(): Theme {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {
+    // private mode: the choice just won't persist
+  }
+}
+
 interface UiState {
+  theme: Theme;
+  toggleTheme: () => void;
   view: View;
   setView: (view: View) => void;
   computerAgentId: string | null;
@@ -22,6 +39,13 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set) => ({
+  theme: initialTheme(),
+  toggleTheme: () =>
+    set((state) => {
+      const theme: Theme = state.theme === "dark" ? "light" : "dark";
+      applyTheme(theme);
+      return { theme };
+    }),
   view: { kind: "chat", agentId: "a_kenji" },
   setView: (view) => set({ view }),
   computerAgentId: null,

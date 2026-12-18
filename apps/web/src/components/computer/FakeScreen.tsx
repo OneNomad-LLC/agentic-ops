@@ -5,7 +5,7 @@ export function FakeScreen({ agent, big = false }: { agent: Agent; big?: boolean
   return (
     <div
       className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-line"
-      style={{ background: `linear-gradient(160deg, ${agent.color}26, ${agent.color}0f 45%, #f3f3f7)` }}
+      style={{ background: `linear-gradient(160deg, ${agent.color}26, ${agent.color}0f 45%, var(--color-canvas))` }}
     >
       <div
         className="pointer-events-none absolute -left-10 -top-16 h-48 w-48 rounded-full blur-3xl"
@@ -18,11 +18,11 @@ export function FakeScreen({ agent, big = false }: { agent: Agent; big?: boolean
 
       <div
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-white/60 bg-white/85 shadow-lg backdrop-blur",
+          "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line/60 bg-panel/85 shadow-lg backdrop-blur",
           big ? "m-6" : "m-3",
         )}
       >
-        <div className="flex items-center gap-1.5 border-b border-line/70 bg-white/70 px-3 py-2">
+        <div className="flex items-center gap-1.5 border-b border-line/70 bg-panel/70 px-3 py-2">
           <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />

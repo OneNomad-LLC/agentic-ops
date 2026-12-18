@@ -7,9 +7,11 @@ import {
   KanbanSquare,
   MoreHorizontal,
   Monitor,
+  Moon,
   Pin,
   PinOff,
   Radar,
+  Sun,
   Users,
 } from "lucide-react";
 import type { Agent, Snapshot } from "@agentic-ops/shared";
@@ -32,7 +34,7 @@ function AgentMenu({ agent }: { agent: Agent }) {
         onClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <button className="rounded-md p-1 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/[0.06] hover:text-ink">
+        <button className="rounded-md p-1 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-ink">
           <MoreHorizontal className="h-3.5 w-3.5" />
         </button>
       </DropdownMenu.Trigger>
@@ -89,7 +91,7 @@ function AgentRow({ agent }: { agent: Agent }) {
     <div
       className={cn(
         "group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors",
-        active ? "bg-accent-soft" : "hover:bg-black/[0.04]",
+        active ? "bg-accent-soft" : "hover:bg-hover",
       )}
     >
       <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => setView({ kind: "chat", agentId: agent.id })} title={subtitle}>
@@ -144,6 +146,8 @@ export function Sidebar() {
   const setView = useUi((s) => s.setView);
   const setSpawnTeamOpen = useUi((s) => s.setSpawnTeamOpen);
   const setBotEditorOpen = useUi((s) => s.setBotEditorOpen);
+  const theme = useUi((s) => s.theme);
+  const toggleTheme = useUi((s) => s.toggleTheme);
   const [showHidden, setShowHidden] = useState(false);
 
   if (!snap) return <aside className="w-72 shrink-0 border-r border-line bg-panel" />;
@@ -169,13 +173,20 @@ export function Sidebar() {
           <Radar className="h-4 w-4" />
         </span>
         <span className="text-[14px] font-semibold tracking-tight">Agentic Ops</span>
+        <button
+          onClick={toggleTheme}
+          title={theme === "dark" ? "Switch to light" : "Switch to dark"}
+          className="ml-auto rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
+        >
+          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
       </div>
 
       {/* waiting on you */}
       {firstPending && firstPendingAgent && (
         <button
           onClick={() => setView({ kind: "chat", agentId: firstPendingAgent.id })}
-          className="mx-3 mb-1 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-left text-[12px] text-amber-800 hover:bg-amber-100"
+          className="mx-3 mb-1 flex items-center gap-2 rounded-lg border border-warn-line bg-warn-bg px-2.5 py-1.5 text-left text-[12px] text-warn-ink hover:brightness-95"
         >
           <Bell className="h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">
@@ -253,7 +264,7 @@ export function Sidebar() {
           onClick={() => setView({ kind: "teams", teamId: null })}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium",
-            view.kind === "teams" ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-black/[0.04] hover:text-ink",
+            view.kind === "teams" ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
           )}
         >
           <Users className="h-4 w-4" /> Teams
@@ -263,7 +274,7 @@ export function Sidebar() {
           onClick={() => setView({ kind: "board" })}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium",
-            view.kind === "board" ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-black/[0.04] hover:text-ink",
+            view.kind === "board" ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
           )}
         >
           <KanbanSquare className="h-4 w-4" /> Work board
@@ -272,7 +283,7 @@ export function Sidebar() {
         <div className="mt-1 flex gap-1.5 px-1 pb-1">
           <button
             onClick={() => setBotEditorOpen(true)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-ink"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
           >
             <Bot className="h-3.5 w-3.5" /> New bot
           </button>

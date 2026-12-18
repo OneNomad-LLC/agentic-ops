@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Radar } from "lucide-react";
 import type { DirectorLogEntry } from "@agentic-ops/shared";
@@ -10,58 +10,35 @@ import { AgentAvatar } from "../avatar/AgentAvatar";
 import { StateBadge } from "../common/StateBadge";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
+import { DirectorSettings, NextPing } from "./DirectorSettings";
+import { tint } from "../../lib/states";
 
-const ACTION_META: Record<DirectorLogEntry["action"], { color: string; soft: string }> = {
-  checked: { color: "#64748b", soft: "#f1f5f9" },
-  unblocked: { color: "#059669", soft: "#e5f5ef" },
-  retried: { color: "#0ea5e9", soft: "#e6f6fd" },
-  nudged: { color: "#d97706", soft: "#fdf3e3" },
-  escalated: { color: "#7c3aed", soft: "#f1eafc" },
-  skipped: { color: "#9d9dae", soft: "#f0f0f4" },
+const ACTION_META: Record<DirectorLogEntry["action"], { color: string }> = {
+  checked: { color: "#64748b" },
+  unblocked: { color: "#059669" },
+  retried: { color: "#0ea5e9" },
+  nudged: { color: "#d97706" },
+  escalated: { color: "#7c3aed" },
+  skipped: { color: "#9d9dae" },
 };
+
+const TAB_LABEL = { agent: "Agent", logs: "Logs", settings: "Settings" } as const;
 
 function ActionBadge({ action }: { action: DirectorLogEntry["action"] }) {
   const meta = ACTION_META[action];
   return (
     <span
-      className="inline-block w-[74px] shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-medium"
-      style={{ background: meta.soft, color: meta.color }}
+      className="tint inline-block w-[74px] shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-medium"
+      style={tint(meta.color)}
     >
       {action}
     </span>
   );
 }
 
-function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
-  return (
-    <button onClick={onToggle} className="flex items-center gap-2 text-[12px] text-ink-soft" title={label}>
-      <span
-        className={cn(
-          "relative h-4.5 w-8 rounded-full transition-colors",
-          on ? "bg-accent" : "bg-black/15",
-        )}
-        style={{ height: 18, width: 32 }}
-      >
-        <span
-          className="absolute top-[2px] h-3.5 w-3.5 rounded-full bg-white shadow transition-all"
-          style={{ left: on ? 15 : 2 }}
-        />
-      </span>
-      Auto-scan
-    </button>
-  );
-}
-
 export function DirectorView() {
   const snap = useSnapshot();
   const [tab, setTab] = useState("agent");
-  const [autoScan, setAutoScan] = useState(true);
-
-  useEffect(() => {
-    if (!autoScan) return;
-    const id = setInterval(() => backend.runDirectorScan(), 90_000);
-    return () => clearInterval(id);
-  }, [autoScan]);
 
   const director = snap?.agents.find((a) => a.kind === "director");
   const messages = snap?.threads.filter((m) => m.threadId === director?.id) ?? [];
@@ -83,10 +60,19 @@ export function DirectorView() {
           </div>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <Switch on={autoScan} onToggle={() => setAutoScan((v) => !v)} label="Scan every 90 seconds" />
+          <button
+            onClick={() => setTab("settings")}
+            title="Director settings"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-ink-soft hover:bg-hover hover:text-ink"
+          >
+            <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] font-medium capitalize text-ink">
+              {snap.director.settings.mode}
+            </span>
+            <NextPing nextPingAt={snap.director.status.nextPingAt} />
+          </button>
           <button
             onClick={() => backend.runDirectorScan()}
-            className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-ink"
+            className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
           >
             <Radar className="h-3.5 w-3.5" /> Run scan
           </button>
@@ -95,7 +81,7 @@ export function DirectorView() {
 
       <Tabs.Root value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
         <Tabs.List className="flex gap-1 border-b border-line bg-panel px-5">
-          {(["agent", "logs"] as const).map((value) => (
+          {(["agent", "logs", "settings"] as const).map((value) => (
             <Tabs.Trigger
               key={value}
               value={value}
@@ -103,7 +89,7 @@ export function DirectorView() {
                 "border-b-2 border-transparent px-3 pb-2 pt-2.5 text-[13px] font-medium text-ink-soft outline-none hover:text-ink data-[state=active]:border-accent data-[state=active]:text-accent-ink",
               )}
             >
-              {value === "agent" ? "Agent" : "Logs"}
+              {TAB_LABEL[value]}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
@@ -137,6 +123,10 @@ export function DirectorView() {
               )}
             </ul>
           </div>
+        </Tabs.Content>
+
+        <Tabs.Content value="settings" className="flex min-h-0 flex-1 outline-none">
+          <DirectorSettings snap={snap} director={director} />
         </Tabs.Content>
       </Tabs.Root>
     </div>

@@ -28,7 +28,7 @@ function WaitingBar({ count, card }: { count: number; card: Card }) {
         const scroller = document.querySelector("[data-chat-scroller]");
         scroller?.querySelector(`[data-card="${card.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       }}
-      className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-left text-[12.5px] text-amber-800 hover:bg-amber-100"
+      className="flex items-center gap-2 border-b border-warn-line bg-warn-bg px-5 py-2 text-left text-[12.5px] text-warn-ink hover:brightness-95"
     >
       <Bell className="h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate">
