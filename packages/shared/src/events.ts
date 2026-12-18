@@ -1,18 +1,29 @@
 import { z } from "zod";
 import {
+  activityEntrySchema,
   agentSchema,
   agentStateSchema,
-  businessSchema,
   cardSchema,
+  connectionSchema,
   directorLogEntrySchema,
   directorSettingsSchema,
   directorStatusSchema,
+  fileEntrySchema,
+  folderSchema,
   messageSchema,
+  noteSchema,
+  routineSchema,
+  ruleSchema,
   teamSchema,
+  teamTemplateSchema,
   workItemSchema,
+  workspaceSchema,
 } from "./model";
 
+const removed = <T extends string>(type: T) => z.object({ type: z.literal(type), id: z.string() });
+
 export const opsEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("workspace"), workspace: workspaceSchema }),
   z.object({ type: z.literal("agent_upsert"), agent: agentSchema }),
   z.object({
     type: z.literal("agent_state"),
@@ -20,16 +31,26 @@ export const opsEventSchema = z.discriminatedUnion("type", [
     state: agentStateSchema,
     currentAction: z.string().nullable(),
   }),
-  z.object({ type: z.literal("business_upsert"), business: businessSchema }),
+  z.object({ type: z.literal("folder_upsert"), folder: folderSchema }),
   z.object({ type: z.literal("team_upsert"), team: teamSchema }),
+  z.object({ type: z.literal("template_upsert"), template: teamTemplateSchema }),
   z.object({ type: z.literal("work_item_upsert"), item: workItemSchema }),
+  z.object({ type: z.literal("routine_upsert"), routine: routineSchema }),
+  removed("routine_removed"),
   z.object({ type: z.literal("card_upsert"), card: cardSchema }),
+  z.object({ type: z.literal("rule_upsert"), rule: ruleSchema }),
+  removed("rule_removed"),
   z.object({ type: z.literal("message_upsert"), message: messageSchema }),
   z.object({ type: z.literal("text_delta"), messageId: z.string(), text: z.string() }),
+  z.object({ type: z.literal("thread_cleared"), threadId: z.string() }),
+  z.object({ type: z.literal("note_upsert"), note: noteSchema }),
+  removed("note_removed"),
+  z.object({ type: z.literal("file_upsert"), file: fileEntrySchema }),
+  z.object({ type: z.literal("connection_upsert"), connection: connectionSchema }),
+  z.object({ type: z.literal("activity"), entry: activityEntrySchema }),
   z.object({ type: z.literal("director_log"), entry: directorLogEntrySchema }),
   z.object({ type: z.literal("director_settings"), settings: directorSettingsSchema }),
   z.object({ type: z.literal("director_status"), status: directorStatusSchema }),
-  z.object({ type: z.literal("learning_removed"), learningId: z.string() }),
-  z.object({ type: z.literal("thread_cleared"), threadId: z.string() }),
+  removed("learning_removed"),
 ]);
 export type OpsEvent = z.infer<typeof opsEventSchema>;

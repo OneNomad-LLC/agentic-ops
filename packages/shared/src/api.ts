@@ -1,29 +1,29 @@
-import type { Agent, DirectorSettings, OpsEvent, Snapshot, Team, WorkStatus } from "./index";
+import type { Agent, DirectorSettings, Note, OpsEvent, Snapshot, Team, WorkStatus, Workspace } from "./index";
 
-export interface SpawnRoleInput {
-  name: string;
-  title: string;
+export interface CreateTeamInput {
+  /** A team starts from a first message. The Director staffs it from this. */
+  firstMessage: string;
+  name?: string;
+  folderId?: string | null;
+  templateId?: string | null;
 }
 
-export interface SpawnTeamInput {
-  businessId: string;
-  name: string;
-  goal: string;
-  budgetSliceUsd: number;
-  roles: SpawnRoleInput[];
+export interface DecideCardOptions {
+  note?: string;
+  /** Save a standing rule so this kind of card is allowed from now on. */
+  always?: boolean;
+  /** The owner's edit. What runs is this, not the original. */
+  editedPayload?: string;
 }
 
-export interface CreateAgentInput {
-  name: string;
-  title: string;
-  kind: Agent["kind"];
-  businessId: string | null;
-  color: string;
-  shape: Agent["shape"];
-  model: string;
-  tools: string[];
-  budgetDailyUsd: number | null;
-}
+export type TeamPatch = Partial<
+  Pick<
+    Team,
+    "name" | "goal" | "folderId" | "status" | "paused" | "pinned" | "priority" | "workerCap" | "budgetMonthlyUsd" | "planShareLimitPct"
+  >
+>;
+
+export type AgentPatch = Partial<Pick<Agent, "name" | "title" | "icon" | "color" | "model">>;
 
 /**
  * The backend contract. The mock implements it today; the server will
@@ -32,18 +32,39 @@ export interface CreateAgentInput {
 export interface OpsBackend {
   snapshot(): Snapshot;
   subscribe(listener: (events: OpsEvent[]) => void): () => void;
+
+  /** agentId is a member or the Director. Workers are never messaged. */
   sendMessage(agentId: string, text: string): void;
-  decideCard(cardId: string, decision: "approved" | "rejected", note?: string): void;
-  /** Zero-token pass over the threads in focus. Logs what it found. */
+  stopTurn(agentId: string): void;
+
+  decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;
+  removeRule(ruleId: string): void;
+
+  createTeam(input: CreateTeamInput): Team;
+  updateTeam(teamId: string, patch: TeamPatch): void;
+  saveTeamAsTemplate(teamId: string, name: string): void;
+  updateAgent(agentId: string, patch: AgentPatch): void;
+  /** Make a worker a permanent member of its team. */
+  promoteWorker(agentId: string): void;
+
+  addWorkItem(teamId: string, title: string): void;
+  moveWorkItem(itemId: string, status: WorkStatus): void;
+
+  setRoutinePaused(routineId: string, paused: boolean): void;
+  removeRoutine(routineId: string): void;
+
+  saveNote(note: Pick<Note, "teamId" | "title" | "body"> & { id?: string }): void;
+  removeNote(noteId: string): void;
+
+  setConnectionGranted(connectionId: string, teamId: string, granted: boolean): void;
+
+  updateWorkspace(patch: Partial<Workspace>): void;
+
+  /** Zero-token pass over the teams in focus. Logs what it found. */
   runDirectorScan(): void;
-  /** Wake the director now with the ping message, instead of waiting for the timer. */
+  /** Wake the Director now with the ping message, instead of waiting for the timer. */
   pingDirector(): void;
   updateDirectorSettings(patch: Partial<DirectorSettings>): void;
   removeDirectorLearning(learningId: string): void;
   resetDirectorChat(): void;
-  spawnTeam(input: SpawnTeamInput): Team;
-  createAgent(input: CreateAgentInput): Agent;
-  moveWorkItem(itemId: string, status: WorkStatus): void;
-  setAgentPinned(agentId: string, pinned: boolean): void;
-  setAgentHidden(agentId: string, hidden: boolean): void;
 }
