@@ -1,15 +1,24 @@
 import { create } from "zustand";
 
+export const TEAM_TABS = ["chat", "workers", "work", "files", "notes", "access", "budget", "routines"] as const;
+export type TeamTab = (typeof TEAM_TABS)[number];
+
 export type View =
-  | { kind: "chat"; agentId: string }
   | { kind: "director" }
-  | { kind: "teams"; teamId: string | null }
-  | { kind: "board" };
+  | { kind: "team"; teamId: string; memberId?: string; tab?: TeamTab }
+  | { kind: "inbox" }
+  | { kind: "board" }
+  | { kind: "teams" }
+  | { kind: "usage" }
+  | { kind: "activity" }
+  | { kind: "connections" }
+  | { kind: "routines" }
+  | { kind: "search" };
 
 export type Theme = "light" | "dark";
 
 function initialTheme(): Theme {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 function applyTheme(theme: Theme) {
@@ -26,16 +35,17 @@ interface UiState {
   toggleTheme: () => void;
   view: View;
   setView: (view: View) => void;
+  /** The bot whose computer is open in the side panel. */
   computerAgentId: string | null;
   setComputerAgentId: (agentId: string | null) => void;
   takeoverAgentId: string | null;
   setTakeoverAgentId: (agentId: string | null) => void;
-  spawnTeamOpen: boolean;
-  setSpawnTeamOpen: (open: boolean) => void;
-  botEditorOpen: boolean;
-  setBotEditorOpen: (open: boolean) => void;
-  collapsedSections: Record<string, boolean>;
-  toggleSection: (id: string) => void;
+  newTeamOpen: boolean;
+  setNewTeamOpen: (open: boolean) => void;
+  editAgentId: string | null;
+  setEditAgentId: (agentId: string | null) => void;
+  collapsed: Record<string, boolean>;
+  toggleCollapsed: (id: string) => void;
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -46,17 +56,16 @@ export const useUi = create<UiState>((set) => ({
       applyTheme(theme);
       return { theme };
     }),
-  view: { kind: "chat", agentId: "a_kenji" },
+  view: { kind: "director" },
   setView: (view) => set({ view }),
   computerAgentId: null,
   setComputerAgentId: (computerAgentId) => set({ computerAgentId }),
   takeoverAgentId: null,
   setTakeoverAgentId: (takeoverAgentId) => set({ takeoverAgentId }),
-  spawnTeamOpen: false,
-  setSpawnTeamOpen: (spawnTeamOpen) => set({ spawnTeamOpen }),
-  botEditorOpen: false,
-  setBotEditorOpen: (botEditorOpen) => set({ botEditorOpen }),
-  collapsedSections: {},
-  toggleSection: (id) =>
-    set((state) => ({ collapsedSections: { ...state.collapsedSections, [id]: !state.collapsedSections[id] } })),
+  newTeamOpen: false,
+  setNewTeamOpen: (newTeamOpen) => set({ newTeamOpen }),
+  editAgentId: null,
+  setEditAgentId: (editAgentId) => set({ editAgentId }),
+  collapsed: {},
+  toggleCollapsed: (id) => set((state) => ({ collapsed: { ...state.collapsed, [id]: !state.collapsed[id] } })),
 }));

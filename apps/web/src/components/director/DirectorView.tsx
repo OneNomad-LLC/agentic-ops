@@ -6,7 +6,7 @@ import { cn } from "../../lib/cn";
 import { fmtClock } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { AgentAvatar } from "../avatar/AgentAvatar";
+import { AgentTile } from "../common/AgentTile";
 import { StateBadge } from "../common/StateBadge";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
@@ -48,18 +48,17 @@ export function DirectorView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">
       <header className="flex items-center gap-3 border-b border-line bg-panel px-5 py-2.5">
-        <AgentAvatar agent={director} size={32} />
+        <AgentTile agent={director} size={32} />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-accent">Director</span>
             <span className="truncate text-[14px] font-semibold">{director.name}</span>
             <StateBadge state={director.state} />
           </div>
           <div className="truncate text-[12px] text-ink-soft">
-            {director.title} · keeps the roster moving and stops bots going idle
+            Your command line across every team. It talks to members, never to their workers.
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
           <button
             onClick={() => setTab("settings")}
             title="Director settings"
@@ -104,7 +103,7 @@ export function DirectorView() {
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <span className="text-[13px] font-semibold">Director log</span>
               <span className="text-[11.5px] text-ink-faint">
-                Every thread checked, unblocked, retried or left for you, and why
+                Every team checked, unblocked, retried or left for you, and why
               </span>
             </div>
             <ul className="divide-y divide-line">

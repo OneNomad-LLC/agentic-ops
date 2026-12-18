@@ -1,20 +1,11 @@
 import { useState } from "react";
-import {
-  Bot,
-  Calendar,
-  ChevronDown,
-  Mail,
-  Send,
-  ShieldCheck,
-  Users,
-  X,
-} from "lucide-react";
+import { Check, Clock, Info, Mail, Pencil, ShieldCheck, X } from "lucide-react";
 import type { Agent, Card } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { tint } from "../../lib/states";
-import { fmtClock } from "../../lib/time";
+import { ACTION_LABEL, tint } from "../../lib/states";
+import { fmtClock, fmtUntil } from "../../lib/time";
 import { backend } from "../../state/backend";
-import { MiniAvatar } from "../avatar/AgentAvatar";
+import { btnCls, btnPrimaryCls } from "../common/ui";
 
 const RISK_META = {
   low: { label: "Low risk", color: "#059669" },
@@ -22,66 +13,152 @@ const RISK_META = {
   high: { label: "High risk", color: "#e11d48" },
 } as const;
 
-function DecidedChip({ status, at, note }: { status: string; at: string | null; note?: string | null }) {
-  const approved = status === "approved" || status === "sent";
+type Decidable = Exclude<Card, { kind: "info" }>;
+
+function DecidedChip({ card }: { card: Decidable }) {
+  const good = card.status === "approved";
+  const label =
+    card.status === "approved"
+      ? card.kind === "draft_email"
+        ? "Sent"
+        : "Approved"
+      : card.status === "rejected"
+        ? "Rejected"
+        : "Expired";
   return (
     <span
       className={cn(
-        "ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
-        approved ? "bg-good-bg text-good-ink" : "bg-bad-bg text-bad-ink",
+        "ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        good ? "bg-good-bg text-good-ink" : "bg-bad-bg text-bad-ink",
       )}
     >
-      {approved ? <Send className="h-3 w-3" /> : <X className="h-3 w-3" />}
-      {status === "approved" ? "Approved" : status === "sent" ? "Sent" : status === "rejected" ? "Rejected" : "Discarded"}
-      {at && <span className="font-normal"> · {fmtClock(at)}</span>}
-      {note && <span className="font-normal"> · "{note}"</span>}
+      {good ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+      {label}
+      {card.edited && " · edited"}
+      {card.decidedAt && <span className="font-normal"> · {fmtClock(card.decidedAt)}</span>}
     </span>
   );
 }
 
-export function CardFrame({ card, agents }: { card: Card; agents: Agent[] }) {
-  const [openTeam, setOpenTeam] = useState(false);
+/** Approve, edit, reject with a note, or always allow. Shared by every card that needs a decision. */
+function Decision({ card, approveLabel }: { card: Decidable; approveLabel: string }) {
+  const original = card.kind === "draft_email" ? card.body : card.payload;
+  const [mode, setMode] = useState<"idle" | "edit" | "reject">("idle");
+  const [draft, setDraft] = useState(original);
+  const [note, setNote] = useState("");
+  const [always, setAlways] = useState(false);
 
-  const shell = "ml-[38px] max-w-md overflow-hidden rounded-xl border border-line bg-panel shadow-sm";
-
-  if (card.kind === "approval") {
-    const risk = RISK_META[card.risk];
+  if (mode === "reject") {
     return (
-      <div className={shell}>
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />
-          <span className="min-w-0 truncate text-[13px] font-semibold">{card.title}</span>
-          <span
-            className="tint shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-            style={tint(risk.color)}
+      <div className="border-t border-line px-4 py-2.5">
+        <textarea
+          autoFocus
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          rows={2}
+          placeholder="Why? The bot reads this and tries again differently. Optional."
+          className="block w-full resize-none rounded-lg bg-canvas px-2.5 py-2 text-[12.5px] outline-none placeholder:text-ink-faint"
+        />
+        <div className="mt-2 flex justify-end gap-2">
+          <button onClick={() => setMode("idle")} className={btnCls}>
+            Back
+          </button>
+          <button
+            onClick={() => backend.decideCard(card.id, "rejected", { note: note.trim() || undefined })}
+            className="rounded-lg bg-bad-bg px-3 py-1.5 text-[12.5px] font-medium text-bad-ink hover:brightness-95"
           >
-            {risk.label}
-          </span>
-          {card.status !== "pending" && <DecidedChip status={card.status} at={card.decidedAt} note={card.note} />}
+            Reject
+          </button>
         </div>
-        <div className="px-4 py-3 text-[13px] leading-relaxed">
-          <p className="text-ink-soft">{card.summary}</p>
-          <p className="mt-1.5">{card.detail}</p>
-          <code className="mt-2 block rounded-lg bg-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-ink-soft">
-            {card.action}
-          </code>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-line px-4 py-2.5">
+      {mode === "edit" && (
+        <textarea
+          autoFocus
+          aria-label="Edit before approving"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={card.kind === "draft_email" ? 7 : 2}
+          className="mb-2 block w-full resize-none rounded-lg bg-canvas px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none focus:ring-1 focus:ring-accent"
+        />
+      )}
+      <div className="flex items-center gap-2">
+        <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-[11.5px] text-ink-soft">
+          <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} className="accent-[var(--color-accent)]" />
+          Always allow this
+        </label>
+        {mode === "idle" ? (
+          <button onClick={() => setMode("edit")} title="Edit before approving" className={cn(btnCls, "px-2")}>
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <button
+            onClick={() => {
+              setDraft(original);
+              setMode("idle");
+            }}
+            className={btnCls}
+          >
+            Undo edit
+          </button>
+        )}
+        <button onClick={() => setMode("reject")} className={btnCls}>
+          Reject
+        </button>
+        <button
+          onClick={() =>
+            backend.decideCard(card.id, "approved", {
+              always,
+              editedPayload: mode === "edit" && draft !== original ? draft : undefined,
+            })
+          }
+          className={btnPrimaryCls}
+        >
+          {approveLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Footnote({ card, agents }: { card: Decidable; agents: Agent[] }) {
+  const raiser = card.raisedByAgentId ? agents.find((a) => a.id === card.raisedByAgentId) : undefined;
+  return (
+    <div className="flex items-center gap-1.5 px-4 pb-2.5 text-[11px] text-ink-faint">
+      {raiser && <span>Raised by worker {raiser.name} ·</span>}
+      {card.status === "pending" ? (
+        <span className="flex items-center gap-1">
+          <Clock className="h-3 w-3" /> expires {fmtUntil(card.expiresAt)}
+        </span>
+      ) : (
+        card.note && <span>Your note: "{card.note}"</span>
+      )}
+    </div>
+  );
+}
+
+export function CardFrame({ card, agents, wide = false }: { card: Card; agents: Agent[]; wide?: boolean }) {
+  const shell = cn("overflow-hidden rounded-xl border border-line bg-panel", wide ? "w-full" : "ml-[38px] max-w-lg");
+
+  if (card.kind === "info") {
+    return (
+      <div className={cn(shell, "flex items-start gap-3 px-4 py-3")}>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-ink">
+          <Info className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold">{card.title}</div>
+          <div className="text-[12px] text-ink-soft">{card.summary}</div>
+          {card.lines.map((line, i) => (
+            <div key={i} className="mt-1 text-[12px] text-ink-soft">
+              {line}
+            </div>
+          ))}
         </div>
-        {card.status === "pending" ? (
-          <div className="flex justify-end gap-2 border-t border-line px-4 py-2.5">
-            <button
-              onClick={() => backend.decideCard(card.id, "rejected")}
-              className="rounded-lg border border-line px-3 py-1.5 text-[12.5px] font-medium text-ink-soft hover:bg-canvas hover:text-ink"
-            >
-              Reject
-            </button>
-            <button
-              onClick={() => backend.decideCard(card.id, "approved")}
-              className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
-            >
-              Approve
-            </button>
-          </div>
-        ) : null}
       </div>
     );
   }
@@ -90,109 +167,53 @@ export function CardFrame({ card, agents }: { card: Card; agents: Agent[] }) {
     return (
       <div className={shell}>
         <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <Mail className="h-4 w-4 shrink-0 text-accent" />
+          <Mail className="h-4 w-4 shrink-0 text-accent-ink" />
           <span className="min-w-0 truncate text-[13px] font-semibold">{card.title}</span>
-          {card.status !== "pending" && <DecidedChip status={card.status} at={card.decidedAt} />}
+          {card.status !== "pending" && <DecidedChip card={card} />}
         </div>
         <div className="space-y-1 px-4 py-3 text-[12.5px]">
-          <div className="flex gap-2">
-            <span className="w-14 shrink-0 text-ink-faint">From</span>
-            <span className="text-ink-soft">{card.from}</span>
-          </div>
-          <div className="flex gap-2">
-            <span className="w-14 shrink-0 text-ink-faint">To</span>
-            <span className="text-ink-soft">{card.to}</span>
-          </div>
-          <div className="flex gap-2">
-            <span className="w-14 shrink-0 text-ink-faint">Subject</span>
-            <span className="font-medium">{card.subject}</span>
-          </div>
-          <div className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas px-3 py-2 text-[12.5px] leading-relaxed text-ink-soft">
-            {card.body}
-          </div>
+          {(
+            [
+              ["From", card.from],
+              ["To", card.to],
+              ["Subject", card.subject],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="flex gap-2">
+              <span className="w-14 shrink-0 text-ink-faint">{label}</span>
+              <span className={label === "Subject" ? "font-medium" : "text-ink-soft"}>{value}</span>
+            </div>
+          ))}
+          <div className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas px-3 py-2 leading-relaxed text-ink-soft">{card.body}</div>
         </div>
-        {card.status === "pending" ? (
-          <div className="flex justify-end gap-2 border-t border-line px-4 py-2.5">
-            <button
-              onClick={() => backend.decideCard(card.id, "rejected")}
-              className="rounded-lg border border-line px-3 py-1.5 text-[12.5px] font-medium text-ink-soft hover:bg-canvas hover:text-ink"
-            >
-              Discard
-            </button>
-            <button
-              onClick={() => backend.decideCard(card.id, "approved")}
-              className="rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
-        >
-              Send
-            </button>
-          </div>
-        ) : null}
+        <Footnote card={card} agents={agents} />
+        {card.status === "pending" && <Decision card={card} approveLabel="Send" />}
       </div>
     );
   }
 
-  if (card.kind === "routine_created") {
-    return (
-      <div className={cn(shell, "flex items-center gap-3 px-4 py-3")}>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-          <Calendar className="h-4 w-4" />
-        </span>
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold">Created routine "{card.routineName}"</div>
-          <div className="text-[12px] text-ink-soft">{card.schedule}</div>
-        </div>
-      </div>
-    );
-  }
-
-  if (card.kind === "team_message") {
-    const names = card.recipients
-      .map((id) => agents.find((a) => a.id === id)?.name)
-      .filter((n): n is string => Boolean(n));
-    return (
-      <div className={shell}>
-        <button
-          onClick={() => setOpenTeam((v) => !v)}
-          className="flex w-full items-center gap-2.5 px-4 py-3 text-left"
-        >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-            <Users className="h-4 w-4" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{card.title}</span>
-            <span className="block truncate text-[11.5px] text-ink-soft">
-              {names.length} {names.length === 1 ? "message" : "messages"} with {names.join(" and ")}
-            </span>
-          </span>
-          <ChevronDown className={cn("h-4 w-4 shrink-0 text-ink-faint transition-transform", openTeam && "rotate-180")} />
-        </button>
-        {openTeam && (
-          <div className="space-y-1.5 border-t border-line px-4 py-3 text-[12.5px] text-ink-soft">
-            {card.lines.map((line, i) => (
-              <div key={i} className="flex gap-2">
-                <span className="text-ink-faint">›</span>
-                {line}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // bot_created
-  const creator = card.createdByAgentId ? agents.find((a) => a.id === card.createdByAgentId) : undefined;
+  const risk = RISK_META[card.risk];
   return (
-    <div className={cn(shell, "flex items-center gap-3 px-4 py-3")}>
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-        <Bot className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <div className="text-[13px] font-semibold">{card.botName} joined the roster</div>
-        <div className="text-[12px] text-ink-soft">
-          {creator ? `Created by ${creator.name}` : "Created by you"} · {card.summary}
-        </div>
+    <div className={shell}>
+      <div className="flex items-center gap-2 border-b border-line px-4 py-2.5">
+        <ShieldCheck className="h-4 w-4 shrink-0 text-accent-ink" />
+        <span className="min-w-0 truncate text-[13px] font-semibold">{card.title}</span>
+        <span className="shrink-0 rounded-full bg-chip px-2 py-0.5 text-[10.5px] font-medium text-ink-soft">
+          {ACTION_LABEL[card.action]}
+        </span>
+        <span className="tint shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium" style={tint(risk.color)}>
+          {risk.label}
+        </span>
+        {card.status !== "pending" && <DecidedChip card={card} />}
       </div>
+      <div className="px-4 py-3 text-[13px] leading-relaxed">
+        <p className="text-ink-soft">{card.summary}</p>
+        <code className="mt-2 block whitespace-pre-wrap rounded-lg bg-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-ink-soft">
+          {card.payload}
+        </code>
+      </div>
+      <Footnote card={card} agents={agents} />
+      {card.status === "pending" && <Decision card={card} approveLabel="Approve" />}
     </div>
   );
 }

@@ -24,7 +24,7 @@ export function Modal({ open, onOpenChange, title, children, className }: ModalP
         >
           <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
             <Dialog.Title className="text-[14px] font-semibold">{title}</Dialog.Title>
-            <Dialog.Close className="rounded-md p-1 text-ink-soft hover:bg-canvas hover:text-ink">
+            <Dialog.Close className="rounded-md p-1 text-ink-soft hover:bg-hover hover:text-ink">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>

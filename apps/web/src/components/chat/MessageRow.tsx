@@ -1,7 +1,7 @@
 import type { Agent, Card, Message } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { fmtClock } from "../../lib/time";
-import { AgentAvatar } from "../avatar/AgentAvatar";
+import { AgentTile } from "../common/AgentTile";
 import { ToolCallRow } from "./ToolCallRow";
 import { CardFrame } from "./CardFrame";
 import { CheckCircle2 } from "lucide-react";
@@ -25,7 +25,7 @@ function TextMessage({ message, agent }: { message: Extract<Message, { kind: "te
   }
   return (
     <div className="flex gap-2.5 px-5 py-1.5">
-      {agent && <AgentAvatar agent={agent} size={28} className="mt-0.5" />}
+      {agent ? <AgentTile agent={agent} size={28} className="mt-0.5" /> : <span className="w-7 shrink-0" />}
       <div className="min-w-0 max-w-[75%]">
         <div className="mb-0.5 flex items-baseline gap-2">
           <span className="text-[12.5px] font-semibold">{agent?.name ?? "Agent"}</span>

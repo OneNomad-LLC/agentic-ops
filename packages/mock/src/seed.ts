@@ -640,23 +640,25 @@ const activity: ActivityEntry[] = [
 ];
 
 function seedUsage(): UsageRow[] {
-  const perDay: [string, string, number, number][] = [
-    ["t_launch", "claude-opus-5-5", 0, 1.4],
-    ["t_launch", "gpt-5.2", 3.1, 0],
-    ["t_game", "claude-sonnet-5-5", 0, 1.1],
-    ["t_personal", "claude-sonnet-5-5", 0, 0.5],
-    ["t_search", "gpt-5.2", 0.7, 0.2],
-    ["t_harvest", "claude-haiku-5-5", 0, 0.15],
+  const perDay: [string, string, string, number, number][] = [
+    ["t_launch", "a_priya", "claude-opus-5-5", 0, 1.4],
+    ["t_launch", "a_priya", "gpt-5.2", 3.1, 0],
+    ["t_game", "a_ada", "claude-sonnet-5-5", 0, 1.1],
+    ["t_personal", "a_jenny", "claude-sonnet-5-5", 0, 0.35],
+    ["t_personal", "a_marcus", "claude-sonnet-5-5", 0, 0.15],
+    ["t_search", "a_noor", "gpt-5.2", 0.7, 0.2],
+    ["t_harvest", "a_diego", "claude-haiku-5-5", 0, 0.15],
   ];
   const rows: UsageRow[] = [];
   for (let day = 13; day >= 0; day -= 1) {
     const date = new Date(t0 - day * DAY).toISOString().slice(0, 10);
-    perDay.forEach(([teamId, model, usd, pct], index) => {
+    perDay.forEach(([teamId, memberId, model, usd, pct], index) => {
       // A fixed wobble so the chart isn't flat and doesn't change between loads.
       const wobble = 0.55 + (((day * 7 + index * 13) % 10) / 10) * 0.9;
       rows.push({
         date,
         teamId,
+        memberId,
         model,
         payPerUseUsd: Math.round(usd * wobble * 100) / 100,
         planSharePct: Math.round(pct * wobble * 100) / 100,
@@ -758,12 +760,22 @@ const workspace: Workspace = {
 };
 
 export function seedSnapshot(): Snapshot {
+  const usage = seedUsage();
+  // Team totals come from the usage rows, so the team page and the usage page agree.
+  const teamsWithUsage = teams.map((t) => {
+    const rows = usage.filter((row) => row.teamId === t.id);
+    return {
+      ...t,
+      spentMonthUsd: Math.round(rows.reduce((sum, row) => sum + row.payPerUseUsd, 0) * 100) / 100,
+      planShareUsedPct: Math.round(rows.reduce((sum, row) => sum + row.planSharePct, 0) * 10) / 10,
+    };
+  });
   // Deep copy so a second backend never shares arrays with the first.
   return structuredClone({
     workspace,
     director,
     folders,
-    teams,
+    teams: teamsWithUsage,
     agents,
     templates,
     workItems,
@@ -775,7 +787,7 @@ export function seedSnapshot(): Snapshot {
     files,
     connections,
     activity,
-    usage: seedUsage(),
+    usage,
     directorLog,
   });
 }

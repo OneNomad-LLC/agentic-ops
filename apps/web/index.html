@@ -4,14 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Agentic Ops</title>
+    <link rel="icon" href="data:," />
     <script>
       (function () {
         var saved = null;
         try {
           saved = localStorage.getItem("theme");
         } catch (e) {}
-        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
       })();
     </script>
   </head>

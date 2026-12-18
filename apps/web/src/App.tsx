@@ -5,14 +5,22 @@ import { backend } from "./state/backend";
 import { useUi } from "./state/ui";
 import { snapshotKey } from "./hooks/useSnapshot";
 import { Sidebar } from "./components/sidebar/Sidebar";
-import { ChatView } from "./components/chat/ChatView";
 import { DirectorView } from "./components/director/DirectorView";
-import { TeamsView } from "./components/teams/TeamsView";
-import { WorkBoard } from "./components/board/WorkBoard";
+import { TeamView } from "./components/team/TeamView";
+import { NewTeamModal } from "./components/team/NewTeamModal";
+import { MemberEditor } from "./components/team/MemberEditor";
+import {
+  ActivityView,
+  AllTeamsView,
+  ConnectionsView,
+  InboxView,
+  RoutinesView,
+  SearchView,
+  UsageView,
+  WorkBoard,
+} from "./components/screens/Screens";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
-import { SpawnTeamModal } from "./components/teams/SpawnTeamModal";
-import { BotEditorModal } from "./components/bots/BotEditorModal";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,15 +44,21 @@ function Shell() {
     <div className="flex h-screen overflow-hidden bg-canvas text-ink">
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col">
-        {view.kind === "chat" && <ChatView agentId={view.agentId} />}
         {view.kind === "director" && <DirectorView />}
-        {view.kind === "teams" && <TeamsView selectedTeamId={view.teamId} />}
+        {view.kind === "team" && <TeamView key={view.teamId} teamId={view.teamId} memberId={view.memberId} tab={view.tab} />}
+        {view.kind === "inbox" && <InboxView />}
         {view.kind === "board" && <WorkBoard />}
+        {view.kind === "teams" && <AllTeamsView />}
+        {view.kind === "usage" && <UsageView />}
+        {view.kind === "activity" && <ActivityView />}
+        {view.kind === "connections" && <ConnectionsView />}
+        {view.kind === "routines" && <RoutinesView />}
+        {view.kind === "search" && <SearchView />}
       </main>
       <ComputerPanel />
       <TakeoverModal />
-      <SpawnTeamModal />
-      <BotEditorModal />
+      <NewTeamModal />
+      <MemberEditor />
     </div>
   );
 }

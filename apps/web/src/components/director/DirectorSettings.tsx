@@ -16,8 +16,9 @@ import { cn } from "../../lib/cn";
 import { MODELS } from "../../lib/states";
 import { fmtRel } from "../../lib/time";
 import { backend } from "../../state/backend";
-import { AgentAvatar } from "../avatar/AgentAvatar";
+import { AgentTile } from "../common/AgentTile";
 import { Modal } from "../common/Modal";
+import { Chip, Toggle } from "../common/ui";
 
 const WAKE_OPTIONS: { min: number; label: string }[] = [
   { min: 5, label: "5 min" },
@@ -42,9 +43,9 @@ const MODE_HINT: Record<DirectorMode, string> = {
 const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High" };
 
 const SCOPE_OPTIONS: { value: DirectorScope; label: string; hint: string }[] = [
-  { value: "all", label: "All bots", hint: "Every bot in every business." },
-  { value: "pinned", label: "Pinned bots", hint: "Pinned bots in every business." },
-  { value: "custom", label: "Custom", hint: "Only bots in the businesses you pick." },
+  { value: "all", label: "All teams", hint: "Every active team with open work." },
+  { value: "pinned", label: "Pinned teams", hint: "Only teams you have pinned." },
+  { value: "custom", label: "Custom", hint: "Only teams in the folders you pick." },
 ];
 
 const GUARD_OPTIONS: { value: LimitGuard; label: string; hint: string }[] = [
@@ -55,37 +56,6 @@ const GUARD_OPTIONS: { value: LimitGuard; label: string; hint: string }[] = [
 ];
 
 const update = (patch: Partial<Settings>) => backend.updateDirectorSettings(patch);
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-        on ? "bg-chip-on text-chip-on-ink" : "bg-chip text-ink-soft hover:text-ink",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Toggle({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onToggle}
-      className={cn("relative h-[20px] w-[36px] shrink-0 rounded-full transition-colors", on ? "bg-accent" : "bg-chip")}
-    >
-      <span
-        className="absolute top-[3px] h-3.5 w-3.5 rounded-full bg-white shadow transition-all"
-        style={{ left: on ? 19 : 3 }}
-      />
-    </button>
-  );
-}
 
 function Label({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
@@ -336,9 +306,9 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
 
   const toggleBusiness = (id: string) =>
     update({
-      scopeBusinessIds: settings.scopeBusinessIds.includes(id)
-        ? settings.scopeBusinessIds.filter((b) => b !== id)
-        : [...settings.scopeBusinessIds, id],
+      scopeFolderIds: settings.scopeFolderIds.includes(id)
+        ? settings.scopeFolderIds.filter((b) => b !== id)
+        : [...settings.scopeFolderIds, id],
     });
 
   return (
@@ -346,7 +316,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
       {/* rail */}
       <div className="flex w-[264px] shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-5">
         <div className="flex items-center gap-3">
-          <AgentAvatar agent={director} size={40} />
+          <AgentTile agent={director} size={40} />
           <div className="min-w-0">
             <div className="truncate text-[15px] font-semibold">{director.name}</div>
             <div className="truncate text-[12px] text-ink-soft">
@@ -494,8 +464,8 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               </div>
               {settings.scope === "custom" && (
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
-                  {snap.businesses.map((business) => {
-                    const on = settings.scopeBusinessIds.includes(business.id);
+                  {snap.folders.map((business) => {
+                    const on = settings.scopeFolderIds.includes(business.id);
                     return (
                       <button
                         key={business.id}
@@ -519,7 +489,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               <div>
                 <div className="text-[13px] font-medium">Offer to handle the thread I have open</div>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-                  Shows a quiet delegate offer when a learning covers what a bot is asking.
+                  Shows a quiet delegate offer when a learning covers what a member is asking.
                 </p>
               </div>
               <Toggle

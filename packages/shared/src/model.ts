@@ -331,6 +331,8 @@ export const usageRowSchema = z.object({
   /** YYYY-MM-DD */
   date: z.string(),
   teamId: z.string(),
+  /** The member the use counts under. A worker's use counts under the member that spawned it. */
+  memberId: z.string(),
   model: z.string(),
   payPerUseUsd: z.number(),
   planSharePct: z.number(),

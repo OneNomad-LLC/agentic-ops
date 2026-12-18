@@ -53,12 +53,16 @@ function staffFor(message: string): Staffing {
   return { title: "Generalist", icon: "message", why: "this reads as a conversation, so one generalist is enough for now" };
 }
 
+const TRAILING = new Set(["a", "an", "the", "for", "with", "to", "of", "and", "in", "on", "at", "my", "our", "that", "from"]);
+
 function titleFrom(message: string): string {
   const words = message
     .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 5);
+  // Don't end a name on a dangling "for" or "the".
+  while (words.length > 1 && TRAILING.has((words[words.length - 1] ?? "").toLowerCase())) words.pop();
   const joined = words.join(" ");
   return joined ? joined.charAt(0).toUpperCase() + joined.slice(1) : "New team";
 }
@@ -119,6 +123,37 @@ export function createMockBackend(): OpsBackend {
 
   function setState(agentId: string, state: AgentState, currentAction: string | null) {
     emit({ type: "agent_state", agentId, state, currentAction });
+  }
+
+  /** What each bot was doing when it was paused or stopped, so resuming puts it back. */
+  const frozen = new Map<string, { state: AgentState; currentAction: string | null }>();
+  /** Workers spawned at runtime finish on a timer, which has to be re-armed after a resume. */
+  const selfFinishing = new Set<string>();
+
+  function freeze(bots: Agent[], label: string) {
+    for (const bot of bots) {
+      clearTimers(bot.id);
+      if (bot.state !== "thinking" && bot.state !== "working") continue;
+      if (!frozen.has(bot.id)) frozen.set(bot.id, { state: bot.state, currentAction: bot.currentAction });
+      setState(bot.id, "idle", label);
+    }
+  }
+
+  function thaw(bots: Agent[]) {
+    for (const bot of bots) {
+      const before = frozen.get(bot.id);
+      if (!before) continue;
+      const team = teamById(bot.teamId);
+      if (snap.workspace.stopped || team?.paused) continue;
+      frozen.delete(bot.id);
+      if (bot.kind === "worker") {
+        setState(bot.id, before.state, before.currentAction);
+        if (selfFinishing.has(bot.id)) after(bot.id, 6000, () => finishWorker(bot.id));
+      } else {
+        // A member's turn was cut off, so it comes back idle and ready.
+        setState(bot.id, "idle", null);
+      }
+    }
   }
 
   function touch(teamId: string | null | undefined) {
@@ -197,7 +232,8 @@ export function createMockBackend(): OpsBackend {
     raisedBy: Agent | null,
     onAllowed: () => void,
   ) {
-    const rule = snap.rules.find((r) => r.action === action && (r.teamId === agent.teamId || r.teamId === null));
+    // A rule covers the kind of card it was made from, not every card with the same action.
+    const rule = snap.rules.find((r) => r.action === action && r.label === title && (r.teamId === agent.teamId || r.teamId === null));
     if (rule) {
       emit({ type: "rule_upsert", rule: { ...rule, uses: rule.uses + 1 } });
       eventMessage(agent.id, `Allowed by your rule: ${rule.label}`, "good");
@@ -296,6 +332,7 @@ export function createMockBackend(): OpsBackend {
     emit({ type: "work_item_upsert", item: { ...workItem, assigneeAgentId: worker.id, status: "working" } });
     eventMessage(member.id, `Spawned worker ${worker.name}`);
     record("team", member.name, team.id, `Spawned worker ${worker.name}`);
+    selfFinishing.add(worker.id);
     after(worker.id, 1800, () => setState(worker.id, "working", "Working through the item"));
     after(worker.id, 9000, () => finishWorker(worker.id));
     return worker;
@@ -574,6 +611,9 @@ export function createMockBackend(): OpsBackend {
       post({ id: nid("m"), kind: "text", threadId: agent.id, author: "user", agentId: null, text, createdAt: nowIso(), streaming: false });
       touch(agent.teamId);
       const team = teamById(agent.teamId);
+      for (const mate of snap.agents.filter((a) => a.kind === "member" && a.teamId === agent.teamId && a.id !== agent.id)) {
+        if (agent.teamId && text.includes(`@${mate.name}`)) eventMessage(agent.id, `${mate.name} was brought into this thread`);
+      }
       if (snap.workspace.stopped) {
         eventMessage(agent.id, "Everything is stopped. This will be picked up when you resume.", "warn");
         return;
@@ -751,12 +791,9 @@ export function createMockBackend(): OpsBackend {
       emit({ type: "team_upsert", team: { ...team, ...patch } });
       if (patch.paused !== undefined && patch.paused !== team.paused) {
         record("safety", "You", teamId, patch.paused ? `Paused ${team.name}` : `Resumed ${team.name}`);
-        if (patch.paused) {
-          for (const bot of snap.agents.filter((a) => a.teamId === teamId && !a.archivedAt)) {
-            clearTimers(bot.id);
-            if (bot.state === "thinking" || bot.state === "working") setState(bot.id, "idle", "Paused");
-          }
-        }
+        const bots = snap.agents.filter((a) => a.teamId === teamId && !a.archivedAt);
+        if (patch.paused) freeze(bots, "Paused");
+        else thaw(bots);
       }
       if (patch.status && patch.status !== team.status) {
         const verb = patch.status === "archived" ? "Archived" : patch.status === "parked" ? "Parked" : "Reopened";
@@ -886,12 +923,9 @@ export function createMockBackend(): OpsBackend {
       emit({ type: "workspace", workspace: { ...before, ...patch } });
       if (patch.stopped !== undefined && patch.stopped !== before.stopped) {
         record("safety", "You", null, patch.stopped ? "Stopped everything" : "Resumed everything");
-        if (patch.stopped) {
-          for (const bot of snap.agents.filter((a) => !a.archivedAt)) {
-            clearTimers(bot.id);
-            if (bot.state === "thinking" || bot.state === "working") setState(bot.id, "idle", "Stopped");
-          }
-        }
+        const bots = snap.agents.filter((a) => !a.archivedAt);
+        if (patch.stopped) freeze(bots, "Stopped");
+        else thaw(bots);
         schedulePing();
       }
     },

@@ -1,299 +1,306 @@
-import { useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import type { ReactNode } from "react";
 import {
+  Activity,
+  BarChart3,
   Bell,
-  Bot,
   ChevronRight,
+  Clock,
   KanbanSquare,
-  MoreHorizontal,
-  Monitor,
+  Layers,
+  type LucideIcon,
   Moon,
+  OctagonX,
   Pin,
-  PinOff,
+  Play,
+  Plug,
+  Plus,
   Radar,
+  Search,
   Sun,
   Users,
 } from "lucide-react";
-import type { Agent, Snapshot } from "@agentic-ops/shared";
+import type { Snapshot, Team } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { byRecent, teamRollup } from "../../lib/teams";
 import { useSnapshot } from "../../hooks/useSnapshot";
-import { useUi } from "../../state/ui";
 import { backend } from "../../state/backend";
-import { AgentAvatar } from "../avatar/AgentAvatar";
+import { useUi, type View } from "../../state/ui";
+import { AgentTile } from "../common/AgentTile";
 import { StateDot } from "../common/StateBadge";
 
-function AgentMenu({ agent }: { agent: Agent }) {
+function NavRow({ icon: Icon, label, count, view }: { icon: LucideIcon; label: string; count?: number; view: View }) {
+  const current = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const setComputerAgentId = useUi((s) => s.setComputerAgentId);
-  const setTakeoverAgentId = useUi((s) => s.setTakeoverAgentId);
-
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        asChild
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <button className="rounded-md p-1 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-ink">
-          <MoreHorizontal className="h-3.5 w-3.5" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          sideOffset={4}
-          className="z-50 min-w-[160px] rounded-xl border border-line bg-panel p-1 shadow-xl"
-        >
-          <DropdownMenu.Item
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none hover:bg-canvas focus:bg-canvas"
-            onSelect={() => setView({ kind: "chat", agentId: agent.id })}
-          >
-            Open chat
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none hover:bg-canvas focus:bg-canvas"
-            onSelect={() => setComputerAgentId(agent.id)}
-          >
-            <Monitor className="h-3.5 w-3.5" /> Open computer
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none hover:bg-canvas focus:bg-canvas"
-            onSelect={() => setTakeoverAgentId(agent.id)}
-          >
-            Take over
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator className="my-1 h-px bg-line" />
-          <DropdownMenu.Item
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none hover:bg-canvas focus:bg-canvas"
-            onSelect={() => backend.setAgentPinned(agent.id, !agent.pinned)}
-          >
-            {agent.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
-            {agent.pinned ? "Unpin" : "Pin to top"}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none hover:bg-canvas focus:bg-canvas"
-            onSelect={() => backend.setAgentHidden(agent.id, !agent.hidden)}
-          >
-            {agent.hidden ? "Show in sidebar" : "Hide from sidebar"}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
-}
-
-function AgentRow({ agent }: { agent: Agent }) {
-  const view = useUi((s) => s.view);
-  const setView = useUi((s) => s.setView);
-  const active = view.kind === "chat" && view.agentId === agent.id;
-  const subtitle = agent.currentAction ?? agent.title;
-
-  return (
-    <div
-      className={cn(
-        "group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors",
-        active ? "bg-accent-soft" : "hover:bg-hover",
-      )}
-    >
-      <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={() => setView({ kind: "chat", agentId: agent.id })} title={subtitle}>
-        <AgentAvatar agent={agent} size={28} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium leading-tight">{agent.name}</span>
-          <span className={cn("block truncate text-[11px] leading-tight", agent.currentAction ? "text-ink-soft" : "text-ink-faint")}>
-            {subtitle}
-          </span>
-        </span>
-      </button>
-      <StateDot state={agent.state} />
-      <AgentMenu agent={agent} />
-    </div>
-  );
-}
-
-function SectionHeader({
-  id,
-  label,
-  color,
-  count,
-}: {
-  id: string;
-  label: string;
-  color?: string;
-  count: number;
-}) {
-  const collapsed = useUi((s) => s.collapsedSections[id]);
-  const toggleSection = useUi((s) => s.toggleSection);
-
+  const active = current.kind === view.kind;
   return (
     <button
-      onClick={() => toggleSection(id)}
-      className="flex w-full items-center gap-1.5 px-2 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-faint hover:text-ink-soft"
+      onClick={() => setView(view)}
+      className={cn(
+        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px]",
+        active ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
+      )}
     >
-      <ChevronRight className={cn("h-3 w-3 transition-transform", !collapsed && "rotate-90")} />
-      {color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
-      <span className="truncate">{label}</span>
-      <span className="ml-auto font-normal normal-case">{count}</span>
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count !== undefined && count > 0 && <span className="text-[11px] tabular-nums text-ink-faint">{count}</span>}
     </button>
   );
 }
 
-function sortAgents(agents: Agent[]) {
-  return agents.slice().sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name));
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <div className="px-2.5 pb-1 pt-4 text-[11px] font-medium text-ink-faint">{children}</div>;
+}
+
+function TeamRow({ snap, team }: { snap: Snapshot; team: Team }) {
+  const view = useUi((s) => s.view);
+  const setView = useUi((s) => s.setView);
+  const collapsed = useUi((s) => s.collapsed);
+  const toggleCollapsed = useUi((s) => s.toggleCollapsed);
+  const rollup = teamRollup(snap, team);
+  const lead = rollup.members[0];
+  const multi = rollup.members.length > 1;
+  const open = multi && !collapsed[team.id];
+  const active = view.kind === "team" && view.teamId === team.id;
+
+  return (
+    <div>
+      <div
+        className={cn(
+          "group flex items-center rounded-lg pr-1.5",
+          active && !multi ? "bg-accent-soft" : "hover:bg-hover",
+          active && multi && !open && "bg-accent-soft",
+        )}
+      >
+        <button
+          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left"
+          onClick={() => setView({ kind: "team", teamId: team.id })}
+        >
+          {multi || !lead ? (
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
+              <Users className="h-3.5 w-3.5" />
+            </span>
+          ) : (
+            <AgentTile agent={lead} size={28} />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5">
+              <span className="truncate text-[13px] font-medium leading-tight">{team.name}</span>
+              {team.pinned && <Pin className="h-3 w-3 shrink-0 text-ink-faint" />}
+            </span>
+            <span className="block truncate text-[11.5px] leading-tight text-ink-faint">{rollup.line}</span>
+          </span>
+        </button>
+        {rollup.pendingCards > 0 && (
+          <span className="mr-1 rounded-full bg-warn-bg px-1.5 text-[10.5px] font-medium tabular-nums text-warn-ink">
+            {rollup.pendingCards}
+          </span>
+        )}
+        {multi ? (
+          <button
+            title={open ? "Hide members" : "Show members"}
+            onClick={() => toggleCollapsed(team.id)}
+            className="rounded-md p-1 text-ink-faint hover:text-ink"
+          >
+            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
+          </button>
+        ) : (
+          <StateDot state={rollup.state} className="mr-1.5" />
+        )}
+      </div>
+
+      {open &&
+        rollup.members.map((member) => {
+          const memberActive = active && view.kind === "team" && (view.memberId ?? lead?.id) === member.id;
+          return (
+            <button
+              key={member.id}
+              onClick={() => setView({ kind: "team", teamId: team.id, memberId: member.id, tab: "chat" })}
+              className={cn(
+                "ml-4 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
+                memberActive ? "bg-accent-soft" : "hover:bg-hover",
+              )}
+            >
+              <AgentTile agent={member} size={24} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-medium leading-tight">{member.name}</span>
+                <span className="block truncate text-[11px] leading-tight text-ink-faint">
+                  {member.currentAction ?? member.title}
+                </span>
+              </span>
+              <StateDot state={member.state} className="mr-1" />
+            </button>
+          );
+        })}
+    </div>
+  );
 }
 
 export function Sidebar() {
   const snap = useSnapshot();
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const setSpawnTeamOpen = useUi((s) => s.setSpawnTeamOpen);
-  const setBotEditorOpen = useUi((s) => s.setBotEditorOpen);
+  const setNewTeamOpen = useUi((s) => s.setNewTeamOpen);
   const theme = useUi((s) => s.theme);
   const toggleTheme = useUi((s) => s.toggleTheme);
-  const [showHidden, setShowHidden] = useState(false);
+  const collapsed = useUi((s) => s.collapsed);
+  const toggleCollapsed = useUi((s) => s.toggleCollapsed);
 
-  if (!snap) return <aside className="w-72 shrink-0 border-r border-line bg-panel" />;
+  if (!snap) return <aside className="w-[272px] shrink-0 border-r border-line bg-panel" />;
 
   const director = snap.agents.find((a) => a.kind === "director");
-  const visible = snap.agents.filter((a) => !a.hidden && a.kind !== "director");
-  const hidden = snap.agents.filter((a) => a.hidden);
-  const pendingCards = snap.cards.filter((c) => c.status === "pending");
-  const firstPending = pendingCards[0];
-  const firstPendingAgent = firstPending ? snap.agents.find((a) => a.id === firstPending.agentId) : undefined;
+  const active = snap.teams.filter((t) => t.status === "active");
+  const pinned = active.filter((t) => t.pinned).sort(byRecent);
+  const rest = active.filter((t) => !t.pinned);
+  const loose = rest.filter((t) => !t.folderId).sort(byRecent);
+  const folders = snap.folders
+    .map((folder) => ({ folder, teams: rest.filter((t) => t.folderId === folder.id).sort(byRecent) }))
+    .filter((group) => group.teams.length > 0);
 
-  const sectionFor = (businessId: string | null) =>
-    sortAgents(visible.filter((a) => a.businessId === businessId));
-
-  const unassigned = sectionFor(null);
-  const directorActive = view.kind === "director";
+  const pending = snap.cards.filter((c) => c.status === "pending");
+  const needsYou = [...new Set(pending.map((c) => c.teamId))].map((teamId) => ({
+    teamId,
+    team: snap.teams.find((t) => t.id === teamId),
+    cards: pending.filter((c) => c.teamId === teamId),
+  }));
+  const stopped = snap.workspace.stopped;
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-panel">
-      {/* brand */}
-      <div className="flex items-center gap-2 px-4 pb-2 pt-4">
-        <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-white">
-          <Radar className="h-4 w-4" />
+    <aside className="flex w-[272px] shrink-0 flex-col border-r border-line bg-panel">
+      <div className="flex items-center gap-2 px-4 pb-2 pt-3.5">
+        <span className="grid h-6 w-6 place-items-center rounded-md bg-accent text-white">
+          <Radar className="h-3.5 w-3.5" />
         </span>
-        <span className="text-[14px] font-semibold tracking-tight">Agentic Ops</span>
+        <span className="text-[13.5px] font-semibold tracking-tight">Agentic Ops</span>
+        <button
+          onClick={() => backend.updateWorkspace({ stopped: !stopped })}
+          title={stopped ? "Resume everything" : "Stop everything"}
+          className={cn(
+            "ml-auto rounded-lg p-1.5",
+            stopped ? "bg-bad-bg text-bad-ink" : "text-ink-faint hover:bg-hover hover:text-ink",
+          )}
+        >
+          {stopped ? <Play className="h-4 w-4" /> : <OctagonX className="h-4 w-4" />}
+        </button>
         <button
           onClick={toggleTheme}
           title={theme === "dark" ? "Switch to light" : "Switch to dark"}
-          className="ml-auto rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
+          className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
         >
           {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
       </div>
 
-      {/* waiting on you */}
-      {firstPending && firstPendingAgent && (
-        <button
-          onClick={() => setView({ kind: "chat", agentId: firstPendingAgent.id })}
-          className="mx-3 mb-1 flex items-center gap-2 rounded-lg border border-warn-line bg-warn-bg px-2.5 py-1.5 text-left text-[12px] text-warn-ink hover:brightness-95"
-        >
-          <Bell className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 truncate">
-            {pendingCards.length} {pendingCards.length === 1 ? "thing" : "things"} waiting on you
-          </span>
-          <span className="font-medium">Review</span>
-        </button>
-      )}
-
-      {/* director row */}
-      {director && (
-        <div className="px-3 pb-1 pt-2">
-          <div
-            className={cn(
-              "group flex items-center gap-2.5 rounded-xl border px-2.5 py-2 transition-colors",
-              directorActive ? "border-accent/40 bg-accent-soft" : "border-line bg-canvas/60 hover:border-accent/30",
-            )}
-          >
-            <button
-              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              onClick={() => setView({ kind: "director" })}
-              title={director.currentAction ?? "Director"}
-            >
-              <AgentAvatar agent={director} size={30} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-accent">Director</span>
-                <span className="block truncate text-[13px] font-medium leading-tight">{director.name}</span>
-              </span>
-              <StateDot state={director.state} />
-            </button>
-            <AgentMenu agent={director} />
-          </div>
+      {stopped && (
+        <div className="mx-3 mb-1 rounded-lg bg-bad-bg px-2.5 py-1.5 text-[12px] text-bad-ink">
+          Everything is stopped. No team or worker is running.
         </div>
       )}
 
-      {/* roster */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
-        {snap.businesses.map((business) => {
-          const agents = sectionFor(business.id);
-          if (agents.length === 0) return null;
+      <div className="px-3">
+        <button
+          onClick={() => setView({ kind: "search" })}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-left text-[12.5px]",
+            view.kind === "search" ? "border-accent/50 text-ink" : "text-ink-faint hover:text-ink-soft",
+          )}
+        >
+          <Search className="h-3.5 w-3.5" /> Search every team
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {director && (
+          <div className="pt-2">
+            <button
+              onClick={() => setView({ kind: "director" })}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
+                view.kind === "director" ? "bg-accent-soft" : "hover:bg-hover",
+              )}
+            >
+              <AgentTile agent={director} size={28} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium leading-tight">{director.name}</span>
+                <span className="block truncate text-[11.5px] capitalize leading-tight text-ink-faint">
+                  {director.currentAction ?? snap.director.settings.mode}
+                </span>
+              </span>
+              <StateDot state={director.state} className="mr-1.5" />
+            </button>
+          </div>
+        )}
+
+        {needsYou.length > 0 && (
+          <>
+            <SectionLabel>Needs you</SectionLabel>
+            {needsYou.map(({ teamId, team, cards }) => {
+              const first = cards[0];
+              return (
+                <button
+                  key={teamId ?? "workspace"}
+                  onClick={() =>
+                    team && first
+                      ? setView({ kind: "team", teamId: team.id, memberId: first.agentId, tab: "chat" })
+                      : setView({ kind: "director" })
+                  }
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                >
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-warn-bg text-warn-ink">
+                    <Bell className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium leading-tight">{team?.name ?? "Director"}</span>
+                    <span className="block truncate text-[11.5px] leading-tight text-ink-faint">
+                      {cards.length === 1 ? first?.title : `${cards.length} cards`}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        )}
+
+        <SectionLabel>Teams</SectionLabel>
+        {pinned.map((team) => (
+          <TeamRow key={team.id} snap={snap} team={team} />
+        ))}
+        {loose.map((team) => (
+          <TeamRow key={team.id} snap={snap} team={team} />
+        ))}
+
+        {folders.map(({ folder, teams }) => {
+          const open = !collapsed[folder.id];
           return (
-            <div key={business.id}>
-              <SectionHeader id={business.id} label={business.name} color={business.color} count={agents.length} />
-              {!useUi.getState().collapsedSections[business.id] &&
-                agents.map((agent) => <AgentRow key={agent.id} agent={agent} />)}
+            <div key={folder.id}>
+              <button
+                onClick={() => toggleCollapsed(folder.id)}
+                className="flex w-full items-center gap-1.5 px-2.5 pb-1 pt-4 text-left text-[11px] font-medium text-ink-faint hover:text-ink-soft"
+              >
+                <ChevronRight className={cn("h-3 w-3 transition-transform", open && "rotate-90")} />
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: folder.color }} />
+                <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+                <span className="tabular-nums">{teams.length}</span>
+              </button>
+              {open && teams.map((team) => <TeamRow key={team.id} snap={snap} team={team} />)}
             </div>
           );
         })}
-
-        {unassigned.length > 0 && (
-          <div>
-            <SectionHeader id="__none" label="No business" count={unassigned.length} />
-            {!useUi.getState().collapsedSections["__none"] &&
-              unassigned.map((agent) => <AgentRow key={agent.id} agent={agent} />)}
-          </div>
-        )}
-
-        {hidden.length > 0 && (
-          <div>
-            <button
-              onClick={() => setShowHidden((v) => !v)}
-              className="mt-3 flex w-full items-center gap-1.5 px-2 text-[11px] font-medium text-ink-faint hover:text-ink-soft"
-            >
-              <ChevronRight className={cn("h-3 w-3 transition-transform", showHidden && "rotate-90")} />
-              Hidden ({hidden.length})
-            </button>
-            {showHidden && hidden.map((agent) => <AgentRow key={agent.id} agent={agent} />)}
-          </div>
-        )}
       </div>
 
-      {/* bottom nav + actions */}
-      <div className="border-t border-line p-2">
+      <div className="border-t border-line px-2 py-2">
+        <NavRow icon={Bell} label="Needs you" count={pending.length} view={{ kind: "inbox" }} />
+        <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
+        <NavRow icon={Layers} label="All teams" count={snap.teams.length} view={{ kind: "teams" }} />
+        <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
+        <NavRow icon={Plug} label="Connections" view={{ kind: "connections" }} />
+        <NavRow icon={BarChart3} label="Usage" view={{ kind: "usage" }} />
+        <NavRow icon={Activity} label="Activity" view={{ kind: "activity" }} />
         <button
-          onClick={() => setView({ kind: "teams", teamId: null })}
-          className={cn(
-            "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium",
-            view.kind === "teams" ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
-          )}
+          onClick={() => setNewTeamOpen(true)}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
         >
-          <Users className="h-4 w-4" /> Teams
-          <span className="ml-auto text-[11px] font-normal text-ink-faint">{snap.teams.length}</span>
+          <Plus className="h-3.5 w-3.5" /> New team
         </button>
-        <button
-          onClick={() => setView({ kind: "board" })}
-          className={cn(
-            "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium",
-            view.kind === "board" ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
-          )}
-        >
-          <KanbanSquare className="h-4 w-4" /> Work board
-          <span className="ml-auto text-[11px] font-normal text-ink-faint">{snap.workItems.length}</span>
-        </button>
-        <div className="mt-1 flex gap-1.5 px-1 pb-1">
-          <button
-            onClick={() => setBotEditorOpen(true)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
-          >
-            <Bot className="h-3.5 w-3.5" /> New bot
-          </button>
-          <button
-            onClick={() => setSpawnTeamOpen(true)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line px-2 py-1.5 text-[12.5px] font-medium text-ink-soft hover:bg-canvas hover:text-ink"
-          >
-            <Users className="h-3.5 w-3.5" /> New team
-          </button>
-        </div>
       </div>
     </aside>
   );
