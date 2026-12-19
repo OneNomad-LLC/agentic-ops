@@ -1,0 +1,115 @@
+import { DEFAULT_PING_MESSAGE, type Bot, type DirectorState, type Snapshot, type Workspace } from "@agentic-ops/shared";
+
+export const PALETTE = [
+  "#7c83f5",
+  "#a78bfa",
+  "#f472b6",
+  "#fb7185",
+  "#fb923c",
+  "#facc15",
+  "#4ade80",
+  "#2dd4bf",
+  "#38bdf8",
+  "#c084fc",
+];
+
+export const DIRECTOR_ID = "b_director";
+
+const DIRECTOR_INSTRUCTIONS = [
+  "You are the Director.",
+  "You keep every chat and agent moving on work the owner already asked for.",
+  "",
+  "On each ping you get the stopped chats and agents in your focus. Pick the ones that matter most, read them, and either unblock them, retry what failed, or leave it for the owner with a reason.",
+  "",
+  "Never message a sub-chat. Never decide an approval card. Ask first before carrying a request between two places that have never exchanged anything.",
+].join("\n");
+
+function directorBot(): Bot {
+  const now = new Date().toISOString();
+  return {
+    id: DIRECTOR_ID,
+    kind: "director",
+    name: "Director",
+    title: "Keeps everything moving",
+    projectId: null,
+    parentId: null,
+    workItemId: null,
+    state: "idle",
+    currentAction: null,
+    color: "#a78bfa",
+    icon: "compass",
+    model: "claude-opus-5-5",
+    instructions: DIRECTOR_INSTRUCTIONS,
+    pinned: false,
+    paused: false,
+    priority: "normal",
+    budgetMonthlyUsd: null,
+    planShareLimitPct: null,
+    spentMonthUsd: 0,
+    planShareUsedPct: 0,
+    lastActivityAt: now,
+    createdAt: now,
+    archivedAt: null,
+  };
+}
+
+function defaultDirector(): DirectorState {
+  return {
+    settings: {
+      enabled: true,
+      wakeEveryMin: 15,
+      models: [
+        { model: "claude-opus-5-5", effort: "xhigh" },
+        { model: "claude-sonnet-5-5", effort: "high" },
+        { model: "gpt-5.2", effort: "high" },
+      ],
+      scope: "all",
+      scopeProjectIds: [],
+      offerOpenThread: true,
+      pingMessage: DEFAULT_PING_MESSAGE,
+      autoCompact: true,
+      autoCompactPct: 70,
+      limitGuard: "off",
+    },
+    status: { nextPingAt: null, lastPingAt: null, lastPingSummary: null, tokenUsageWeekPct: 0 },
+  };
+}
+
+function defaultWorkspace(): Workspace {
+  return {
+    stopped: false,
+    subchatCapPerChat: 3,
+    runningCapGlobal: 8,
+    budgetMonthlyUsd: 300,
+    planShareLimitPct: 90,
+    parkAfterIdleDays: 7,
+    cardExpiryDays: 7,
+    profile: {
+      name: "",
+      timeZone: "America/New_York",
+      writingStyle: "Plain and direct. Short sentences. No filler.",
+      standingRules: "Nothing is sent, spent, deployed or deleted without my approval unless I've set a rule for it.",
+    },
+  };
+}
+
+export function emptySnapshot(): Snapshot {
+  return {
+    workspace: defaultWorkspace(),
+    director: defaultDirector(),
+    projects: [],
+    bots: [directorBot()],
+    templates: [],
+    workItems: [],
+    routines: [],
+    cards: [],
+    rules: [],
+    threads: [],
+    notes: [],
+    files: [],
+    connections: [],
+    activity: [],
+    usage: [],
+    directorLog: [],
+  };
+}

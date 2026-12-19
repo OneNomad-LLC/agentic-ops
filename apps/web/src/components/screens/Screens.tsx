@@ -13,6 +13,7 @@ import { BotTile } from "../common/BotTile";
 import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
+import { SecuritySettings } from "../../auth/SecuritySettings";
 import { Dot, Select } from "../common/Select";
 
 const Loading = () => <div className="grid flex-1 place-items-center text-ink-soft">Loading…</div>;
@@ -556,6 +557,7 @@ function AgentsView() {
 const SETTINGS_LABEL: Record<SettingsTab, string> = {
   agents: "Agents",
   connections: "Connections",
+  security: "Security",
   usage: "Usage",
   activity: "Activity",
   appearance: "Appearance",
@@ -605,6 +607,7 @@ export function SettingsView({ tab = "agents" }: { tab?: SettingsTab }) {
       </nav>
       {tab === "agents" && <AgentsView />}
       {tab === "connections" && <ConnectionsView />}
+      {tab === "security" && <SecuritySettings />}
       {tab === "usage" && <UsageView />}
       {tab === "activity" && <ActivityView />}
       {tab === "appearance" && <AppearanceView />}

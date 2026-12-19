@@ -1,0 +1,34 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const env = process.env;
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const dataDir = resolve(env.DATA_DIR || join(repoRoot, "data"));
+mkdirSync(dataDir, { recursive: true });
+
+function storedSecret(): string {
+  const file = join(dataDir, "auth-secret");
+  if (!existsSync(file)) writeFileSync(file, randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
+  return readFileSync(file, "utf8").trim();
+}
+
+function googleProvider() {
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret } = env;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+function appleProvider() {
+  const { APPLE_CLIENT_ID: clientId, APPLE_CLIENT_SECRET: clientSecret, APPLE_APP_BUNDLE_IDENTIFIER } = env;
+  return clientId && clientSecret ? { clientId, clientSecret, appBundleIdentifier: APPLE_APP_BUNDLE_IDENTIFIER } : null;
+}
+
+export const config = {
+  port: Number(env.PORT) || 8787,
+  dataDir,
+  publicUrl: new URL(env.PUBLIC_URL || "http://localhost:5173").origin,
+  authSecret: env.AUTH_SECRET || storedSecret(),
+  google: googleProvider(),
+  apple: appleProvider(),
+};

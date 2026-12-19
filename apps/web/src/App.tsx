@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { applyEvents, type OpsEvent, type Snapshot } from "@agentic-ops/shared";
-import { backend } from "./state/backend";
+import { backend, remote } from "./state/backend";
 import { useUi } from "./state/ui";
 import { snapshotKey } from "./hooks/useSnapshot";
 import { Sidebar } from "./components/sidebar/Sidebar";
@@ -16,6 +16,7 @@ import { InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./
 import { NewProjectModal, NewRoutineModal } from "./components/screens/CreateModals";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
+import { Boot } from "./Boot";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,9 +31,14 @@ function Shell() {
   const view = useUi((state) => state.view);
 
   useEffect(() => {
-    return backend.subscribe((events: OpsEvent[]) => {
+    const stopEvents = backend.subscribe((events: OpsEvent[]) => {
       queryClient.setQueryData<Snapshot>(snapshotKey, (prev) => (prev ? applyEvents(prev, events) : prev));
     });
+    const stopReset = remote?.onReset((snapshot) => queryClient.setQueryData<Snapshot>(snapshotKey, snapshot));
+    return () => {
+      stopEvents();
+      stopReset?.();
+    };
   }, []);
 
   return (
@@ -63,7 +69,9 @@ function Shell() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <Shell />
+      <Boot>
+        <Shell />
+      </Boot>
     </QueryClientProvider>
   );
 }
