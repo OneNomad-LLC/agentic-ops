@@ -46,6 +46,12 @@ interface UiState {
   /** The project a new team should start in, when opened from a project page. */
   newTeamProjectId: string | null;
   setNewTeamOpen: (open: boolean, projectId?: string | null) => void;
+  newProjectOpen: boolean;
+  setNewProjectOpen: (open: boolean) => void;
+  newRoutineOpen: boolean;
+  /** The team a new routine should start on, when opened from a team page. */
+  newRoutineTeamId: string | null;
+  setNewRoutineOpen: (open: boolean, teamId?: string | null) => void;
   editAgentId: string | null;
   setEditAgentId: (agentId: string | null) => void;
   collapsed: Record<string, boolean>;
@@ -67,6 +73,11 @@ export const useUi = create<UiState>((set) => ({
   newTeamOpen: false,
   newTeamProjectId: null,
   setNewTeamOpen: (newTeamOpen, projectId = null) => set({ newTeamOpen, newTeamProjectId: newTeamOpen ? projectId : null }),
+  newProjectOpen: false,
+  setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
+  newRoutineOpen: false,
+  newRoutineTeamId: null,
+  setNewRoutineOpen: (newRoutineOpen, teamId = null) => set({ newRoutineOpen, newRoutineTeamId: newRoutineOpen ? teamId : null }),
   editAgentId: null,
   setEditAgentId: (editAgentId) => set({ editAgentId }),
   collapsed: {},

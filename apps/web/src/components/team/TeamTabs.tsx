@@ -441,9 +441,23 @@ export function RoutineList({ snap, teamId, readOnly = false }: { snap: Snapshot
 }
 
 export function RoutinesTab({ snap, team, readOnly }: TabProps) {
+  const setNewRoutineOpen = useUi((s) => s.setNewRoutineOpen);
   return (
     <Wrap>
-      <SectionTitle>Routines</SectionTitle>
+      <SectionTitle
+        right={
+          !readOnly && (
+            <button
+              onClick={() => setNewRoutineOpen(true, team.id)}
+              className="flex items-center gap-1 text-[12px] font-medium text-accent-ink hover:underline"
+            >
+              <Plus className="h-3 w-3" /> Add a routine
+            </button>
+          )
+        }
+      >
+        Routines
+      </SectionTitle>
       <RoutineList snap={snap} teamId={team.id} readOnly={readOnly} />
     </Wrap>
   );

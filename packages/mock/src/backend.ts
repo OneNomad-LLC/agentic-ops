@@ -6,6 +6,7 @@ import type {
   AgentState,
   Card,
   CardAction,
+  CreateRoutineInput,
   CreateTeamInput,
   DecideCardOptions,
   DirectorLogEntry,
@@ -889,6 +890,27 @@ export function createMockBackend(): OpsBackend {
         setState(assignee.id, "working", `Picking up "${workItem.title}"`);
         if (assignee.kind === "member") after(assignee.id, 4000, () => setState(assignee.id, "idle", null));
       }
+    },
+
+    createRoutine(input: CreateRoutineInput) {
+      const team = teamById(input.teamId);
+      const member = agentById(input.memberId);
+      if (!team || !member || member.teamId !== team.id || member.kind !== "member") return;
+      emit({
+        type: "routine_upsert",
+        routine: {
+          id: nid("rt"),
+          teamId: team.id,
+          memberId: member.id,
+          name: input.name.trim() || "New routine",
+          schedule: input.schedule.trim() || "Every day at 9:00",
+          paused: false,
+          lastRunAt: null,
+          nextRunAt: new Date(Date.now() + DAY).toISOString(),
+        },
+      });
+      eventMessage(member.id, `You set up a routine: ${input.name.trim()} (${input.schedule.trim()})`);
+      record("team", "You", team.id, `Set up the routine ${input.name.trim()} for ${member.name}`);
     },
 
     setRoutinePaused(routineId, paused) {

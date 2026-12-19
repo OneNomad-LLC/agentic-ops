@@ -8,6 +8,15 @@ export interface CreateTeamInput {
   templateId?: string | null;
 }
 
+export interface CreateRoutineInput {
+  teamId: string;
+  /** The member that runs it. */
+  memberId: string;
+  name: string;
+  /** In plain words, such as "Every weekday at 7:30". */
+  schedule: string;
+}
+
 export interface DecideCardOptions {
   note?: string;
   /** Save a standing rule so this kind of card is allowed from now on. */
@@ -52,6 +61,7 @@ export interface OpsBackend {
   addWorkItem(teamId: string, title: string): void;
   moveWorkItem(itemId: string, status: WorkStatus): void;
 
+  createRoutine(input: CreateRoutineInput): void;
   setRoutinePaused(routineId: string, paused: boolean): void;
   removeRoutine(routineId: string): void;
 

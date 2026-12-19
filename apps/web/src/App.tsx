@@ -11,6 +11,7 @@ import { NewTeamModal } from "./components/team/NewTeamModal";
 import { MemberEditor } from "./components/team/MemberEditor";
 import { AllTeamsView, InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./components/screens/Screens";
 import { ProjectsView } from "./components/screens/Projects";
+import { NewProjectModal, NewRoutineModal } from "./components/screens/CreateModals";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
 
@@ -49,6 +50,8 @@ function Shell() {
       <ComputerPanel />
       <TakeoverModal />
       <NewTeamModal />
+      <NewProjectModal />
+      <NewRoutineModal />
       <MemberEditor />
     </div>
   );

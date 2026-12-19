@@ -31,24 +31,39 @@ interface NavRowProps {
   view: View;
   /** Also show as current, for a screen reached through this one. */
   alsoActive?: boolean;
+  /** Shows a + on hover that starts a new one of these. */
+  onAdd?: () => void;
+  addLabel?: string;
 }
 
-function NavRow({ icon: Icon, label, count, view, alsoActive = false }: NavRowProps) {
+function NavRow({ icon: Icon, label, count, view, alsoActive = false, onAdd, addLabel }: NavRowProps) {
   const current = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
   const active = current.kind === view.kind || alsoActive;
   return (
-    <button
-      onClick={() => setView(view)}
-      className={cn(
-        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px]",
-        active ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
+    <div className="group relative">
+      <button
+        onClick={() => setView(view)}
+        className={cn(
+          "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px]",
+          active ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
+        )}
+      >
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {count !== undefined && count > 0 && <span className="text-[11px] tabular-nums text-ink-faint">{count}</span>}
+      </button>
+      {onAdd && (
+        <button
+          onClick={onAdd}
+          title={addLabel}
+          aria-label={addLabel}
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-soft opacity-0 hover:bg-chip hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
       )}
-    >
-      <Icon className="h-4 w-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count !== undefined && count > 0 && <span className="text-[11px] tabular-nums text-ink-faint">{count}</span>}
-    </button>
+    </div>
   );
 }
 
@@ -144,6 +159,8 @@ export function Sidebar() {
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
   const setNewTeamOpen = useUi((s) => s.setNewTeamOpen);
+  const setNewProjectOpen = useUi((s) => s.setNewProjectOpen);
+  const setNewRoutineOpen = useUi((s) => s.setNewRoutineOpen);
 
   if (!snap) return <aside className="w-[272px] shrink-0 border-r border-line bg-panel" />;
 
@@ -215,12 +232,19 @@ export function Sidebar() {
           <NavRow
             icon={FolderKanban}
             label="Projects"
-            count={snap.projects.length}
             view={{ kind: "projects" }}
             alsoActive={viaProjects}
+            onAdd={() => setNewProjectOpen(true)}
+            addLabel="New project"
           />
           <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
-          <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
+          <NavRow
+            icon={Clock}
+            label="Routines"
+            view={{ kind: "routines" }}
+            onAdd={() => setNewRoutineOpen(true)}
+            addLabel="New routine"
+          />
         </div>
         {director && (
           <div className="pt-0.5">

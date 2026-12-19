@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Moon, Search, Sun, Trash2 } from "lucide-react";
+import { Moon, Plus, Search, Sun, Trash2 } from "lucide-react";
 import { activityKinds, teamStatuses, workStatuses, type Snapshot, type TeamStatus, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
@@ -10,7 +10,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { SETTINGS_TABS, useUi, type SettingsTab } from "../../state/ui";
 import { AgentTile } from "../common/AgentTile";
-import { Chip, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
+import { btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../team/TeamTabs";
 
@@ -543,10 +543,15 @@ export function SettingsView({ tab = "connections" }: { tab?: SettingsTab }) {
 
 export function RoutinesView() {
   const snap = useSnapshot();
+  const setNewRoutineOpen = useUi((s) => s.setNewRoutineOpen);
   if (!snap) return <Loading />;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Routines" hint="Scheduled work across every team. Members set these up and tell you." />
+      <PageHeader title="Routines" hint="Scheduled work across every team. Members set these up and tell you, and so can you.">
+        <button onClick={() => setNewRoutineOpen(true)} className={cn(btnPrimaryCls, "flex items-center gap-1.5")}>
+          <Plus className="h-3.5 w-3.5" /> New routine
+        </button>
+      </PageHeader>
       <Page>
         <RoutineList snap={snap} />
       </Page>

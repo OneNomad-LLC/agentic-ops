@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { ChevronLeft, FolderKanban, Pin, PinOff, Plus } from "lucide-react";
 import type { Project, Snapshot, Team } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
@@ -10,7 +9,7 @@ import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { AgentTile } from "../common/AgentTile";
 import { StateDot } from "../common/StateBadge";
-import { btnCls, btnPrimaryCls, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
+import { btnPrimaryCls, Empty, PageHeader, Panel, SectionTitle } from "../common/ui";
 
 const teamsOf = (snap: Snapshot, project: Project) => snap.teams.filter((t) => t.projectId === project.id).sort(byRecent);
 
@@ -41,46 +40,11 @@ function PendingBadge({ count }: { count: number }) {
 }
 
 function NewProject() {
-  const setView = useUi((s) => s.setView);
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-
-  const create = () => {
-    if (!name.trim()) return;
-    const project = backend.createProject(name.trim());
-    setName("");
-    setOpen(false);
-    setView({ kind: "projects", projectId: project.id });
-  };
-
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)} className={`${btnPrimaryCls} flex items-center gap-1.5`}>
-        <Plus className="h-3.5 w-3.5" /> New project
-      </button>
-    );
-  }
+  const setNewProjectOpen = useUi((s) => s.setNewProjectOpen);
   return (
-    <>
-      <input
-        autoFocus
-        aria-label="Project name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") create();
-          if (e.key === "Escape") setOpen(false);
-        }}
-        placeholder="Project name"
-        className={`${inputCls} w-52 py-1.5`}
-      />
-      <button onClick={() => setOpen(false)} className={btnCls}>
-        Cancel
-      </button>
-      <button onClick={create} disabled={!name.trim()} className={btnPrimaryCls}>
-        Create
-      </button>
-    </>
+    <button onClick={() => setNewProjectOpen(true)} className={`${btnPrimaryCls} flex items-center gap-1.5`}>
+      <Plus className="h-3.5 w-3.5" /> New project
+    </button>
   );
 }
 
