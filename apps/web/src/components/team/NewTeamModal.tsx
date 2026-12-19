@@ -10,7 +10,7 @@ function NewTeamForm({ onDone }: { onDone: () => void }) {
   const setView = useUi((s) => s.setView);
   const [message, setMessage] = useState("");
   const [name, setName] = useState("");
-  const [folderId, setFolderId] = useState("");
+  const [projectId, setProjectId] = useState(() => useUi.getState().newTeamProjectId ?? "");
   const [templateId, setTemplateId] = useState<string | null>(null);
 
   const create = () => {
@@ -18,7 +18,7 @@ function NewTeamForm({ onDone }: { onDone: () => void }) {
     const team = backend.createTeam({
       firstMessage: message.trim(),
       name: name.trim() || undefined,
-      folderId: folderId || null,
+      projectId: projectId || null,
       templateId,
     });
     setView({ kind: "team", teamId: team.id });
@@ -70,12 +70,12 @@ function NewTeamForm({ onDone }: { onDone: () => void }) {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Named from the message" className={`${inputCls} mt-1.5 font-normal`} />
         </label>
         <label className="block text-[12px] font-medium text-ink-soft">
-          Folder
-          <select value={folderId} onChange={(e) => setFolderId(e.target.value)} className={`${inputCls} mt-1.5 font-normal`}>
+          Project
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={`${inputCls} mt-1.5 font-normal`}>
             <option value="">None</option>
-            {snap?.folders.map((folder) => (
-              <option key={folder.id} value={folder.id}>
-                {folder.name}
+            {snap?.projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
               </option>
             ))}
           </select>

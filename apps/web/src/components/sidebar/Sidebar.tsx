@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   Bell,
   ChevronRight,
+  FolderKanban,
   Clock,
   KanbanSquare,
   Layers,
@@ -136,19 +137,13 @@ export function Sidebar() {
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
   const setNewTeamOpen = useUi((s) => s.setNewTeamOpen);
-  const collapsed = useUi((s) => s.collapsed);
-  const toggleCollapsed = useUi((s) => s.toggleCollapsed);
 
   if (!snap) return <aside className="w-[272px] shrink-0 border-r border-line bg-panel" />;
 
   const director = snap.agents.find((a) => a.kind === "director");
   const active = snap.teams.filter((t) => t.status === "active");
   const pinned = active.filter((t) => t.pinned).sort(byRecent);
-  const rest = active.filter((t) => !t.pinned);
-  const loose = rest.filter((t) => !t.folderId).sort(byRecent);
-  const folders = snap.folders
-    .map((folder) => ({ folder, teams: rest.filter((t) => t.folderId === folder.id).sort(byRecent) }))
-    .filter((group) => group.teams.length > 0);
+  const rest = active.filter((t) => !t.pinned).sort(byRecent);
 
   const pending = snap.cards.filter((c) => c.status === "pending");
   const stopped = snap.workspace.stopped;
@@ -206,8 +201,13 @@ export function Sidebar() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <div className="pt-2">
+          <NavRow icon={FolderKanban} label="Projects" count={snap.projects.length} view={{ kind: "projects" }} />
+          <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
+          <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
+        </div>
         {director && (
-          <div className="pt-2">
+          <div className="pt-0.5">
             <button
               onClick={() => setView({ kind: "director" })}
               className={cn(
@@ -231,33 +231,13 @@ export function Sidebar() {
         {pinned.map((team) => (
           <TeamRow key={team.id} snap={snap} team={team} />
         ))}
-        {loose.map((team) => (
+        {rest.map((team) => (
           <TeamRow key={team.id} snap={snap} team={team} />
         ))}
-
-        {folders.map(({ folder, teams }) => {
-          const open = !collapsed[folder.id];
-          return (
-            <div key={folder.id}>
-              <button
-                onClick={() => toggleCollapsed(folder.id)}
-                className="flex w-full items-center gap-1.5 px-2.5 pb-1 pt-4 text-left text-[11px] font-medium text-ink-faint hover:text-ink-soft"
-              >
-                <ChevronRight className={cn("h-3 w-3 transition-transform", open && "rotate-90")} />
-                <span className="h-1.5 w-1.5 rounded-full" style={{ background: folder.color }} />
-                <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-                <span className="tabular-nums">{teams.length}</span>
-              </button>
-              {open && teams.map((team) => <TeamRow key={team.id} snap={snap} team={team} />)}
-            </div>
-          );
-        })}
       </div>
 
       <div className="border-t border-line px-2 py-2">
-        <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
         <NavRow icon={Layers} label="All teams" count={snap.teams.length} view={{ kind: "teams" }} />
-        <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
         <div className="mt-2 flex gap-1.5">
           <button
             onClick={() => setNewTeamOpen(true)}

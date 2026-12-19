@@ -128,7 +128,7 @@ export function WorkBoard() {
     const team = snap.teams.find((t) => t.id === w.teamId);
     if (!team || team.status !== "active") return false;
     if (filter === "all") return true;
-    return filter.startsWith("f:") ? team.folderId === filter.slice(2) : team.id === filter;
+    return filter.startsWith("p:") ? team.projectId === filter.slice(2) : team.id === filter;
   });
 
   return (
@@ -136,9 +136,9 @@ export function WorkBoard() {
       <PageHeader title="Work board" hint="Drag a card to move it. Moving one to Working wakes whoever it's assigned to.">
         <select aria-label="Filter the board" value={filter} onChange={(e) => setFilter(e.target.value)} className={cn(inputCls, "w-52 py-1.5")}>
           <option value="all">All teams</option>
-          {snap.folders.map((folder) => (
-            <option key={folder.id} value={`f:${folder.id}`}>
-              Folder: {folder.name}
+          {snap.projects.map((project) => (
+            <option key={project.id} value={`p:${project.id}`}>
+              Project: {project.name}
             </option>
           ))}
           {teams.map((team) => (
@@ -218,7 +218,7 @@ export function AllTeamsView() {
         <Panel>
           {teams.map((team) => {
             const rollup = teamRollup(snap, team);
-            const folder = snap.folders.find((f) => f.id === team.folderId);
+            const project = snap.projects.find((p) => p.id === team.projectId);
             return (
               <div key={team.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
                 <button onClick={() => setView({ kind: "team", teamId: team.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
@@ -227,7 +227,7 @@ export function AllTeamsView() {
                     <span className="block truncate text-[13px] font-medium">{team.name}</span>
                     <span className="block truncate text-[11.5px] text-ink-faint">
                       {rollup.members.map((m) => m.name).join(", ")}
-                      {folder && ` · ${folder.name}`} · active {fmtRel(team.lastActivityAt)}
+                      {project && ` · ${project.name}`} · active {fmtRel(team.lastActivityAt)}
                     </span>
                   </span>
                 </button>

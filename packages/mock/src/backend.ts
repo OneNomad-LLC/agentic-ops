@@ -13,6 +13,7 @@ import type {
   Message,
   OpsBackend,
   OpsEvent,
+  Project,
   Snapshot,
   Team,
   TeamPatch,
@@ -484,10 +485,10 @@ export function createMockBackend(): OpsBackend {
   }
 
   function inFocus(team: Team): boolean {
-    const { scope, scopeFolderIds } = snap.director.settings;
+    const { scope, scopeProjectIds } = snap.director.settings;
     if (team.status !== "active") return false;
     if (scope === "pinned") return team.pinned;
-    if (scope === "custom") return team.folderId !== null && scopeFolderIds.includes(team.folderId);
+    if (scope === "custom") return team.projectId !== null && scopeProjectIds.includes(team.projectId);
     return true;
   }
 
@@ -714,6 +715,17 @@ export function createMockBackend(): OpsBackend {
       if (rule) record("rule", "You", rule.teamId, `Removed the rule ${rule.label}`);
     },
 
+    createProject(name: string): Project {
+      const project: Project = {
+        id: nid("p"),
+        name: name.trim() || "New project",
+        color: PALETTE[(snap.projects.length * 3) % PALETTE.length] ?? "#7c83f5",
+      };
+      emit({ type: "project_upsert", project });
+      record("team", "You", null, `Created project ${project.name}`);
+      return project;
+    },
+
     createTeam(input: CreateTeamInput): Team {
       const teamId = nid("t");
       const template = snap.templates.find((t) => t.id === input.templateId);
@@ -740,7 +752,7 @@ export function createMockBackend(): OpsBackend {
         id: teamId,
         name: input.name?.trim() || titleFrom(input.firstMessage),
         goal: isChat ? null : input.firstMessage,
-        folderId: input.folderId ?? null,
+        projectId: input.projectId ?? null,
         status: "active",
         paused: false,
         pinned: false,
@@ -794,6 +806,10 @@ export function createMockBackend(): OpsBackend {
         const bots = snap.agents.filter((a) => a.teamId === teamId && !a.archivedAt);
         if (patch.paused) freeze(bots, "Paused");
         else thaw(bots);
+      }
+      if (patch.projectId !== undefined && patch.projectId !== team.projectId) {
+        const project = snap.projects.find((p) => p.id === patch.projectId);
+        record("team", "You", teamId, project ? `Moved ${team.name} into ${project.name}` : `Took ${team.name} out of its project`);
       }
       if (patch.status && patch.status !== team.status) {
         const verb = patch.status === "archived" ? "Archived" : patch.status === "parked" ? "Parked" : "Reopened";

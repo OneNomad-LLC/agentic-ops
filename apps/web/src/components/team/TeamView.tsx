@@ -135,7 +135,7 @@ export function TeamView({ teamId, memberId, tab = "chat" }: { teamId: string; m
 
   const rollup = teamRollup(snap, team);
   const member = rollup.members.find((m) => m.id === memberId) ?? rollup.members[0];
-  const folder = snap.folders.find((f) => f.id === team.folderId);
+  const project = snap.projects.find((p) => p.id === team.projectId);
   const readOnly = team.status === "archived";
   const openItems = snap.workItems.filter((w) => w.teamId === team.id && w.status !== "done").length;
   const hasItems = snap.workItems.some((w) => w.teamId === team.id);
@@ -155,7 +155,15 @@ export function TeamView({ teamId, memberId, tab = "chat" }: { teamId: string; m
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-[14px] font-semibold">{team.name}</span>
-            {folder && <span className="shrink-0 rounded-full bg-chip px-2 py-0.5 text-[11px] text-ink-soft">{folder.name}</span>}
+            {project && (
+              <button
+                title="Open the project"
+                onClick={() => setView({ kind: "projects", projectId: project.id })}
+                className="shrink-0 rounded-full bg-chip px-2 py-0.5 text-[11px] text-ink-soft hover:text-ink"
+              >
+                {project.name}
+              </button>
+            )}
             {team.status !== "active" && (
               <span className="shrink-0 rounded-full bg-chip px-2 py-0.5 text-[11px] capitalize text-ink-soft">{team.status}</span>
             )}

@@ -8,6 +8,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type View =
   | { kind: "director" }
+  | { kind: "projects"; projectId?: string }
   | { kind: "team"; teamId: string; memberId?: string; tab?: TeamTab }
   | { kind: "inbox" }
   | { kind: "board" }
@@ -42,7 +43,9 @@ interface UiState {
   takeoverAgentId: string | null;
   setTakeoverAgentId: (agentId: string | null) => void;
   newTeamOpen: boolean;
-  setNewTeamOpen: (open: boolean) => void;
+  /** The project a new team should start in, when opened from a project page. */
+  newTeamProjectId: string | null;
+  setNewTeamOpen: (open: boolean, projectId?: string | null) => void;
   editAgentId: string | null;
   setEditAgentId: (agentId: string | null) => void;
   collapsed: Record<string, boolean>;
@@ -62,7 +65,8 @@ export const useUi = create<UiState>((set) => ({
   takeoverAgentId: null,
   setTakeoverAgentId: (takeoverAgentId) => set({ takeoverAgentId }),
   newTeamOpen: false,
-  setNewTeamOpen: (newTeamOpen) => set({ newTeamOpen }),
+  newTeamProjectId: null,
+  setNewTeamOpen: (newTeamOpen, projectId = null) => set({ newTeamOpen, newTeamProjectId: newTeamOpen ? projectId : null }),
   editAgentId: null,
   setEditAgentId: (editAgentId) => set({ editAgentId }),
   collapsed: {},

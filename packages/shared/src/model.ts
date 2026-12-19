@@ -58,12 +58,12 @@ export type Agent = z.infer<typeof agentSchema>;
 // ---------- teams ----------
 
 /** A label over teams for tidiness. It shares nothing. */
-export const folderSchema = z.object({
+export const projectSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
 });
-export type Folder = z.infer<typeof folderSchema>;
+export type Project = z.infer<typeof projectSchema>;
 
 export const teamStatuses = ["active", "parked", "archived"] as const;
 export type TeamStatus = (typeof teamStatuses)[number];
@@ -76,7 +76,7 @@ export const teamSchema = z.object({
   id: z.string(),
   name: z.string(),
   goal: z.string().nullable(),
-  folderId: z.string().nullable(),
+  projectId: z.string().nullable(),
   status: z.enum(teamStatuses),
   paused: z.boolean(),
   pinned: z.boolean(),
@@ -384,7 +384,7 @@ export const directorSettingsSchema = z.object({
   models: z.array(directorModelSchema),
   scope: z.enum(directorScopes),
   /** Only read when scope is "custom". */
-  scopeFolderIds: z.array(z.string()),
+  scopeProjectIds: z.array(z.string()),
   offerOpenThread: z.boolean(),
   role: z.string(),
   pingMessage: z.string(),
@@ -445,7 +445,7 @@ export type Workspace = z.infer<typeof workspaceSchema>;
 export const snapshotSchema = z.object({
   workspace: workspaceSchema,
   director: directorStateSchema,
-  folders: z.array(folderSchema),
+  projects: z.array(projectSchema),
   teams: z.array(teamSchema),
   agents: z.array(agentSchema),
   templates: z.array(teamTemplateSchema),

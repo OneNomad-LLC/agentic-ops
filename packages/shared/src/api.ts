@@ -1,10 +1,10 @@
-import type { Agent, DirectorSettings, Note, OpsEvent, Snapshot, Team, WorkStatus, Workspace } from "./index";
+import type { Agent, DirectorSettings, Note, OpsEvent, Project, Snapshot, Team, WorkStatus, Workspace } from "./index";
 
 export interface CreateTeamInput {
   /** A team starts from a first message. The Director staffs it from this. */
   firstMessage: string;
   name?: string;
-  folderId?: string | null;
+  projectId?: string | null;
   templateId?: string | null;
 }
 
@@ -19,7 +19,7 @@ export interface DecideCardOptions {
 export type TeamPatch = Partial<
   Pick<
     Team,
-    "name" | "goal" | "folderId" | "status" | "paused" | "pinned" | "priority" | "workerCap" | "budgetMonthlyUsd" | "planShareLimitPct"
+    "name" | "goal" | "projectId" | "status" | "paused" | "pinned" | "priority" | "workerCap" | "budgetMonthlyUsd" | "planShareLimitPct"
   >
 >;
 
@@ -40,6 +40,8 @@ export interface OpsBackend {
   decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;
   removeRule(ruleId: string): void;
 
+  /** A project is a label over teams. Creating one shares nothing between them. */
+  createProject(name: string): Project;
   createTeam(input: CreateTeamInput): Team;
   updateTeam(teamId: string, patch: TeamPatch): void;
   saveTeamAsTemplate(teamId: string, name: string): void;

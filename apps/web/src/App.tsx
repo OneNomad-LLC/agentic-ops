@@ -10,6 +10,7 @@ import { TeamView } from "./components/team/TeamView";
 import { NewTeamModal } from "./components/team/NewTeamModal";
 import { MemberEditor } from "./components/team/MemberEditor";
 import { AllTeamsView, InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./components/screens/Screens";
+import { ProjectsView } from "./components/screens/Projects";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
 
@@ -36,6 +37,7 @@ function Shell() {
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col">
         {view.kind === "director" && <DirectorView />}
+        {view.kind === "projects" && <ProjectsView projectId={view.projectId} />}
         {view.kind === "team" && <TeamView key={view.teamId} teamId={view.teamId} memberId={view.memberId} tab={view.tab} />}
         {view.kind === "inbox" && <InboxView />}
         {view.kind === "board" && <WorkBoard />}

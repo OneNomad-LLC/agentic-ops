@@ -45,7 +45,7 @@ const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Low", medium: "Medium"
 const SCOPE_OPTIONS: { value: DirectorScope; label: string; hint: string }[] = [
   { value: "all", label: "All teams", hint: "Every active team with open work." },
   { value: "pinned", label: "Pinned teams", hint: "Only teams you have pinned." },
-  { value: "custom", label: "Custom", hint: "Only teams in the folders you pick." },
+  { value: "custom", label: "Custom", hint: "Only teams in the projects you pick." },
 ];
 
 const GUARD_OPTIONS: { value: LimitGuard; label: string; hint: string }[] = [
@@ -306,9 +306,9 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
 
   const toggleBusiness = (id: string) =>
     update({
-      scopeFolderIds: settings.scopeFolderIds.includes(id)
-        ? settings.scopeFolderIds.filter((b) => b !== id)
-        : [...settings.scopeFolderIds, id],
+      scopeProjectIds: settings.scopeProjectIds.includes(id)
+        ? settings.scopeProjectIds.filter((b) => b !== id)
+        : [...settings.scopeProjectIds, id],
     });
 
   return (
@@ -464,20 +464,20 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               </div>
               {settings.scope === "custom" && (
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
-                  {snap.folders.map((business) => {
-                    const on = settings.scopeFolderIds.includes(business.id);
+                  {snap.projects.map((project) => {
+                    const on = settings.scopeProjectIds.includes(project.id);
                     return (
                       <button
-                        key={business.id}
-                        onClick={() => toggleBusiness(business.id)}
+                        key={project.id}
+                        onClick={() => toggleBusiness(project.id)}
                         aria-pressed={on}
                         className={cn(
                           "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium",
                           on ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-ink-soft hover:text-ink",
                         )}
                       >
-                        <span className="h-2 w-2 rounded-full" style={{ background: business.color }} />
-                        {business.name}
+                        <span className="h-2 w-2 rounded-full" style={{ background: project.color }} />
+                        {project.name}
                       </button>
                     );
                   })}

@@ -29,8 +29,8 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
           ),
         };
         break;
-      case "folder_upsert":
-        s = { ...s, folders: upsert(s.folders, ev.folder) };
+      case "project_upsert":
+        s = { ...s, projects: upsert(s.projects, ev.project) };
         break;
       case "team_upsert":
         s = { ...s, teams: upsert(s.teams, ev.team) };

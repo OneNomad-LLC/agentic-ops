@@ -7,7 +7,7 @@ import type {
   DirectorLogEntry,
   DirectorState,
   FileEntry,
-  Folder,
+  Project,
   Message,
   Note,
   Routine,
@@ -145,9 +145,9 @@ const agents: Agent[] = [
 
 // ---------- teams ----------
 
-const folders: Folder[] = [
-  { id: "f_acme", name: "Acme Inc", color: "#7c83f5" },
-  { id: "f_grv", name: "Golden Road Vineyards", color: "#fb923c" },
+const projects: Project[] = [
+  { id: "p_acme", name: "Acme Inc", color: "#7c83f5" },
+  { id: "p_grv", name: "Golden Road Vineyards", color: "#fb923c" },
 ];
 
 function team(id: string, name: string, memberIds: string[], extra: Partial<Team> = {}): Team {
@@ -155,7 +155,7 @@ function team(id: string, name: string, memberIds: string[], extra: Partial<Team
     id,
     name,
     goal: null,
-    folderId: null,
+    projectId: null,
     status: "active",
     paused: false,
     pinned: false,
@@ -184,7 +184,7 @@ const teams: Team[] = [
   }),
   team("t_launch", "Acme launch site", ["a_priya"], {
     goal: "Ship the new marketing site with pricing and a working checkout before the launch date.",
-    folderId: "f_acme",
+    projectId: "p_acme",
     priority: "high",
     budgetMonthlyUsd: 150,
     spentMonthUsd: 41.2,
@@ -210,7 +210,7 @@ const teams: Team[] = [
   team("t_lisbon", "Trip to Lisbon", ["a_sol"], { lastActivityAt: ago(5 * HOUR), createdAt: ago(1 * DAY) }),
   team("t_harvest", "Harvest campaign", ["a_diego"], {
     goal: "Plan and draft the autumn harvest campaign for the tasting room.",
-    folderId: "f_grv",
+    projectId: "p_grv",
     priority: "low",
     planShareUsedPct: 2,
     lastActivityAt: ago(27 * HOUR),
@@ -715,7 +715,7 @@ const director: DirectorState = {
       { model: "gpt-5.2", effort: "high" },
     ],
     scope: "all",
-    scopeFolderIds: [],
+    scopeProjectIds: [],
     offerOpenThread: true,
     role: [
       "You are the Director.",
@@ -774,7 +774,7 @@ export function seedSnapshot(): Snapshot {
   return structuredClone({
     workspace,
     director,
-    folders,
+    projects,
     teams: teamsWithUsage,
     agents,
     templates,
