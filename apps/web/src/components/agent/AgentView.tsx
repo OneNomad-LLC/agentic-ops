@@ -3,7 +3,6 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Archive, BookmarkPlus, MoreHorizontal, Pause, Pencil, Play, RotateCcw } from "lucide-react";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { MODELS } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { AGENT_TABS, useUi, type AgentTab } from "../../state/ui";
@@ -14,7 +13,7 @@ import { Modal } from "../common/Modal";
 import { StateBadge } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls } from "../common/ui";
 import { AccessPanel, BudgetPanel, FilesPanel, NotesPanel, RoutineList, WorkPanel } from "../panels";
-import { Select } from "../common/Select";
+import { ModelPicker } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<AgentTab, string> = {
   chat: "Chat",
@@ -118,7 +117,6 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
   if (!agent) return <div className="flex-1"><Empty>That agent no longer exists.</Empty></div>;
 
   const archived = Boolean(agent.archivedAt);
-  const models = MODELS.includes(agent.model) ? MODELS : [agent.model, ...MODELS];
   const openItems = snap.workItems.filter((w) => w.assigneeId === agent.id && w.status !== "done").length;
   const scoped = { snap, readOnly: archived };
 
@@ -135,15 +133,12 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
           <div className="truncate text-[12px] text-ink-soft">{agent.title}</div>
         </div>
         <StateBadge state={agent.state} />
-        <Select
-          ariaLabel="Model"
+        <ModelPicker
           size="compact"
-          mono
           align="end"
           value={agent.model}
           disabled={archived}
           onChange={(model) => backend.updateBot(agent.id, { model })}
-          options={models.map((model) => ({ value: model, label: model }))}
         />
         {!archived && (
           <button onClick={() => setEditBotId(agent.id)} className={cn(btnCls, "flex items-center gap-1.5")}>

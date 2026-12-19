@@ -18,6 +18,7 @@ import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { Chip, Toggle } from "../common/ui";
 import { Select } from "../common/Select";
+import { ModelPicker } from "../common/ModelPicker";
 
 const WAKE_OPTIONS: { min: number; label: string }[] = [
   { min: 5, label: "5 min" },
@@ -222,14 +223,13 @@ function ModelList({ settings }: { settings: Settings }) {
         {models.map((entry, index) => (
           <li key={entry.model} className="group flex items-center gap-3 py-1.5 text-[13px]">
             <span className="w-4 shrink-0 text-right text-[12px] tabular-nums text-ink-faint">{index + 1}</span>
-            <Select
+            <ModelPicker
               ariaLabel={`Model ${index + 1}`}
               size="compact"
-              mono
               value={entry.model}
               onChange={(model) => setAt(index, { model })}
               className="min-w-0 flex-1"
-              options={[entry.model, ...unused].map((m) => ({ value: m, label: m }))}
+              models={[entry.model, ...unused]}
             />
             <span className="h-3.5 w-px shrink-0 bg-line" />
             <Select

@@ -3,7 +3,6 @@ import { Archive, Eye, Hand, MoreHorizontal, Pause, Pin, PinOff, Play, RotateCcw
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { activeAgents, chatRollup, subchatsOf } from "../../lib/bots";
-import { MODELS } from "../../lib/states";
 import { fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
@@ -13,7 +12,7 @@ import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
-import { Select } from "../common/Select";
+import { ModelPicker } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<ChatTab, string> = { chat: "Chat", subchats: "Sub-chats", files: "Files" };
 
@@ -195,7 +194,6 @@ export function ChatView({ chatId, tab = "chat" }: { chatId: string; tab?: ChatT
   const { live, past, state } = chatRollup(snap, chat);
   const project = snap.projects.find((p) => p.id === chat.projectId);
   const archived = Boolean(chat.archivedAt);
-  const models = MODELS.includes(chat.model) ? MODELS : [chat.model, ...MODELS];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">
@@ -219,15 +217,12 @@ export function ChatView({ chatId, tab = "chat" }: { chatId: string; tab?: ChatT
           <div className="truncate text-[12px] text-ink-soft">{chat.title}</div>
         </div>
         <StateBadge state={state} />
-        <Select
-          ariaLabel="Model"
+        <ModelPicker
           size="compact"
-          mono
           align="end"
           value={chat.model}
           disabled={archived}
           onChange={(model) => backend.updateBot(chat.id, { model })}
-          options={models.map((model) => ({ value: model, label: model }))}
         />
         {!archived && (
           <button

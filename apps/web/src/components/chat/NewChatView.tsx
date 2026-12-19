@@ -6,6 +6,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { Dot, Select } from "../common/Select";
+import { ModelPicker } from "../common/ModelPicker";
 
 export function NewChatView({ projectId }: { projectId?: string }) {
   const snap = useSnapshot();
@@ -66,14 +67,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
                 ...projects.map((p) => ({ value: p.id, label: p.name, icon: <Dot color={p.color} /> })),
               ]}
             />
-            <Select
-              ariaLabel="Model"
-              size="compact"
-              mono
-              value={model}
-              onChange={setModel}
-              options={MODELS.map((m) => ({ value: m, label: m }))}
-            />
+            <ModelPicker size="compact" value={model} onChange={setModel} />
             <button
               title="Send"
               aria-label="Send"

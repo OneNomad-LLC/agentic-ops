@@ -32,6 +32,21 @@ interface SelectProps {
   align?: "start" | "end";
 }
 
+/** Shared by every dropdown trigger so they all look alike. */
+export function triggerCls(size: "field" | "compact", mono: boolean, className?: string) {
+  return cn(
+    "group inline-flex min-w-0 items-center gap-2 rounded-lg border border-line text-left outline-none transition-colors",
+    "hover:border-ink-faint/50 focus-visible:border-accent/60 data-[state=open]:border-accent/60",
+    "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line",
+    size === "field" ? "w-full bg-canvas/50 px-3 py-2 text-[13px]" : "bg-canvas px-2.5 py-1.5 text-[12px] text-ink-soft",
+    mono && "font-mono",
+    size === "compact" && mono && "text-[11.5px]",
+    className,
+  );
+}
+
+export const menuCls = "z-[60] overflow-hidden rounded-xl border border-line bg-panel shadow-xl";
+
 // Radix reserves "" for clearing the selection, so an empty value travels as this.
 const EMPTY = "__empty__";
 const toRadix = (value: string) => (value === "" ? EMPTY : value);
@@ -77,15 +92,7 @@ export function Select({
     <RadixSelect.Root value={toRadix(value)} onValueChange={(v) => onChange(fromRadix(v))} disabled={disabled}>
       <RadixSelect.Trigger
         aria-label={ariaLabel}
-        className={cn(
-          "group inline-flex min-w-0 items-center gap-2 rounded-lg border border-line text-left outline-none transition-colors",
-          "hover:border-ink-faint/50 focus-visible:border-accent/60 data-[state=open]:border-accent/60",
-          "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line",
-          size === "field" ? "w-full bg-canvas/50 px-3 py-2 text-[13px]" : "bg-canvas px-2.5 py-1.5 text-[12px] text-ink-soft",
-          mono && "font-mono",
-          size === "compact" && mono && "text-[11.5px]",
-          className,
-        )}
+        className={triggerCls(size, mono, className)}
       >
         {current?.icon && <span className="flex shrink-0 items-center">{current.icon}</span>}
         <span className="min-w-0 flex-1 truncate">
@@ -101,8 +108,8 @@ export function Select({
           align={align}
           sideOffset={6}
           className={cn(
-            "z-[60] max-h-[min(340px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] overflow-hidden",
-            "rounded-xl border border-line bg-panel shadow-xl",
+            menuCls,
+            "max-h-[min(340px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)]",
           )}
         >
           <RadixSelect.Viewport className="p-1">

@@ -2,14 +2,14 @@ import { useState } from "react";
 import { botIcons, type Bot, type BotIcon } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { BOT_ICONS } from "../../lib/icons";
-import { MODELS, PALETTE } from "../../lib/states";
+import { PALETTE } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, inputCls } from "../common/ui";
-import { Select } from "../common/Select";
+import { ModelPicker } from "../common/ModelPicker";
 
 export const labelCls = "block text-[12px] font-medium text-ink-soft";
 
@@ -61,19 +61,11 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (col
 }
 
 export function ModelField({ value, onChange }: { value: string; onChange: (model: string) => void }) {
-  const models = MODELS.includes(value) ? MODELS : [value, ...MODELS];
   return (
-    <label className={labelCls}>
+    <div className={labelCls}>
       Model
-      <Select
-        ariaLabel="Model"
-        mono
-        value={value}
-        onChange={onChange}
-        className="mt-1.5 font-normal"
-        options={models.map((model) => ({ value: model, label: model }))}
-      />
-    </label>
+      <ModelPicker value={value} onChange={onChange} className="mt-1.5 font-normal" />
+    </div>
   );
 }
 
