@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  Activity,
-  BarChart3,
   Bell,
   ChevronRight,
   Clock,
@@ -12,10 +10,10 @@ import {
   OctagonX,
   Pin,
   Play,
-  Plug,
   Plus,
   Radar,
   Search,
+  Settings,
   Sun,
   Users,
 } from "lucide-react";
@@ -292,9 +290,7 @@ export function Sidebar() {
         <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
         <NavRow icon={Layers} label="All teams" count={snap.teams.length} view={{ kind: "teams" }} />
         <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
-        <NavRow icon={Plug} label="Connections" view={{ kind: "connections" }} />
-        <NavRow icon={BarChart3} label="Usage" view={{ kind: "usage" }} />
-        <NavRow icon={Activity} label="Activity" view={{ kind: "activity" }} />
+        <NavRow icon={Settings} label="Settings" view={{ kind: "settings" }} />
         <button
           onClick={() => setNewTeamOpen(true)}
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"

@@ -3,15 +3,16 @@ import { create } from "zustand";
 export const TEAM_TABS = ["chat", "workers", "work", "files", "notes", "access", "budget", "routines"] as const;
 export type TeamTab = (typeof TEAM_TABS)[number];
 
+export const SETTINGS_TABS = ["connections", "usage", "activity"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 export type View =
   | { kind: "director" }
   | { kind: "team"; teamId: string; memberId?: string; tab?: TeamTab }
   | { kind: "inbox" }
   | { kind: "board" }
   | { kind: "teams" }
-  | { kind: "usage" }
-  | { kind: "activity" }
-  | { kind: "connections" }
+  | { kind: "settings"; tab?: SettingsTab }
   | { kind: "routines" }
   | { kind: "search" };
 

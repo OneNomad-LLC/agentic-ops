@@ -8,7 +8,7 @@ import { byRecent, teamRollup } from "../../lib/teams";
 import { fmtClock, fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { useUi } from "../../state/ui";
+import { SETTINGS_TABS, useUi, type SettingsTab } from "../../state/ui";
 import { AgentTile } from "../common/AgentTile";
 import { Chip, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
@@ -271,7 +271,7 @@ function LimitInput({ label, unit, value, onChange }: { label: string; unit: str
   );
 }
 
-export function UsageView() {
+function UsageView() {
   const snap = useSnapshot();
   const [by, setBy] = useState<"team" | "member" | "model">("team");
   const days = useMemo(() => {
@@ -302,186 +302,210 @@ export function UsageView() {
   const ws = snap.workspace;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Usage" hint="Last 14 days. Subscription use is tracked but never charged to money budgets." />
-      <Page>
-        <div className="grid grid-cols-2 gap-3">
-          <Panel className="p-4">
-            <div className="text-[12px] text-ink-soft">Pay-per-use</div>
-            <div className="mt-1 text-[22px] font-semibold tabular-nums">${totalUsd.toFixed(2)}</div>
-            <div className="text-[11.5px] text-ink-faint">{ws.budgetMonthlyUsd ? `limit is $${ws.budgetMonthlyUsd} a month` : "no overall limit"}</div>
-          </Panel>
-          <Panel className="p-4">
-            <div className="text-[12px] text-ink-soft">Subscription plan used</div>
-            <div className="mt-1 text-[22px] font-semibold tabular-nums">{totalPct.toFixed(0)}%</div>
-            <div className="text-[11.5px] text-ink-faint">{ws.planShareLimitPct ? `everything pauses at ${ws.planShareLimitPct}%` : "no overall limit"}</div>
-          </Panel>
-        </div>
-
-        <SectionTitle>Plan use by day</SectionTitle>
+    <Page>
+      <p className="mb-4 text-[12.5px] text-ink-soft">Last 14 days. Subscription use is tracked but never charged to money budgets.</p>
+      <div className="grid grid-cols-2 gap-3">
         <Panel className="p-4">
-          <div className="flex h-28 items-end gap-1.5">
-            {days.map(([date, day]) => (
-              <div key={date} className="flex h-full flex-1 flex-col justify-end" title={`${date}: ${day.pct.toFixed(1)}% of plan, $${day.usd.toFixed(2)}`}>
-                <div className="rounded-t bg-accent/70" style={{ height: `${(day.pct / peak) * 100}%` }} />
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex justify-between text-[10.5px] text-ink-faint">
-            <span>{days[0]?.[0]}</span>
-            <span>{days[days.length - 1]?.[0]}</span>
-          </div>
+          <div className="text-[12px] text-ink-soft">Pay-per-use</div>
+          <div className="mt-1 text-[22px] font-semibold tabular-nums">${totalUsd.toFixed(2)}</div>
+          <div className="text-[11.5px] text-ink-faint">{ws.budgetMonthlyUsd ? `limit is $${ws.budgetMonthlyUsd} a month` : "no overall limit"}</div>
         </Panel>
+        <Panel className="p-4">
+          <div className="text-[12px] text-ink-soft">Subscription plan used</div>
+          <div className="mt-1 text-[22px] font-semibold tabular-nums">{totalPct.toFixed(0)}%</div>
+          <div className="text-[11.5px] text-ink-faint">{ws.planShareLimitPct ? `everything pauses at ${ws.planShareLimitPct}%` : "no overall limit"}</div>
+        </Panel>
+      </div>
 
-        <SectionTitle
-          right={
-            <div className="flex gap-1.5">
-              <Chip on={by === "team"} onClick={() => setBy("team")}>
-                By team
-              </Chip>
-              <Chip on={by === "member"} onClick={() => setBy("member")}>
-                By member
-              </Chip>
-              <Chip on={by === "model"} onClick={() => setBy("model")}>
-                By model
-              </Chip>
-            </div>
-          }
-        >
-          Breakdown
-        </SectionTitle>
-        <Panel>
-          {rows.map(([name, group]) => (
-            <div key={name} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-b-0">
-              <span className={cn("min-w-0 flex-1 truncate", by === "model" && "font-mono text-[12px]")}>{name}</span>
-              <span className="w-24 text-right tabular-nums text-ink-soft">${group.usd.toFixed(2)}</span>
-              <span className="w-24 text-right tabular-nums text-ink-soft">{group.pct.toFixed(1)}% of plan</span>
+      <SectionTitle>Plan use by day</SectionTitle>
+      <Panel className="p-4">
+        <div className="flex h-28 items-end gap-1.5">
+          {days.map(([date, day]) => (
+            <div key={date} className="flex h-full flex-1 flex-col justify-end" title={`${date}: ${day.pct.toFixed(1)}% of plan, $${day.usd.toFixed(2)}`}>
+              <div className="rounded-t bg-accent/70" style={{ height: `${(day.pct / peak) * 100}%` }} />
             </div>
           ))}
-        </Panel>
+        </div>
+        <div className="mt-2 flex justify-between text-[10.5px] text-ink-faint">
+          <span>{days[0]?.[0]}</span>
+          <span>{days[days.length - 1]?.[0]}</span>
+        </div>
+      </Panel>
 
-        <SectionTitle>Limits across everything</SectionTitle>
-        <Panel className="space-y-3 p-4">
-          <LimitInput label="Pay-per-use" unit="dollars a month" value={ws.budgetMonthlyUsd} onChange={(budgetMonthlyUsd) => backend.updateWorkspace({ budgetMonthlyUsd })} />
-          <LimitInput label="Subscription" unit="percent of the plan" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
-          <LimitInput
-            label="Workers at once"
-            unit="across every team"
-            value={ws.workerCapGlobal}
-            onChange={(cap) => backend.updateWorkspace({ workerCapGlobal: Math.max(1, Math.round(cap ?? 1)) })}
-          />
-          <p className="text-[12px] text-ink-faint">Leave a limit empty for none. Each team has its own limits on its Budget tab.</p>
-        </Panel>
-      </Page>
-    </div>
+      <SectionTitle
+        right={
+          <div className="flex gap-1.5">
+            <Chip on={by === "team"} onClick={() => setBy("team")}>
+              By team
+            </Chip>
+            <Chip on={by === "member"} onClick={() => setBy("member")}>
+              By member
+            </Chip>
+            <Chip on={by === "model"} onClick={() => setBy("model")}>
+              By model
+            </Chip>
+          </div>
+        }
+      >
+        Breakdown
+      </SectionTitle>
+      <Panel>
+        {rows.map(([name, group]) => (
+          <div key={name} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-b-0">
+            <span className={cn("min-w-0 flex-1 truncate", by === "model" && "font-mono text-[12px]")}>{name}</span>
+            <span className="w-24 text-right tabular-nums text-ink-soft">${group.usd.toFixed(2)}</span>
+            <span className="w-24 text-right tabular-nums text-ink-soft">{group.pct.toFixed(1)}% of plan</span>
+          </div>
+        ))}
+      </Panel>
+
+      <SectionTitle>Limits across everything</SectionTitle>
+      <Panel className="space-y-3 p-4">
+        <LimitInput label="Pay-per-use" unit="dollars a month" value={ws.budgetMonthlyUsd} onChange={(budgetMonthlyUsd) => backend.updateWorkspace({ budgetMonthlyUsd })} />
+        <LimitInput label="Subscription" unit="percent of the plan" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
+        <LimitInput
+          label="Workers at once"
+          unit="across every team"
+          value={ws.workerCapGlobal}
+          onChange={(cap) => backend.updateWorkspace({ workerCapGlobal: Math.max(1, Math.round(cap ?? 1)) })}
+        />
+        <p className="text-[12px] text-ink-faint">Leave a limit empty for none. Each team has its own limits on its Budget tab.</p>
+      </Panel>
+    </Page>
   );
 }
 
 // ---------- activity ----------
 
-export function ActivityView() {
+function ActivityView() {
   const snap = useSnapshot();
   const [kind, setKind] = useState<string>("all");
   if (!snap) return <Loading />;
   const entries = snap.activity.filter((e) => kind === "all" || e.kind === kind);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Activity" hint="A permanent record of what was done, approved, allowed by rule or carried between teams" />
-      <Page>
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          <Chip on={kind === "all"} onClick={() => setKind("all")}>
-            All
+    <Page>
+      <p className="mb-4 text-[12.5px] text-ink-soft">A permanent record of what was done, approved, allowed by rule or carried between teams</p>
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        <Chip on={kind === "all"} onClick={() => setKind("all")}>
+          All
+        </Chip>
+        {activityKinds.map((k) => (
+          <Chip key={k} on={kind === k} onClick={() => setKind(k)}>
+            <span className="capitalize">{k.replace("_", " ")}</span>
           </Chip>
-          {activityKinds.map((k) => (
-            <Chip key={k} on={kind === k} onClick={() => setKind(k)}>
-              <span className="capitalize">{k.replace("_", " ")}</span>
-            </Chip>
-          ))}
-        </div>
-        <Panel>
-          {entries.map((entry) => (
-            <div key={entry.id} className="flex items-baseline gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-b-0">
-              <span className="w-28 shrink-0 text-[11.5px] text-ink-faint">
-                {fmtRel(entry.at)} · {fmtClock(entry.at)}
-              </span>
-              <span className="w-24 shrink-0 truncate font-medium">{entry.actor}</span>
-              <span className="min-w-0 flex-1 text-ink-soft">{entry.text}</span>
-              <span className="shrink-0 text-[11.5px] text-ink-faint">{teamName(snap, entry.teamId)}</span>
-            </div>
-          ))}
-          {entries.length === 0 && <Empty>Nothing of this kind yet.</Empty>}
-        </Panel>
-      </Page>
-    </div>
+        ))}
+      </div>
+      <Panel>
+        {entries.map((entry) => (
+          <div key={entry.id} className="flex items-baseline gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-b-0">
+            <span className="w-28 shrink-0 text-[11.5px] text-ink-faint">
+              {fmtRel(entry.at)} · {fmtClock(entry.at)}
+            </span>
+            <span className="w-24 shrink-0 truncate font-medium">{entry.actor}</span>
+            <span className="min-w-0 flex-1 text-ink-soft">{entry.text}</span>
+            <span className="shrink-0 text-[11.5px] text-ink-faint">{teamName(snap, entry.teamId)}</span>
+          </div>
+        ))}
+        {entries.length === 0 && <Empty>Nothing of this kind yet.</Empty>}
+      </Panel>
+    </Page>
   );
 }
 
 // ---------- connections ----------
 
-export function ConnectionsView() {
+function ConnectionsView() {
   const snap = useSnapshot();
   if (!snap) return <Loading />;
   const teams = snap.teams.filter((t) => t.status === "active").sort(byRecent);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Connections" hint="Connected once here, then granted to teams one by one. No team has anything by default." />
-      <Page>
-        <Panel>
-          {snap.connections.map((connection) => {
-            const Icon = CONNECTION_ICONS[connection.kind];
-            const ungranted = teams.filter((t) => !connection.teamIds.includes(t.id));
-            return (
-              <div key={connection.id} className="border-b border-line px-4 py-3 last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
-                    <Icon className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{connection.label}</span>
-                    <span className="block truncate text-[11.5px] text-ink-faint">{connection.account}</span>
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                      connection.status === "connected" ? "bg-good-bg text-good-ink" : "bg-warn-bg text-warn-ink",
-                    )}
-                  >
-                    {connection.status === "connected" ? "Connected" : "Sign in again"}
-                  </span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-10">
-                  {connection.teamIds.map((teamId) => (
-                    <button
-                      key={teamId}
-                      title="Remove this team's access"
-                      onClick={() => backend.setConnectionGranted(connection.id, teamId, false)}
-                      className="rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] text-accent-ink hover:line-through"
-                    >
-                      {teamName(snap, teamId)}
-                    </button>
-                  ))}
-                  {connection.teamIds.length === 0 && <span className="text-[11.5px] text-ink-faint">No team can use this</span>}
-                  {ungranted.length > 0 && (
-                    <select
-                      aria-label={`Grant ${connection.label} to a team`}
-                      value=""
-                      onChange={(e) => e.target.value && backend.setConnectionGranted(connection.id, e.target.value, true)}
-                      className="rounded-full bg-chip px-2 py-0.5 text-[11.5px] text-ink-soft outline-none"
-                    >
-                      <option value="">Grant to a team</option>
-                      {ungranted.map((team) => (
-                        <option key={team.id} value={team.id}>
-                          {team.name}
-                        </option>
-                      ))}
-                    </select>
+    <Page>
+      <p className="mb-4 text-[12.5px] text-ink-soft">Connected once here, then granted to teams one by one. No team has anything by default.</p>
+      <Panel>
+        {snap.connections.map((connection) => {
+          const Icon = CONNECTION_ICONS[connection.kind];
+          const ungranted = teams.filter((t) => !connection.teamIds.includes(t.id));
+          return (
+            <div key={connection.id} className="border-b border-line px-4 py-3 last:border-b-0">
+              <div className="flex items-center gap-3">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{connection.label}</span>
+                  <span className="block truncate text-[11.5px] text-ink-faint">{connection.account}</span>
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    connection.status === "connected" ? "bg-good-bg text-good-ink" : "bg-warn-bg text-warn-ink",
                   )}
-                </div>
+                >
+                  {connection.status === "connected" ? "Connected" : "Sign in again"}
+                </span>
               </div>
-            );
-          })}
-        </Panel>
-      </Page>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-10">
+                {connection.teamIds.map((teamId) => (
+                  <button
+                    key={teamId}
+                    title="Remove this team's access"
+                    onClick={() => backend.setConnectionGranted(connection.id, teamId, false)}
+                    className="rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] text-accent-ink hover:line-through"
+                  >
+                    {teamName(snap, teamId)}
+                  </button>
+                ))}
+                {connection.teamIds.length === 0 && <span className="text-[11.5px] text-ink-faint">No team can use this</span>}
+                {ungranted.length > 0 && (
+                  <select
+                    aria-label={`Grant ${connection.label} to a team`}
+                    value=""
+                    onChange={(e) => e.target.value && backend.setConnectionGranted(connection.id, e.target.value, true)}
+                    className="rounded-full bg-chip px-2 py-0.5 text-[11.5px] text-ink-soft outline-none"
+                  >
+                    <option value="">Grant to a team</option>
+                    {ungranted.map((team) => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </Panel>
+    </Page>
+  );
+}
+
+// ---------- settings ----------
+
+const SETTINGS_LABEL: Record<SettingsTab, string> = { connections: "Connections", usage: "Usage", activity: "Activity" };
+
+export function SettingsView({ tab = "connections" }: { tab?: SettingsTab }) {
+  const setView = useUi((s) => s.setView);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader title="Settings" hint="Accounts, usage and the activity record for the whole workspace" />
+      <nav className="flex shrink-0 gap-1 border-b border-line bg-panel px-5">
+        {SETTINGS_TABS.map((value) => (
+          <button
+            key={value}
+            onClick={() => setView({ kind: "settings", tab: value })}
+            className={cn(
+              "border-b-2 px-3 pb-2 pt-2.5 text-[13px] font-medium",
+              tab === value ? "border-accent text-accent-ink" : "border-transparent text-ink-soft hover:text-ink",
+            )}
+          >
+            {SETTINGS_LABEL[value]}
+          </button>
+        ))}
+      </nav>
+      {tab === "connections" && <ConnectionsView />}
+      {tab === "usage" && <UsageView />}
+      {tab === "activity" && <ActivityView />}
     </div>
   );
 }

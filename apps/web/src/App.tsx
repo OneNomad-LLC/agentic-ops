@@ -9,16 +9,7 @@ import { DirectorView } from "./components/director/DirectorView";
 import { TeamView } from "./components/team/TeamView";
 import { NewTeamModal } from "./components/team/NewTeamModal";
 import { MemberEditor } from "./components/team/MemberEditor";
-import {
-  ActivityView,
-  AllTeamsView,
-  ConnectionsView,
-  InboxView,
-  RoutinesView,
-  SearchView,
-  UsageView,
-  WorkBoard,
-} from "./components/screens/Screens";
+import { AllTeamsView, InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./components/screens/Screens";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
 
@@ -49,9 +40,7 @@ function Shell() {
         {view.kind === "inbox" && <InboxView />}
         {view.kind === "board" && <WorkBoard />}
         {view.kind === "teams" && <AllTeamsView />}
-        {view.kind === "usage" && <UsageView />}
-        {view.kind === "activity" && <ActivityView />}
-        {view.kind === "connections" && <ConnectionsView />}
+        {view.kind === "settings" && <SettingsView tab={view.tab} />}
         {view.kind === "routines" && <RoutinesView />}
         {view.kind === "search" && <SearchView />}
       </main>
