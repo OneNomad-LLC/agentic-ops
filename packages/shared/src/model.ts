@@ -2,20 +2,21 @@ import { z } from "zod";
 
 // ---------- bots ----------
 
-export const agentStates = ["idle", "thinking", "working", "waiting", "blocked", "done"] as const;
-export const agentStateSchema = z.enum(agentStates);
-export type AgentState = (typeof agentStates)[number];
+export const botStates = ["idle", "thinking", "working", "waiting", "blocked", "done"] as const;
+export const botStateSchema = z.enum(botStates);
+export type BotState = (typeof botStates)[number];
 
 /**
- * director: the one bot above every team.
- * member: permanent. The only bots the owner and the Director talk to.
- * worker: disposable. Spawned by a member for one work item.
+ * director: the one bot over everything. The owner names it.
+ * agent: permanent and named, with its own memory, accounts and routines.
+ * chat: a conversation doing a piece of work, in a project or in none.
+ * subchat: disposable, started by a chat for one part of its work.
  */
-export const agentKinds = ["director", "member", "worker"] as const;
-export const agentKindSchema = z.enum(agentKinds);
-export type AgentKind = (typeof agentKinds)[number];
+export const botKinds = ["director", "agent", "chat", "subchat"] as const;
+export const botKindSchema = z.enum(botKinds);
+export type BotKind = (typeof botKinds)[number];
 
-export const agentIcons = [
+export const botIcons = [
   "compass",
   "sparkles",
   "code",
@@ -31,78 +32,96 @@ export const agentIcons = [
   "message",
   "wrench",
 ] as const;
-export const agentIconSchema = z.enum(agentIcons);
-export type AgentIcon = (typeof agentIcons)[number];
+export const botIconSchema = z.enum(botIcons);
+export type BotIcon = (typeof botIcons)[number];
 
-export const agentSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  title: z.string(),
-  kind: agentKindSchema,
-  /** Null only for the Director. */
-  teamId: z.string().nullable(),
-  /** Workers only: the member that spawned it and the item it was given. */
-  spawnedByAgentId: z.string().nullable(),
-  workItemId: z.string().nullable(),
-  state: agentStateSchema,
-  currentAction: z.string().nullable(),
-  color: z.string(),
-  icon: agentIconSchema,
-  model: z.string(),
-  createdAt: z.string(),
-  /** Workers are archived when their item is done. */
-  archivedAt: z.string().nullable(),
-});
-export type Agent = z.infer<typeof agentSchema>;
+export const priorities = ["high", "normal", "low"] as const;
+export type Priority = (typeof priorities)[number];
 
-// ---------- teams ----------
-
-/** A label over teams for tidiness. It shares nothing. */
-export const projectSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  color: z.string(),
-});
-export type Project = z.infer<typeof projectSchema>;
-
-export const teamStatuses = ["active", "parked", "archived"] as const;
-export type TeamStatus = (typeof teamStatuses)[number];
-
-export const teamPriorities = ["high", "normal", "low"] as const;
-export type TeamPriority = (typeof teamPriorities)[number];
-
-/** The sealed unit: a team owns its memory, credentials and budget. */
-export const teamSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  goal: z.string().nullable(),
-  projectId: z.string().nullable(),
-  status: z.enum(teamStatuses),
-  paused: z.boolean(),
-  pinned: z.boolean(),
-  priority: z.enum(teamPriorities),
-  memberIds: z.array(z.string()),
-  workerCap: z.number(),
-  /** Either limit can be null, meaning no limit. */
+/** Limits are optional: null means no limit. */
+const budgetFields = {
   budgetMonthlyUsd: z.number().nullable(),
   planShareLimitPct: z.number().nullable(),
   spentMonthUsd: z.number(),
   planShareUsedPct: z.number(),
-  /** A team linked to a folder on the owner's machine pauses while it is offline. */
+};
+
+export const botSchema = z.object({
+  id: z.string(),
+  kind: botKindSchema,
+  /** An agent's name, or a chat's title. */
+  name: z.string(),
+  /** An agent's role, such as "Personal assistant". A chat's one-line goal. */
+  title: z.string(),
+  /** Chats and sub-chats only. Null for a chat in no project. */
+  projectId: z.string().nullable(),
+  /** Sub-chats only: the chat that started it. */
+  parentId: z.string().nullable(),
+  workItemId: z.string().nullable(),
+  state: botStateSchema,
+  currentAction: z.string().nullable(),
+  color: z.string(),
+  icon: botIconSchema,
+  model: z.string(),
+  /** Agents and the Director: standing instructions. */
+  instructions: z.string(),
+  pinned: z.boolean(),
+  paused: z.boolean(),
+  /** Agents only. Projects carry their own. */
+  priority: z.enum(priorities),
+  ...budgetFields,
+  lastActivityAt: z.string(),
+  createdAt: z.string(),
+  /** Done sub-chats and archived chats or agents. */
+  archivedAt: z.string().nullable(),
+});
+export type Bot = z.infer<typeof botSchema>;
+
+export const agentTemplateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  title: z.string(),
+  icon: botIconSchema,
+  instructions: z.string(),
+  model: z.string(),
+});
+export type AgentTemplate = z.infer<typeof agentTemplateSchema>;
+
+// ---------- projects ----------
+
+export const projectStatuses = ["active", "parked", "archived"] as const;
+export type ProjectStatus = (typeof projectStatuses)[number];
+
+/** Only names are kept here. The values never leave the server. */
+export const secretSchema = z.object({
+  id: z.string(),
+  service: z.string(),
+  label: z.string(),
+  addedAt: z.string(),
+});
+export type Secret = z.infer<typeof secretSchema>;
+
+/** One piece of work and the context for it. */
+export const projectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string(),
+  brief: z.string(),
+  /** A git remote or a path, when the project is code. */
+  repo: z.string().nullable(),
+  /** A project linked to a folder on the owner's machine pauses while it is offline. */
   localFolder: z.string().nullable(),
   localOffline: z.boolean(),
+  status: z.enum(projectStatuses),
+  paused: z.boolean(),
+  pinned: z.boolean(),
+  priority: z.enum(priorities),
+  secrets: z.array(secretSchema),
+  ...budgetFields,
   lastActivityAt: z.string(),
   createdAt: z.string(),
 });
-export type Team = z.infer<typeof teamSchema>;
-
-export const teamTemplateSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  roles: z.array(z.object({ title: z.string(), icon: agentIconSchema })),
-  workerCap: z.number(),
-});
-export type TeamTemplate = z.infer<typeof teamTemplateSchema>;
+export type Project = z.infer<typeof projectSchema>;
 
 // ---------- work ----------
 
@@ -110,22 +129,25 @@ export const workStatuses = ["idea", "queued", "working", "waiting", "blocked", 
 export const workStatusSchema = z.enum(workStatuses);
 export type WorkStatus = (typeof workStatuses)[number];
 
+/** Belongs to a project, or to an agent when projectId is null. */
 export const workItemSchema = z.object({
   id: z.string(),
   title: z.string(),
-  teamId: z.string(),
-  assigneeAgentId: z.string().nullable(),
-  addedBy: z.enum(["owner", "member", "director"]),
+  projectId: z.string().nullable(),
+  /** The chat, sub-chat or agent on it. */
+  assigneeId: z.string().nullable(),
+  addedBy: z.enum(["owner", "chat", "agent", "director"]),
   status: workStatusSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type WorkItem = z.infer<typeof workItemSchema>;
 
+/** Run by an agent, or in a project, where each run starts a new chat. */
 export const routineSchema = z.object({
   id: z.string(),
-  teamId: z.string(),
-  memberId: z.string(),
+  projectId: z.string().nullable(),
+  agentId: z.string().nullable(),
   name: z.string(),
   schedule: z.string(),
   paused: z.boolean(),
@@ -137,31 +159,28 @@ export type Routine = z.infer<typeof routineSchema>;
 // ---------- approvals ----------
 
 /** What a card asks permission for. */
-export const cardActions = [
-  "message",
-  "spend",
-  "deploy",
-  "delete",
-  "push",
-  "add_member",
-  "cross_team",
-  "create_team",
-  "go_autonomous",
-] as const;
+export const cardActions = ["message", "spend", "deploy", "delete", "push", "create_agent", "crossing"] as const;
 export const cardActionSchema = z.enum(cardActions);
 export type CardAction = (typeof cardActions)[number];
 
 const cardBase = {
   id: z.string(),
-  /** Null for cards the Director raises about the workspace itself. */
-  teamId: z.string().nullable(),
-  /** Whose thread the card shows in. */
-  agentId: z.string(),
-  /** The worker that raised it, when it wasn't the member. */
-  raisedByAgentId: z.string().nullable(),
+  projectId: z.string().nullable(),
+  /** Whose conversation the card shows in: a chat, an agent or the Director. */
+  botId: z.string(),
+  /** The sub-chat that raised it, when it wasn't the bot itself. */
+  raisedById: z.string().nullable(),
   title: z.string(),
   summary: z.string(),
   createdAt: z.string(),
+};
+
+const decision = {
+  status: z.enum(["pending", "approved", "rejected", "expired"]),
+  edited: z.boolean(),
+  expiresAt: z.string(),
+  decidedAt: z.string().nullable(),
+  note: z.string().nullable(),
 };
 
 export const cardSchema = z.discriminatedUnion("kind", [
@@ -172,11 +191,7 @@ export const cardSchema = z.discriminatedUnion("kind", [
     /** Exactly what will run. The owner can edit it before approving. */
     payload: z.string(),
     risk: z.enum(["low", "medium", "high"]),
-    status: z.enum(["pending", "approved", "rejected", "expired"]),
-    edited: z.boolean(),
-    expiresAt: z.string(),
-    decidedAt: z.string().nullable(),
-    note: z.string().nullable(),
+    ...decision,
   }),
   z.object({
     ...cardBase,
@@ -186,26 +201,24 @@ export const cardSchema = z.discriminatedUnion("kind", [
     to: z.string(),
     subject: z.string(),
     body: z.string(),
-    status: z.enum(["pending", "approved", "rejected", "expired"]),
-    edited: z.boolean(),
-    expiresAt: z.string(),
-    decidedAt: z.string().nullable(),
-    note: z.string().nullable(),
+    ...decision,
   }),
   z.object({
     ...cardBase,
     kind: z.literal("info"),
-    icon: z.enum(["team", "member", "worker", "routine", "rule"]),
+    icon: z.enum(["project", "agent", "chat", "routine", "rule"]),
     lines: z.array(z.string()),
     status: z.literal("info"),
   }),
 ]);
 export type Card = z.infer<typeof cardSchema>;
 
-/** A standing "always allow", made from a card. */
+/** A standing "always allow", made from a card and scoped to where it came from. */
 export const ruleSchema = z.object({
   id: z.string(),
-  teamId: z.string().nullable(),
+  projectId: z.string().nullable(),
+  /** The agent it covers, for an agent's card. */
+  agentId: z.string().nullable(),
   action: cardActionSchema,
   label: z.string(),
   uses: z.number(),
@@ -224,14 +237,14 @@ export const toolCallSchema = z.object({
 });
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
-/** A thread is a member's or the Director's chat. threadId is that bot's id. */
+/** threadId is the id of the bot whose conversation it is. */
 export const messageSchema = z.discriminatedUnion("kind", [
   z.object({
     id: z.string(),
     kind: z.literal("text"),
     threadId: z.string(),
-    author: z.enum(["user", "agent", "director"]),
-    agentId: z.string().nullable(),
+    author: z.enum(["user", "bot", "director"]),
+    botId: z.string().nullable(),
     text: z.string(),
     createdAt: z.string(),
     streaming: z.boolean(),
@@ -240,7 +253,7 @@ export const messageSchema = z.discriminatedUnion("kind", [
     id: z.string(),
     kind: z.literal("tool"),
     threadId: z.string(),
-    agentId: z.string(),
+    botId: z.string(),
     call: toolCallSchema,
     createdAt: z.string(),
   }),
@@ -248,7 +261,7 @@ export const messageSchema = z.discriminatedUnion("kind", [
     id: z.string(),
     kind: z.literal("card"),
     threadId: z.string(),
-    agentId: z.string(),
+    botId: z.string(),
     cardId: z.string(),
     createdAt: z.string(),
   }),
@@ -263,24 +276,31 @@ export const messageSchema = z.discriminatedUnion("kind", [
 ]);
 export type Message = z.infer<typeof messageSchema>;
 
-// ---------- what a team holds ----------
+// ---------- notes, memory and files ----------
 
+/**
+ * A project's notes (projectId set) or a bot's memory (botId set: an agent or
+ * the Director). Exactly one of the two is set.
+ */
 export const noteSchema = z.object({
   id: z.string(),
-  teamId: z.string(),
+  projectId: z.string().nullable(),
+  botId: z.string().nullable(),
   title: z.string(),
   body: z.string(),
-  authorAgentId: z.string().nullable(),
+  authorId: z.string().nullable(),
   updatedAt: z.string(),
 });
 export type Note = z.infer<typeof noteSchema>;
 
+/** In a project's folder, an agent's folder, or the shared personal folder when both are null. */
 export const fileEntrySchema = z.object({
   id: z.string(),
-  teamId: z.string(),
+  projectId: z.string().nullable(),
+  botId: z.string().nullable(),
   path: z.string(),
   sizeBytes: z.number(),
-  byAgentId: z.string().nullable(),
+  byId: z.string().nullable(),
   updatedAt: z.string(),
 });
 export type FileEntry = z.infer<typeof fileEntrySchema>;
@@ -302,27 +322,32 @@ export const connectionKinds = [
 ] as const;
 export type ConnectionKind = (typeof connectionKinds)[number];
 
-/** Connected to the workspace once, then granted to teams one by one. */
+/** Grant target for chats in no project. */
+export const PERSONAL_SCOPE = "personal";
+
+/** Connected to the workspace once, then granted to projects and agents one by one. */
 export const connectionSchema = z.object({
   id: z.string(),
   kind: z.enum(connectionKinds),
   label: z.string(),
   account: z.string(),
   status: z.enum(["connected", "needs_sign_in"]),
-  teamIds: z.array(z.string()),
+  /** Project ids, agent ids, and PERSONAL_SCOPE. */
+  grantedTo: z.array(z.string()),
 });
 export type Connection = z.infer<typeof connectionSchema>;
 
 // ---------- records ----------
 
-export const activityKinds = ["action", "approval", "rule", "cross_team", "team", "director", "safety"] as const;
+export const activityKinds = ["action", "approval", "rule", "crossing", "project", "agent", "director", "safety"] as const;
 export const activityEntrySchema = z.object({
   id: z.string(),
   at: z.string(),
   kind: z.enum(activityKinds),
-  /** "You", the Director, or a bot's name. */
+  /** "You", the Director's name, or a bot's name. */
   actor: z.string(),
-  teamId: z.string().nullable(),
+  projectId: z.string().nullable(),
+  botId: z.string().nullable(),
   text: z.string(),
 });
 export type ActivityEntry = z.infer<typeof activityEntrySchema>;
@@ -330,9 +355,9 @@ export type ActivityEntry = z.infer<typeof activityEntrySchema>;
 export const usageRowSchema = z.object({
   /** YYYY-MM-DD */
   date: z.string(),
-  teamId: z.string(),
-  /** The member the use counts under. A worker's use counts under the member that spawned it. */
-  memberId: z.string(),
+  projectId: z.string().nullable(),
+  /** The chat or agent the use counts under. A sub-chat's use counts under its chat. */
+  botId: z.string(),
   model: z.string(),
   payPerUseUsd: z.number(),
   planSharePct: z.number(),
@@ -345,19 +370,12 @@ export const directorActions = ["checked", "unblocked", "retried", "nudged", "es
 export const directorLogEntrySchema = z.object({
   id: z.string(),
   at: z.string(),
-  threadLabel: z.string(),
+  /** What it looked at: a chat, an agent or a project. */
+  subject: z.string(),
   action: z.enum(directorActions),
   reason: z.string(),
 });
 export type DirectorLogEntry = z.infer<typeof directorLogEntrySchema>;
-
-/**
- * off: never wakes on its own.
- * learning: asks before it acts and remembers each answer.
- * autonomous: may do anything that is not an approval card.
- */
-export const directorModes = ["off", "learning", "autonomous"] as const;
-export type DirectorMode = (typeof directorModes)[number];
 
 export const effortLevels = ["low", "medium", "high", "xhigh"] as const;
 export type EffortLevel = (typeof effortLevels)[number];
@@ -369,7 +387,7 @@ export const limitGuards = ["off", "auto", "80", "90"] as const;
 export type LimitGuard = (typeof limitGuards)[number];
 
 export const DEFAULT_PING_MESSAGE =
-  "Review the stopped teams in your focus, pick what matters most, and unblock the obvious ones.";
+  "Review the stopped chats and agents in your focus, pick what matters most, and unblock the obvious ones.";
 
 export const directorModelSchema = z.object({
   model: z.string(),
@@ -377,8 +395,10 @@ export const directorModelSchema = z.object({
 });
 export type DirectorModel = z.infer<typeof directorModelSchema>;
 
+/** Name, icon, colour and instructions live on the Director's bot. */
 export const directorSettingsSchema = z.object({
-  mode: z.enum(directorModes),
+  /** Off: never wakes on its own. On: may do anything that is not an approval card. */
+  enabled: z.boolean(),
   wakeEveryMin: z.number(),
   /** Fallback chain: the Director moves down it when a model or plan hits a limit. */
   models: z.array(directorModelSchema),
@@ -386,21 +406,12 @@ export const directorSettingsSchema = z.object({
   /** Only read when scope is "custom". */
   scopeProjectIds: z.array(z.string()),
   offerOpenThread: z.boolean(),
-  role: z.string(),
   pingMessage: z.string(),
   autoCompact: z.boolean(),
   autoCompactPct: z.number(),
   limitGuard: z.enum(limitGuards),
 });
 export type DirectorSettings = z.infer<typeof directorSettingsSchema>;
-
-export const directorLearningSchema = z.object({
-  id: z.string(),
-  text: z.string(),
-  source: z.string(),
-  createdAt: z.string(),
-});
-export type DirectorLearning = z.infer<typeof directorLearningSchema>;
 
 export const directorStatusSchema = z.object({
   nextPingAt: z.string().nullable(),
@@ -413,13 +424,12 @@ export type DirectorStatus = z.infer<typeof directorStatusSchema>;
 export const directorStateSchema = z.object({
   settings: directorSettingsSchema,
   status: directorStatusSchema,
-  learnings: z.array(directorLearningSchema),
 });
 export type DirectorState = z.infer<typeof directorStateSchema>;
 
 // ---------- workspace ----------
 
-/** The one thing every team reads. */
+/** The one thing every chat and agent reads. */
 export const profileSchema = z.object({
   name: z.string(),
   timeZone: z.string(),
@@ -429,9 +439,10 @@ export const profileSchema = z.object({
 export type Profile = z.infer<typeof profileSchema>;
 
 export const workspaceSchema = z.object({
-  /** Stop everything: no team or worker runs while true. */
+  /** Stop everything: nothing runs while true. */
   stopped: z.boolean(),
-  workerCapGlobal: z.number(),
+  subchatCapPerChat: z.number(),
+  runningCapGlobal: z.number(),
   budgetMonthlyUsd: z.number().nullable(),
   planShareLimitPct: z.number().nullable(),
   parkAfterIdleDays: z.number(),
@@ -446,9 +457,8 @@ export const snapshotSchema = z.object({
   workspace: workspaceSchema,
   director: directorStateSchema,
   projects: z.array(projectSchema),
-  teams: z.array(teamSchema),
-  agents: z.array(agentSchema),
-  templates: z.array(teamTemplateSchema),
+  bots: z.array(botSchema),
+  templates: z.array(agentTemplateSchema),
   workItems: z.array(workItemSchema),
   routines: z.array(routineSchema),
   cards: z.array(cardSchema),

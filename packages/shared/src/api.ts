@@ -1,20 +1,42 @@
-import type { Agent, DirectorSettings, Note, OpsEvent, Project, Snapshot, Team, WorkStatus, Workspace } from "./index";
+import type { Bot, BotIcon, DirectorSettings, Note, OpsEvent, Project, Snapshot, WorkStatus, Workspace } from "./index";
 
-export interface CreateTeamInput {
-  /** A team starts from a first message. The Director staffs it from this. */
+export interface CreateProjectInput {
+  name: string;
+  brief?: string;
+  repo?: string | null;
+}
+
+export interface StartChatInput {
+  /** Null starts a chat in no project. */
+  projectId: string | null;
   firstMessage: string;
-  name?: string;
-  projectId?: string | null;
+  model?: string;
+}
+
+export interface CreateAgentInput {
+  name: string;
+  /** Its role, such as "Personal assistant". */
+  title: string;
+  instructions?: string;
+  icon?: BotIcon;
+  color?: string;
+  model?: string;
   templateId?: string | null;
 }
 
 export interface CreateRoutineInput {
-  teamId: string;
-  /** The member that runs it. */
-  memberId: string;
+  /** Exactly one of projectId and agentId. */
+  projectId: string | null;
+  agentId: string | null;
   name: string;
   /** In plain words, such as "Every weekday at 7:30". */
   schedule: string;
+}
+
+export interface AddWorkItemInput {
+  projectId: string | null;
+  assigneeId: string | null;
+  title: string;
 }
 
 export interface DecideCardOptions {
@@ -25,14 +47,29 @@ export interface DecideCardOptions {
   editedPayload?: string;
 }
 
-export type TeamPatch = Partial<
+export type ProjectPatch = Partial<
   Pick<
-    Team,
-    "name" | "goal" | "projectId" | "status" | "paused" | "pinned" | "priority" | "workerCap" | "budgetMonthlyUsd" | "planShareLimitPct"
+    Project,
+    "name" | "color" | "brief" | "repo" | "status" | "paused" | "pinned" | "priority" | "budgetMonthlyUsd" | "planShareLimitPct"
   >
 >;
 
-export type AgentPatch = Partial<Pick<Agent, "name" | "title" | "icon" | "color" | "model">>;
+export type BotPatch = Partial<
+  Pick<
+    Bot,
+    | "name"
+    | "title"
+    | "icon"
+    | "color"
+    | "model"
+    | "instructions"
+    | "pinned"
+    | "paused"
+    | "priority"
+    | "budgetMonthlyUsd"
+    | "planShareLimitPct"
+  >
+>;
 
 /**
  * The backend contract. The mock implements it today; the server will
@@ -42,41 +79,45 @@ export interface OpsBackend {
   snapshot(): Snapshot;
   subscribe(listener: (events: OpsEvent[]) => void): () => void;
 
-  /** agentId is a member or the Director. Workers are never messaged. */
-  sendMessage(agentId: string, text: string): void;
-  stopTurn(agentId: string): void;
+  /** botId is a chat, an agent or the Director. Sub-chats are watched, never messaged. */
+  sendMessage(botId: string, text: string): void;
+  stopTurn(botId: string): void;
 
   decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;
   removeRule(ruleId: string): void;
 
-  /** A project is a label over teams. Creating one shares nothing between them. */
-  createProject(name: string): Project;
-  createTeam(input: CreateTeamInput): Team;
-  updateTeam(teamId: string, patch: TeamPatch): void;
-  saveTeamAsTemplate(teamId: string, name: string): void;
-  updateAgent(agentId: string, patch: AgentPatch): void;
-  /** Make a worker a permanent member of its team. */
-  promoteWorker(agentId: string): void;
+  createProject(input: CreateProjectInput): Project;
+  updateProject(projectId: string, patch: ProjectPatch): void;
+  addProjectSecret(projectId: string, service: string, label: string): void;
+  removeProjectSecret(projectId: string, secretId: string): void;
 
-  addWorkItem(teamId: string, title: string): void;
+  startChat(input: StartChatInput): Bot;
+  createAgent(input: CreateAgentInput): Bot;
+  /** Chats, agents and the Director. */
+  updateBot(botId: string, patch: BotPatch): void;
+  setBotArchived(botId: string, archived: boolean): void;
+  saveAgentAsTemplate(agentId: string, name: string): void;
+
+  addWorkItem(input: AddWorkItemInput): void;
   moveWorkItem(itemId: string, status: WorkStatus): void;
 
   createRoutine(input: CreateRoutineInput): void;
   setRoutinePaused(routineId: string, paused: boolean): void;
   removeRoutine(routineId: string): void;
 
-  saveNote(note: Pick<Note, "teamId" | "title" | "body"> & { id?: string }): void;
+  /** A project's note or a bot's memory entry. */
+  saveNote(note: Pick<Note, "projectId" | "botId" | "title" | "body"> & { id?: string }): void;
   removeNote(noteId: string): void;
 
-  setConnectionGranted(connectionId: string, teamId: string, granted: boolean): void;
+  /** targetId is a project id, an agent id or PERSONAL_SCOPE. */
+  setConnectionGranted(connectionId: string, targetId: string, granted: boolean): void;
 
   updateWorkspace(patch: Partial<Workspace>): void;
 
-  /** Zero-token pass over the teams in focus. Logs what it found. */
+  /** Zero-token pass over what is in focus. Logs what it found. */
   runDirectorScan(): void;
   /** Wake the Director now with the ping message, instead of waiting for the timer. */
   pingDirector(): void;
   updateDirectorSettings(patch: Partial<DirectorSettings>): void;
-  removeDirectorLearning(learningId: string): void;
   resetDirectorChat(): void;
 }

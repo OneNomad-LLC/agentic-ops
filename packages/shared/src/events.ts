@@ -1,8 +1,9 @@
 import { z } from "zod";
 import {
   activityEntrySchema,
-  agentSchema,
-  agentStateSchema,
+  agentTemplateSchema,
+  botSchema,
+  botStateSchema,
   cardSchema,
   connectionSchema,
   directorLogEntrySchema,
@@ -14,8 +15,6 @@ import {
   noteSchema,
   routineSchema,
   ruleSchema,
-  teamSchema,
-  teamTemplateSchema,
   workItemSchema,
   workspaceSchema,
 } from "./model";
@@ -24,16 +23,15 @@ const removed = <T extends string>(type: T) => z.object({ type: z.literal(type),
 
 export const opsEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("workspace"), workspace: workspaceSchema }),
-  z.object({ type: z.literal("agent_upsert"), agent: agentSchema }),
+  z.object({ type: z.literal("bot_upsert"), bot: botSchema }),
   z.object({
-    type: z.literal("agent_state"),
-    agentId: z.string(),
-    state: agentStateSchema,
+    type: z.literal("bot_state"),
+    botId: z.string(),
+    state: botStateSchema,
     currentAction: z.string().nullable(),
   }),
   z.object({ type: z.literal("project_upsert"), project: projectSchema }),
-  z.object({ type: z.literal("team_upsert"), team: teamSchema }),
-  z.object({ type: z.literal("template_upsert"), template: teamTemplateSchema }),
+  z.object({ type: z.literal("template_upsert"), template: agentTemplateSchema }),
   z.object({ type: z.literal("work_item_upsert"), item: workItemSchema }),
   z.object({ type: z.literal("routine_upsert"), routine: routineSchema }),
   removed("routine_removed"),
@@ -51,6 +49,5 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("director_log"), entry: directorLogEntrySchema }),
   z.object({ type: z.literal("director_settings"), settings: directorSettingsSchema }),
   z.object({ type: z.literal("director_status"), status: directorStatusSchema }),
-  removed("learning_removed"),
 ]);
 export type OpsEvent = z.infer<typeof opsEventSchema>;

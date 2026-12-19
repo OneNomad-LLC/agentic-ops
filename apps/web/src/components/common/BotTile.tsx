@@ -1,10 +1,10 @@
-import type { Agent, AgentState } from "@agentic-ops/shared";
+import type { Bot, BotState } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { AGENT_ICONS } from "../../lib/icons";
+import { BOT_ICONS } from "../../lib/icons";
 import { STATE_META, tint } from "../../lib/states";
 
-interface AgentTileProps {
-  agent: Pick<Agent, "color" | "icon"> & { state?: AgentState };
+interface BotTileProps {
+  bot: Pick<Bot, "color" | "icon"> & { state?: BotState };
   size?: number;
   /** Show the state as a dot on the corner. */
   dot?: boolean;
@@ -12,13 +12,13 @@ interface AgentTileProps {
 }
 
 /** A bot shown as a plain icon tile in its colour. */
-export function AgentTile({ agent, size = 28, dot = false, className }: AgentTileProps) {
-  const Icon = AGENT_ICONS[agent.icon];
-  const state = agent.state ?? "idle";
+export function BotTile({ bot, size = 28, dot = false, className }: BotTileProps) {
+  const Icon = BOT_ICONS[bot.icon];
+  const state = bot.state ?? "idle";
   return (
     <span
       className={cn("tint relative grid shrink-0 place-items-center", className)}
-      style={{ ...tint(agent.color), width: size, height: size, borderRadius: Math.round(size * 0.28) }}
+      style={{ ...tint(bot.color), width: size, height: size, borderRadius: Math.round(size * 0.28) }}
     >
       <Icon style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2} />
       {dot && state !== "idle" && (

@@ -25,9 +25,9 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react";
-import type { AgentIcon, ConnectionKind } from "@agentic-ops/shared";
+import type { BotIcon, ConnectionKind } from "@agentic-ops/shared";
 
-export const AGENT_ICONS: Record<AgentIcon, LucideIcon> = {
+export const BOT_ICONS: Record<BotIcon, LucideIcon> = {
   compass: Compass,
   sparkles: Sparkles,
   code: Code2,

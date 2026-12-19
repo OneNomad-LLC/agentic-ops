@@ -1,10 +1,10 @@
 import type { CSSProperties } from "react";
-import type { AgentState, CardAction, TeamPriority, WorkStatus } from "@agentic-ops/shared";
+import type { BotState, CardAction, Priority, WorkStatus } from "@agentic-ops/shared";
 
 /** Style for a `.tint` pill: one colour in, readable in both themes. */
 export const tint = (color: string) => ({ "--tint": color }) as CSSProperties;
 
-export const STATE_META: Record<AgentState, { label: string; color: string }> = {
+export const STATE_META: Record<BotState, { label: string; color: string }> = {
   idle: { label: "Idle", color: "#8b8b9a" },
   thinking: { label: "Thinking", color: "#d97706" },
   working: { label: "Working", color: "#3b82f6" },
@@ -28,15 +28,13 @@ export const ACTION_LABEL: Record<CardAction, string> = {
   deploy: "Deploy",
   delete: "Delete",
   push: "Protected branch",
-  add_member: "New member",
-  cross_team: "Across teams",
-  create_team: "New team",
-  go_autonomous: "Director mode",
+  create_agent: "New agent",
+  crossing: "Crossing",
 };
 
-export const PRIORITY_LABEL: Record<TeamPriority, string> = { high: "High", normal: "Normal", low: "Low" };
+export const PRIORITY_LABEL: Record<Priority, string> = { high: "High", normal: "Normal", low: "Low" };
 
-export const AGENT_PALETTE = [
+export const PALETTE = [
   "#7c83f5",
   "#a78bfa",
   "#f472b6",

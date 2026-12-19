@@ -1,8 +1,8 @@
-import type { AgentState, WorkStatus } from "@agentic-ops/shared";
+import type { BotState, WorkStatus } from "@agentic-ops/shared";
 import { STATE_META, WORK_STATUS_META, tint } from "../../lib/states";
 import { cn } from "../../lib/cn";
 
-export function StateDot({ state, className }: { state: AgentState; className?: string }) {
+export function StateDot({ state, className }: { state: BotState; className?: string }) {
   const meta = STATE_META[state];
   const active = state !== "idle" && state !== "done";
   return (
@@ -14,7 +14,7 @@ export function StateDot({ state, className }: { state: AgentState; className?: 
   );
 }
 
-export function StateBadge({ state }: { state: AgentState }) {
+export function StateBadge({ state }: { state: BotState }) {
   const meta = STATE_META[state];
   return (
     <span

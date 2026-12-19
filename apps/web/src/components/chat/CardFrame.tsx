@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, Clock, Info, Mail, Pencil, ShieldCheck, X } from "lucide-react";
-import type { Agent, Card } from "@agentic-ops/shared";
+import type { Bot, Card } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { ACTION_LABEL, tint } from "../../lib/states";
 import { fmtClock, fmtUntil } from "../../lib/time";
@@ -125,8 +125,8 @@ function Decision({ card, approveLabel }: { card: Decidable; approveLabel: strin
   );
 }
 
-function Footnote({ card, agents }: { card: Decidable; agents: Agent[] }) {
-  const raiser = card.raisedByAgentId ? agents.find((a) => a.id === card.raisedByAgentId) : undefined;
+function Footnote({ card, bots }: { card: Decidable; bots: Bot[] }) {
+  const raiser = card.raisedById ? bots.find((a) => a.id === card.raisedById) : undefined;
   return (
     <div className="flex items-center gap-1.5 px-4 pb-2.5 text-[11px] text-ink-faint">
       {raiser && <span>Raised by worker {raiser.name} ·</span>}
@@ -141,7 +141,7 @@ function Footnote({ card, agents }: { card: Decidable; agents: Agent[] }) {
   );
 }
 
-export function CardFrame({ card, agents, wide = false }: { card: Card; agents: Agent[]; wide?: boolean }) {
+export function CardFrame({ card, bots, wide = false }: { card: Card; bots: Bot[]; wide?: boolean }) {
   const shell = cn("overflow-hidden rounded-xl border border-line bg-panel", wide ? "w-full" : "ml-[38px] max-w-lg");
 
   if (card.kind === "info") {
@@ -186,7 +186,7 @@ export function CardFrame({ card, agents, wide = false }: { card: Card; agents: 
           ))}
           <div className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas px-3 py-2 leading-relaxed text-ink-soft">{card.body}</div>
         </div>
-        <Footnote card={card} agents={agents} />
+        <Footnote card={card} bots={bots} />
         {card.status === "pending" && <Decision card={card} approveLabel="Send" />}
       </div>
     );
@@ -212,7 +212,7 @@ export function CardFrame({ card, agents, wide = false }: { card: Card; agents: 
           {card.payload}
         </code>
       </div>
-      <Footnote card={card} agents={agents} />
+      <Footnote card={card} bots={bots} />
       {card.status === "pending" && <Decision card={card} approveLabel="Approve" />}
     </div>
   );

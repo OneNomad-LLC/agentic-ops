@@ -18,22 +18,17 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "workspace":
         s = { ...s, workspace: ev.workspace };
         break;
-      case "agent_upsert":
-        s = { ...s, agents: upsert(s.agents, ev.agent) };
+      case "bot_upsert":
+        s = { ...s, bots: upsert(s.bots, ev.bot) };
         break;
-      case "agent_state":
+      case "bot_state":
         s = {
           ...s,
-          agents: s.agents.map((agent) =>
-            agent.id === ev.agentId ? { ...agent, state: ev.state, currentAction: ev.currentAction } : agent,
-          ),
+          bots: s.bots.map((bot) => (bot.id === ev.botId ? { ...bot, state: ev.state, currentAction: ev.currentAction } : bot)),
         };
         break;
       case "project_upsert":
         s = { ...s, projects: upsert(s.projects, ev.project) };
-        break;
-      case "team_upsert":
-        s = { ...s, teams: upsert(s.teams, ev.team) };
         break;
       case "template_upsert":
         s = { ...s, templates: upsert(s.templates, ev.template) };
@@ -93,9 +88,6 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
         break;
       case "director_status":
         s = { ...s, director: { ...s.director, status: ev.status } };
-        break;
-      case "learning_removed":
-        s = { ...s, director: { ...s.director, learnings: without(s.director.learnings, ev.id) } };
         break;
     }
   }

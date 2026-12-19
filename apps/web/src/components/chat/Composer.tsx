@@ -1,22 +1,22 @@
 import { useRef, useState } from "react";
 import { ArrowUp, AtSign, Mic, Paperclip, Square, X } from "lucide-react";
-import type { Agent } from "@agentic-ops/shared";
+import type { Bot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { backend } from "../../state/backend";
 
 interface ComposerProps {
-  agent: Agent;
-  /** Other members of the same team, for mentions. */
-  teammates?: Agent[];
+  bot: Bot;
+  /** Agents that can be brought in with a mention. */
+  mentionable?: Bot[];
   disabledReason?: string | null;
 }
 
-export function Composer({ agent, teammates = [], disabledReason = null }: ComposerProps) {
+export function Composer({ bot, mentionable = [], disabledReason = null }: ComposerProps) {
   const [text, setText] = useState("");
   const [attached, setAttached] = useState<string[]>([]);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const busy = agent.state === "thinking" || agent.state === "working";
+  const busy = bot.state === "thinking" || bot.state === "working";
 
   const autoResize = (el: HTMLTextAreaElement) => {
     el.style.height = "auto";
@@ -27,7 +27,7 @@ export function Composer({ agent, teammates = [], disabledReason = null }: Compo
     const trimmed = text.trim();
     if (!trimmed && attached.length === 0) return;
     const withFiles = attached.length ? `${trimmed}\n\nAttached: ${attached.join(", ")}`.trim() : trimmed;
-    backend.sendMessage(agent.id, withFiles);
+    backend.sendMessage(bot.id, withFiles);
     setText("");
     setAttached([]);
     if (ref.current) {
@@ -69,7 +69,7 @@ export function Composer({ agent, teammates = [], disabledReason = null }: Compo
                 send();
               }
             }}
-            placeholder={busy ? `${agent.name} is busy. Your message will queue.` : `Message ${agent.name}…`}
+            placeholder={busy ? `${bot.name} is busy. Your message will queue.` : `Message ${bot.name}…`}
             className="max-h-40 flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-ink-faint"
           />
           <input
@@ -89,10 +89,10 @@ export function Composer({ agent, teammates = [], disabledReason = null }: Compo
           <button title="Voice input isn't wired up in the sample build" disabled className={iconBtn}>
             <Mic className="h-4 w-4" />
           </button>
-          {teammates.map((mate) => (
+          {mentionable.map((mate) => (
             <button
               key={mate.id}
-              title={`Bring ${mate.name} into this thread`}
+              title={`Bring ${mate.name} in`}
               onClick={() => setText((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@${mate.name} `)}
               className={cn(iconBtn, "flex items-center gap-0.5 text-[11.5px]")}
             >
@@ -103,7 +103,7 @@ export function Composer({ agent, teammates = [], disabledReason = null }: Compo
           {busy && (
             <button
               title="Stop the running turn"
-              onClick={() => backend.stopTurn(agent.id)}
+              onClick={() => backend.stopTurn(bot.id)}
               className="rounded-lg bg-bad-bg p-1.5 text-bad-ink hover:brightness-95"
             >
               <Square className="h-4 w-4" />

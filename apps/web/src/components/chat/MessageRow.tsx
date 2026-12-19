@@ -1,19 +1,19 @@
-import type { Agent, Card, Message } from "@agentic-ops/shared";
+import type { Bot, Card, Message } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { fmtClock } from "../../lib/time";
-import { AgentTile } from "../common/AgentTile";
+import { BotTile } from "../common/BotTile";
 import { ToolCallRow } from "./ToolCallRow";
 import { CardFrame } from "./CardFrame";
 import { CheckCircle2 } from "lucide-react";
 
 interface MessageRowProps {
   message: Message;
-  agent: Agent | undefined;
+  bot: Bot | undefined;
   cards: Card[];
-  agents: Agent[];
+  bots: Bot[];
 }
 
-function TextMessage({ message, agent }: { message: Extract<Message, { kind: "text" }>; agent: Agent | undefined }) {
+function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text" }>; bot: Bot | undefined }) {
   if (message.author === "user") {
     return (
       <div className="flex justify-end px-5 py-1">
@@ -25,10 +25,10 @@ function TextMessage({ message, agent }: { message: Extract<Message, { kind: "te
   }
   return (
     <div className="flex gap-2.5 px-5 py-1.5">
-      {agent ? <AgentTile agent={agent} size={28} className="mt-0.5" /> : <span className="w-7 shrink-0" />}
+      {bot ? <BotTile bot={bot} size={28} className="mt-0.5" /> : <span className="w-7 shrink-0" />}
       <div className="min-w-0 max-w-[75%]">
         <div className="mb-0.5 flex items-baseline gap-2">
-          <span className="text-[12.5px] font-semibold">{agent?.name ?? "Agent"}</span>
+          <span className="text-[12.5px] font-semibold">{bot?.name ?? "Bot"}</span>
           <span className="text-[11px] text-ink-faint">{fmtClock(message.createdAt)}</span>
         </div>
         <div
@@ -60,10 +60,10 @@ function EventMessage({ message }: { message: Extract<Message, { kind: "event" }
   );
 }
 
-export function MessageRow({ message, agent, cards, agents }: MessageRowProps) {
+export function MessageRow({ message, bot, cards, bots }: MessageRowProps) {
   switch (message.kind) {
     case "text":
-      return <TextMessage message={message} agent={agent} />;
+      return <TextMessage message={message} bot={bot} />;
     case "tool":
       return (
         <div className="px-5 py-0.5">
@@ -75,7 +75,7 @@ export function MessageRow({ message, agent, cards, agents }: MessageRowProps) {
       if (!card) return null;
       return (
         <div className="px-5 py-1" data-card={card.id}>
-          <CardFrame card={card} agents={agents} />
+          <CardFrame card={card} bots={bots} />
         </div>
       );
     }

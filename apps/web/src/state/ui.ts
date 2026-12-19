@@ -1,21 +1,34 @@
 import { create } from "zustand";
 
-export const TEAM_TABS = ["chat", "workers", "work", "files", "notes", "access", "budget", "routines"] as const;
-export type TeamTab = (typeof TEAM_TABS)[number];
+export const PROJECT_TABS = ["chats", "work", "files", "notes", "access", "budget", "routines"] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
 
-export const SETTINGS_TABS = ["connections", "usage", "activity", "appearance"] as const;
+export const AGENT_TABS = ["chat", "work", "memory", "files", "access", "budget", "routines"] as const;
+export type AgentTab = (typeof AGENT_TABS)[number];
+
+export const CHAT_TABS = ["chat", "subchats", "files"] as const;
+export type ChatTab = (typeof CHAT_TABS)[number];
+
+export const SETTINGS_TABS = ["agents", "connections", "usage", "activity", "appearance"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type View =
   | { kind: "director" }
-  | { kind: "projects"; projectId?: string }
-  | { kind: "team"; teamId: string; memberId?: string; tab?: TeamTab }
+  | { kind: "new-chat"; projectId?: string }
+  | { kind: "chat"; chatId: string; tab?: ChatTab }
+  | { kind: "agent"; agentId: string; tab?: AgentTab }
+  | { kind: "projects"; projectId?: string; tab?: ProjectTab }
   | { kind: "inbox" }
   | { kind: "board" }
-  | { kind: "teams" }
-  | { kind: "settings"; tab?: SettingsTab }
   | { kind: "routines" }
+  | { kind: "settings"; tab?: SettingsTab }
   | { kind: "search" };
+
+/** Where a new routine starts: exactly one of the two, or neither to pick in the dialog. */
+export interface RoutineScope {
+  projectId?: string;
+  agentId?: string;
+}
 
 export type Theme = "light" | "dark";
 
@@ -37,23 +50,21 @@ interface UiState {
   setTheme: (theme: Theme) => void;
   view: View;
   setView: (view: View) => void;
-  /** The bot whose computer is open in the side panel. */
-  computerAgentId: string | null;
-  setComputerAgentId: (agentId: string | null) => void;
-  takeoverAgentId: string | null;
-  setTakeoverAgentId: (agentId: string | null) => void;
-  newTeamOpen: boolean;
-  /** The project a new team should start in, when opened from a project page. */
-  newTeamProjectId: string | null;
-  setNewTeamOpen: (open: boolean, projectId?: string | null) => void;
+  /** The chat or sub-chat whose computer is open in the side panel. */
+  computerBotId: string | null;
+  setComputerBotId: (botId: string | null) => void;
+  takeoverBotId: string | null;
+  setTakeoverBotId: (botId: string | null) => void;
   newProjectOpen: boolean;
   setNewProjectOpen: (open: boolean) => void;
+  newAgentOpen: boolean;
+  setNewAgentOpen: (open: boolean) => void;
   newRoutineOpen: boolean;
-  /** The team a new routine should start on, when opened from a team page. */
-  newRoutineTeamId: string | null;
-  setNewRoutineOpen: (open: boolean, teamId?: string | null) => void;
-  editAgentId: string | null;
-  setEditAgentId: (agentId: string | null) => void;
+  newRoutineScope: RoutineScope;
+  setNewRoutineOpen: (open: boolean, scope?: RoutineScope) => void;
+  /** The agent or the Director whose name, icon and instructions are being edited. */
+  editBotId: string | null;
+  setEditBotId: (botId: string | null) => void;
   collapsed: Record<string, boolean>;
   toggleCollapsed: (id: string) => void;
 }
@@ -66,20 +77,19 @@ export const useUi = create<UiState>((set) => ({
   },
   view: { kind: "director" },
   setView: (view) => set({ view }),
-  computerAgentId: null,
-  setComputerAgentId: (computerAgentId) => set({ computerAgentId }),
-  takeoverAgentId: null,
-  setTakeoverAgentId: (takeoverAgentId) => set({ takeoverAgentId }),
-  newTeamOpen: false,
-  newTeamProjectId: null,
-  setNewTeamOpen: (newTeamOpen, projectId = null) => set({ newTeamOpen, newTeamProjectId: newTeamOpen ? projectId : null }),
+  computerBotId: null,
+  setComputerBotId: (computerBotId) => set({ computerBotId }),
+  takeoverBotId: null,
+  setTakeoverBotId: (takeoverBotId) => set({ takeoverBotId }),
   newProjectOpen: false,
   setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
+  newAgentOpen: false,
+  setNewAgentOpen: (newAgentOpen) => set({ newAgentOpen }),
   newRoutineOpen: false,
-  newRoutineTeamId: null,
-  setNewRoutineOpen: (newRoutineOpen, teamId = null) => set({ newRoutineOpen, newRoutineTeamId: newRoutineOpen ? teamId : null }),
-  editAgentId: null,
-  setEditAgentId: (editAgentId) => set({ editAgentId }),
+  newRoutineScope: {},
+  setNewRoutineOpen: (newRoutineOpen, scope = {}) => set({ newRoutineOpen, newRoutineScope: newRoutineOpen ? scope : {} }),
+  editBotId: null,
+  setEditBotId: (editBotId) => set({ editBotId }),
   collapsed: {},
   toggleCollapsed: (id) => set((state) => ({ collapsed: { ...state.collapsed, [id]: !state.collapsed[id] } })),
 }));
