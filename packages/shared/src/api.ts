@@ -1,12 +1,15 @@
 import type { Bot, BotIcon, ConnectionKind, DirectorSettings, Note, OpsEvent, Project, Snapshot, WorkStatus, Workspace } from "./index";
 
 export interface CreateProjectInput {
+  /** Set by a client that needs the id before the server answers. */
+  id?: string;
   name: string;
   brief?: string;
   repo?: string | null;
 }
 
 export interface StartChatInput {
+  id?: string;
   /** Null starts a chat in no project. */
   projectId: string | null;
   firstMessage: string;
@@ -14,6 +17,7 @@ export interface StartChatInput {
 }
 
 export interface CreateAgentInput {
+  id?: string;
   name: string;
   /** Its role, such as "Personal assistant". */
   title: string;
@@ -71,6 +75,11 @@ export type BotPatch = Partial<
   >
 >;
 
+/** What a create call hands back straight away. The full record arrives as an event. */
+export interface Created {
+  id: string;
+}
+
 /**
  * The backend contract. The mock implements it today; the server will
  * implement the same interface later. The UI only ever talks to this.
@@ -86,13 +95,13 @@ export interface OpsBackend {
   decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;
   removeRule(ruleId: string): void;
 
-  createProject(input: CreateProjectInput): Project;
+  createProject(input: CreateProjectInput): Created;
   updateProject(projectId: string, patch: ProjectPatch): void;
   addProjectSecret(projectId: string, service: string, label: string): void;
   removeProjectSecret(projectId: string, secretId: string): void;
 
-  startChat(input: StartChatInput): Bot;
-  createAgent(input: CreateAgentInput): Bot;
+  startChat(input: StartChatInput): Created;
+  createAgent(input: CreateAgentInput): Created;
   /** Chats, agents and the Director. */
   updateBot(botId: string, patch: BotPatch): void;
   setBotArchived(botId: string, archived: boolean): void;
