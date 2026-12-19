@@ -10,7 +10,6 @@ import {
   Plus,
   Radar,
   Search,
-  Settings,
   Square,
   SquarePen,
 } from "lucide-react";
@@ -32,6 +31,7 @@ import { backend } from "../../state/backend";
 import { useUi, type SidebarSection, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { StateDot } from "../common/StateBadge";
+import { ProfileMenu } from "./ProfileMenu";
 
 const RECENTS_SHOWN = 10;
 
@@ -457,12 +457,7 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-line px-2 py-2">
-        <NavRow
-          icon={Settings}
-          label="Settings"
-          active={view.kind === "settings"}
-          onClick={() => setView({ kind: "settings" })}
-        />
+        <ProfileMenu />
       </div>
     </aside>
   );
