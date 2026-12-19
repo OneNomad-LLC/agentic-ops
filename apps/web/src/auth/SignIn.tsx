@@ -2,17 +2,12 @@ import { useState } from "react";
 import { Fingerprint } from "lucide-react";
 import { btnCls, btnPrimaryCls } from "../components/common/ui";
 import { cn } from "../lib/cn";
-import { authClient, enabledProviders, PROVIDER_LABEL, type Setup, type SocialProvider } from "./client";
+import { authClient, redirectError, type Setup } from "./client";
+import { SocialButtons } from "./SocialButtons";
 import { AuthCard } from "./AuthCard";
 import { CodeStep } from "./CodeStep";
 import { ErrorText, Field, Form } from "./fields";
 import { useAction } from "./useAction";
-
-/** A failed Google or Apple round trip comes back as ?error=code. */
-function redirectError(): string | null {
-  const code = new URLSearchParams(window.location.search).get("error");
-  return code && `Sign-in failed: ${code.replace(/_/g, " ").toLowerCase()}.`;
-}
 
 export function SignIn({ setup }: { setup: Setup }) {
   const [email, setEmail] = useState("");
@@ -31,11 +26,9 @@ export function SignIn({ setup }: { setup: Setup }) {
       },
     );
 
-  const signInWith = (provider: SocialProvider) =>
-    run(() => authClient.signIn.social({ provider, callbackURL: "/", errorCallbackURL: "/" }));
-
   return (
     <AuthCard title="Sign in">
+      <SocialButtons setup={setup} busy={busy} run={run} />
       <Form onSubmit={signInWithPassword}>
         <Field label="Email" type="email" autoComplete="username webauthn" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -45,11 +38,6 @@ export function SignIn({ setup }: { setup: Setup }) {
         </button>
       </Form>
       <div className="mt-4 space-y-2 border-t border-line pt-4">
-        {enabledProviders(setup).map((provider) => (
-          <button key={provider} disabled={busy} onClick={() => signInWith(provider)} className={cn(btnCls, "w-full py-2")}>
-            Continue with {PROVIDER_LABEL[provider]}
-          </button>
-        ))}
         <button
           disabled={busy}
           onClick={() => run(() => authClient.signIn.passkey())}

@@ -25,10 +25,11 @@ const options = {
   emailAndPassword: { enabled: true },
   socialProviders: {
     ...(config.google && { google: config.google }),
+    ...(config.github && { github: config.github }),
     ...(config.apple && { apple: config.apple }),
   },
   trustedOrigins: config.apple ? ["https://appleid.apple.com"] : [],
-  account: { accountLinking: { enabled: true, trustedProviders: ["google", "apple"] } },
+  account: { accountLinking: { enabled: true, trustedProviders: ["google", "github", "apple"] } },
   databaseHooks: { user: { create: { before: allowOnlyOneUser } } },
   plugins: [
     twoFactor({ issuer: APP_NAME }),

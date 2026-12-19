@@ -58,5 +58,5 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
-  return setup.needsOwner ? <CreateOwner /> : <SignIn setup={setup} />;
+  return setup.needsOwner ? <CreateOwner setup={setup} /> : <SignIn setup={setup} />;
 }

@@ -15,7 +15,7 @@ const engine = createEngine(store, createNullRuntime(store));
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 app.get("/api/setup", (c) =>
-  c.json({ needsOwner: !hasOwner(), providers: { google: config.google !== null, apple: config.apple !== null } }),
+  c.json({ needsOwner: !hasOwner(), providers: { google: config.google !== null, github: config.github !== null, apple: config.apple !== null } }),
 );
 app.get("/api/health", (c) => c.json({ ok: true }));
 const { injectWebSocket, wss } = attachSocket(app, store, engine);

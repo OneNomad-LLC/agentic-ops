@@ -19,6 +19,11 @@ function googleProvider() {
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
+function githubProvider() {
+  const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = env;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
 function appleProvider() {
   const { APPLE_CLIENT_ID: clientId, APPLE_CLIENT_SECRET: clientSecret, APPLE_APP_BUNDLE_IDENTIFIER } = env;
   return clientId && clientSecret ? { clientId, clientSecret, appBundleIdentifier: APPLE_APP_BUNDLE_IDENTIFIER } : null;
@@ -30,5 +35,6 @@ export const config = {
   publicUrl: new URL(env.PUBLIC_URL || "http://localhost:5173").origin,
   authSecret: env.AUTH_SECRET || storedSecret(),
   google: googleProvider(),
+  github: githubProvider(),
   apple: appleProvider(),
 };
