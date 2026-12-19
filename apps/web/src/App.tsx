@@ -12,7 +12,7 @@ import { ProjectsView } from "./components/projects/ProjectsView";
 import { AgentView } from "./components/agent/AgentView";
 import { BotEditor } from "./components/agent/BotEditor";
 import { NewAgentModal } from "./components/agent/NewAgentModal";
-import { InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./components/screens/Screens";
+import { InboxView, RoutinesView, SearchView, SettingsModal, WorkBoard } from "./components/screens/Screens";
 import { NewProjectModal, NewRoutineModal } from "./components/screens/CreateModals";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
@@ -53,7 +53,6 @@ function Shell() {
         {view.kind === "inbox" && <InboxView />}
         {view.kind === "board" && <WorkBoard />}
         {view.kind === "routines" && <RoutinesView />}
-        {view.kind === "settings" && <SettingsView tab={view.tab} />}
         {view.kind === "search" && <SearchView />}
       </main>
       <ComputerPanel />
@@ -62,6 +61,7 @@ function Shell() {
       <NewRoutineModal />
       <NewAgentModal />
       <BotEditor />
+      <SettingsModal />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Moon, Plus, Search, Sun, Trash2 } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowUpRight, Bot as BotIcon, Gauge, History, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X } from "lucide-react";
 import { activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
@@ -554,13 +555,13 @@ function AgentsView() {
 
 // ---------- settings ----------
 
-const SETTINGS_LABEL: Record<SettingsTab, string> = {
-  agents: "Agents",
-  connections: "Connections",
-  security: "Security",
-  usage: "Usage",
-  activity: "Activity",
-  appearance: "Appearance",
+const SETTINGS_LABEL: Record<SettingsTab, { label: string; icon: LucideIcon }> = {
+  agents: { label: "Agents", icon: BotIcon },
+  connections: { label: "Connections", icon: Plug },
+  security: { label: "Security", icon: Shield },
+  usage: { label: "Usage", icon: Gauge },
+  activity: { label: "Activity", icon: History },
+  appearance: { label: "Appearance", icon: Palette },
 };
 
 function AppearanceView() {
@@ -586,32 +587,56 @@ function AppearanceView() {
   );
 }
 
-export function SettingsView({ tab = "agents" }: { tab?: SettingsTab }) {
-  const setView = useUi((s) => s.setView);
+export function SettingsModal() {
+  const tab = useUi((s) => s.settingsTab);
+  const setTab = useUi((s) => s.setSettingsTab);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Settings" hint="Agents, accounts, usage, the activity record and how the app looks" />
-      <nav className="flex shrink-0 gap-1 border-b border-line bg-panel px-5">
-        {SETTINGS_TABS.map((value) => (
-          <button
-            key={value}
-            onClick={() => setView({ kind: "settings", tab: value })}
-            className={cn(
-              "border-b-2 px-3 pb-2 pt-2.5 text-[13px] font-medium",
-              tab === value ? "border-accent text-accent-ink" : "border-transparent text-ink-soft hover:text-ink",
-            )}
-          >
-            {SETTINGS_LABEL[value]}
-          </button>
-        ))}
-      </nav>
-      {tab === "agents" && <AgentsView />}
-      {tab === "connections" && <ConnectionsView />}
-      {tab === "security" && <SecuritySettings />}
-      {tab === "usage" && <UsageView />}
-      {tab === "activity" && <ActivityView />}
-      {tab === "appearance" && <AppearanceView />}
-    </div>
+    <Dialog.Root open={tab !== null} onOpenChange={(open) => !open && setTab(null)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+          className="fixed left-1/2 top-1/2 z-50 flex h-[min(760px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl outline-none"
+        >
+          <nav className="flex w-[200px] shrink-0 flex-col gap-0.5 border-r border-line p-2">
+            <Dialog.Title className="px-2.5 pb-2 pt-2 text-[14px] font-semibold">Settings</Dialog.Title>
+            {SETTINGS_TABS.map((value) => {
+              const { label, icon: Icon } = SETTINGS_LABEL[value];
+              return (
+                <button
+                  key={value}
+                  onClick={() => setTab(value)}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px]",
+                    tab === value ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
+                  )}
+                >
+                  <Icon className="h-4 w-4" /> {label}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="flex min-h-[52px] shrink-0 items-center justify-between border-b border-line px-5">
+              <span className="text-[14px] font-semibold">{tab && SETTINGS_LABEL[tab].label}</span>
+              <Dialog.Close aria-label="Close" className="rounded-md p-1 text-ink-soft hover:bg-hover hover:text-ink">
+                <X className="h-4 w-4" />
+              </Dialog.Close>
+            </header>
+            {tab === "agents" && <AgentsView />}
+            {tab === "connections" && <ConnectionsView />}
+            {tab === "security" && <SecuritySettings />}
+            {tab === "usage" && <UsageView />}
+            {tab === "activity" && <ActivityView />}
+            {tab === "appearance" && <AppearanceView />}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

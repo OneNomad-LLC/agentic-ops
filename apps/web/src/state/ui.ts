@@ -21,7 +21,6 @@ export type View =
   | { kind: "inbox" }
   | { kind: "board" }
   | { kind: "routines" }
-  | { kind: "settings"; tab?: SettingsTab }
   | { kind: "search" };
 
 /** Where a new routine starts: exactly one of the two, or neither to pick in the dialog. */
@@ -49,7 +48,11 @@ interface UiState {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   view: View;
+  /** Opening a view closes Settings, so links inside Settings land on the page behind it. */
   setView: (view: View) => void;
+  /** The open Settings tab, or null when Settings is closed. */
+  settingsTab: SettingsTab | null;
+  setSettingsTab: (tab: SettingsTab | null) => void;
   /** The chat or sub-chat whose computer is open in the side panel. */
   computerBotId: string | null;
   setComputerBotId: (botId: string | null) => void;
@@ -93,7 +96,9 @@ export const useUi = create<UiState>((set) => ({
     set({ theme });
   },
   view: { kind: "director" },
-  setView: (view) => set({ view }),
+  setView: (view) => set({ view, settingsTab: null }),
+  settingsTab: null,
+  setSettingsTab: (settingsTab) => set({ settingsTab }),
   computerBotId: null,
   setComputerBotId: (computerBotId) => set({ computerBotId }),
   takeoverBotId: null,
