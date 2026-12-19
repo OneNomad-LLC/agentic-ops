@@ -489,7 +489,7 @@ function ConnectionsView() {
                     <span className="block truncate text-[13px] font-medium text-ink-soft">{label}</span>
                     <span className="block truncate text-[11.5px] text-ink-faint">{description}</span>
                   </span>
-                  <button onClick={() => backend.addConnection(kind)} className={cn(btnCls, "shrink-0")}>
+                  <button onClick={() => backend.addConnection(kind)} className={cn(btnCls, "inline-flex shrink-0 items-center gap-1.5")}>
                     <Plus className="h-3.5 w-3.5" />
                     Add
                   </button>
