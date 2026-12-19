@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Moon, Plus, Search, Sun, Trash2 } from "lucide-react";
-import { activityKinds, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
+import { activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { activeAgents, botName, byRecent, projectName } from "../../lib/bots";
@@ -433,6 +433,7 @@ function usedBy(snap: Snapshot, grantedTo: string[]): string {
 function ConnectionsView() {
   const snap = useSnapshot();
   if (!snap) return <Loading />;
+  const available = connectionKinds.filter((kind) => !snap.connections.some((c) => c.kind === kind));
   return (
     <Page>
       <p className="mb-4 text-[12.5px] text-ink-soft">
@@ -472,6 +473,32 @@ function ConnectionsView() {
           );
         })}
       </Panel>
+      {available.length > 0 && (
+        <>
+          <SectionTitle>Not connected</SectionTitle>
+          <Panel>
+            {available.map((kind) => {
+              const Icon = CONNECTION_ICONS[kind];
+              const { label, description } = CONNECTION_KINDS[kind];
+              return (
+                <div key={kind} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-faint">
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium text-ink-soft">{label}</span>
+                    <span className="block truncate text-[11.5px] text-ink-faint">{description}</span>
+                  </span>
+                  <button onClick={() => backend.addConnection(kind)} className={cn(btnCls, "shrink-0")}>
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </button>
+                </div>
+              );
+            })}
+          </Panel>
+        </>
+      )}
     </Page>
   );
 }

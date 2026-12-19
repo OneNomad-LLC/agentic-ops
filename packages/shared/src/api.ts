@@ -1,4 +1,4 @@
-import type { Bot, BotIcon, DirectorSettings, Note, OpsEvent, Project, Snapshot, WorkStatus, Workspace } from "./index";
+import type { Bot, BotIcon, ConnectionKind, DirectorSettings, Note, OpsEvent, Project, Snapshot, WorkStatus, Workspace } from "./index";
 
 export interface CreateProjectInput {
   name: string;
@@ -109,6 +109,8 @@ export interface OpsBackend {
   saveNote(note: Pick<Note, "projectId" | "botId" | "title" | "body"> & { id?: string }): void;
   removeNote(noteId: string): void;
 
+  /** Sign-in happens on the server; the connection arrives switched on and granted to nothing. */
+  addConnection(kind: ConnectionKind): void;
   setConnectionEnabled(connectionId: string, enabled: boolean): void;
   /** targetId is a project id or an agent id. */
   setConnectionGranted(connectionId: string, targetId: string, granted: boolean): void;

@@ -20,7 +20,7 @@ import type {
   WorkItem,
   WorkStatus,
 } from "@agentic-ops/shared";
-import { applyEvents } from "@agentic-ops/shared";
+import { applyEvents, CONNECTION_KINDS } from "@agentic-ops/shared";
 import { DIRECTOR_ID, PALETTE, seedSnapshot } from "./seed";
 
 let seq = 0;
@@ -1261,6 +1261,21 @@ export function createMockBackend(): OpsBackend {
 
     removeNote(noteId) {
       emit({ type: "note_removed", id: noteId });
+    },
+
+    addConnection(kind) {
+      const { label } = CONNECTION_KINDS[kind];
+      const account =
+        kind === "browser" ? "built in"
+        : kind === "bank" ? "1 account linked"
+        : kind === "mcp" ? "your own tool server"
+        : ["gmail", "calendar", "drive", "imap"].includes(kind) ? "you@example.com"
+        : "your account";
+      emit({
+        type: "connection_upsert",
+        connection: { id: nid("cn"), kind, label, account, status: "connected", enabled: true, grantedTo: [] },
+      });
+      record("safety", "You", null, null, `Connected ${label}`);
     },
 
     setConnectionEnabled(connectionId, enabled) {

@@ -307,6 +307,23 @@ export const connectionKinds = [
 ] as const;
 export type ConnectionKind = (typeof connectionKinds)[number];
 
+/** Name and one-line description of each kind of connection, for listing ones not yet added. */
+export const CONNECTION_KINDS: Record<ConnectionKind, { label: string; description: string }> = {
+  gmail: { label: "Gmail", description: "Read, draft and send email" },
+  calendar: { label: "Google Calendar", description: "See and book time" },
+  imap: { label: "Other mailbox", description: "Any email account, by IMAP" },
+  github: { label: "GitHub", description: "Repositories, issues and pull requests" },
+  drive: { label: "Google Drive", description: "Docs, sheets and files" },
+  slack: { label: "Slack", description: "Read and post in channels" },
+  discord: { label: "Discord", description: "Read and post in servers" },
+  vercel: { label: "Vercel", description: "Deploys and previews" },
+  cloudflare: { label: "Cloudflare", description: "DNS, workers and pages" },
+  digitalocean: { label: "DigitalOcean", description: "Droplets and apps" },
+  bank: { label: "Bank accounts", description: "Balances and transactions, read only" },
+  browser: { label: "Web browsing and search", description: "Search and drive a browser on any site" },
+  mcp: { label: "Tool server", description: "Your own MCP server" },
+};
+
 
 /** Connected to the workspace once, then granted to projects and agents one by one. */
 export const connectionSchema = z.object({
