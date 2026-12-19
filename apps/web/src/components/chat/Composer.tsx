@@ -39,7 +39,7 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
   const iconBtn = "rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent";
 
   return (
-    <div className="border-t border-line bg-panel px-5 py-3">
+    <div className="px-5 py-3">
       {disabledReason && <p className="mb-2 rounded-lg bg-warn-bg px-3 py-1.5 text-[12px] text-warn-ink">{disabledReason}</p>}
       <div className="rounded-2xl border border-line bg-canvas/50 px-3 py-2 transition-colors focus-within:border-accent/50">
         {attached.length > 0 && (
