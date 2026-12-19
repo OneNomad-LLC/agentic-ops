@@ -167,6 +167,23 @@ const bots: Bot[] = [
     lastActivityAt: ago(2 * DAY),
     createdAt: ago(3 * DAY),
   }),
+  ...(
+    [
+      ["c_acme_email", "Write the launch email", "One email to the waiting list on launch day", "mail", "#a78bfa", 4],
+      ["c_acme_speed", "Check page speed", "Get the home page under two seconds on mobile", "gauge", "#f472b6", 5],
+      ["c_acme_analytics", "Set up analytics", "Track sign-ups from the pricing page", "chart-column", "#34d399", 6],
+      ["c_acme_nav", "Fix the mobile menu", "The menu covers the logo on small phones", "smartphone", "#fbbf24", 8],
+      ["c_acme_og", "Add social previews", "Share images for every page", "image", "#60a5fa", 9],
+    ] as const
+  ).map(([id, name, title, icon, color, days]) =>
+    bot(id, "chat", name, title, icon, color, {
+      projectId: "p_acme",
+      state: "done",
+      model: "claude-sonnet-5-5",
+      lastActivityAt: ago(days * DAY),
+      createdAt: ago((days + 1) * DAY),
+    }),
+  ),
   bot("c_harvest", "chat", "Plan the autumn harvest emails", "Three emails that bring guests in for harvest weekend", "megaphone", "#fb923c", {
     projectId: "p_grv",
     workItemId: "w6",

@@ -100,6 +100,32 @@ body {
   scrollbar-color: var(--scrollbar) transparent;
 }
 
+/* A slim scrollbar that darkens on hover. Chrome ignores the ::-webkit rules while scrollbar-color is set. */
+.scroll-slim {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.scroll-slim::-webkit-scrollbar {
+  width: 8px;
+}
+.scroll-slim::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-slim::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--scrollbar) 55%, transparent) padding-box;
+}
+.scroll-slim:hover::-webkit-scrollbar-thumb {
+  background: var(--scrollbar) padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+  }
+}
+
 /* A pill tinted from one colour: set --tint on the element. */
 .tint {
   background: color-mix(in srgb, var(--tint) var(--tint-bg), transparent);

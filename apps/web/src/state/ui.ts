@@ -70,6 +70,20 @@ interface UiState {
   /** Pinned projects opened or closed by hand. Unset follows whether the project is the one open. */
   projectOpen: Record<string, boolean>;
   setProjectOpen: (projectId: string, open: boolean) => void;
+  /** Sidebar sections the owner has closed, kept across reloads. */
+  closedSections: SidebarSection[];
+  toggleSection: (section: SidebarSection) => void;
+}
+
+export type SidebarSection = "agents" | "pinned" | "recents";
+
+function initialClosedSections(): SidebarSection[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem("sidebar-closed") ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -97,4 +111,17 @@ export const useUi = create<UiState>((set) => ({
   toggleCollapsed: (id) => set((state) => ({ collapsed: { ...state.collapsed, [id]: !state.collapsed[id] } })),
   projectOpen: {},
   setProjectOpen: (projectId, open) => set((state) => ({ projectOpen: { ...state.projectOpen, [projectId]: open } })),
+  closedSections: initialClosedSections(),
+  toggleSection: (section) =>
+    set((state) => {
+      const closedSections = state.closedSections.includes(section)
+        ? state.closedSections.filter((s) => s !== section)
+        : [...state.closedSections, section];
+      try {
+        localStorage.setItem("sidebar-closed", JSON.stringify(closedSections));
+      } catch {
+        // Private windows can refuse storage; the sections still toggle for this visit.
+      }
+      return { closedSections };
+    }),
 }));

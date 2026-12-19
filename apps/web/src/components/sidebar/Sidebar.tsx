@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Bell,
   ChevronRight,
@@ -29,7 +29,7 @@ import {
 import { tint } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { useUi, type View } from "../../state/ui";
+import { useUi, type SidebarSection, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { StateDot } from "../common/StateBadge";
 
@@ -76,10 +76,34 @@ function NavRow({ icon: Icon, label, active, onClick, onAdd, addLabel }: NavRowP
   );
 }
 
-function SectionLabel({ children, onAdd, addLabel }: { children: ReactNode; onAdd?: () => void; addLabel?: string }) {
+function SectionLabel({
+  children,
+  section,
+  onAdd,
+  addLabel,
+}: {
+  children: ReactNode;
+  section: SidebarSection;
+  onAdd?: () => void;
+  addLabel?: string;
+}) {
+  const open = useUi((s) => !s.closedSections.includes(section));
+  const toggleSection = useUi((s) => s.toggleSection);
   return (
-    <div className="group relative px-2.5 pb-1 pt-4 text-[11px] font-medium text-ink-faint">
-      {children}
+    <div className="group relative pt-3">
+      <button
+        onClick={() => toggleSection(section)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1 rounded-md px-2.5 py-1 text-left text-[11px] font-medium text-ink-faint hover:text-ink-soft"
+      >
+        {children}
+        <ChevronRight
+          className={cn(
+            "h-3 w-3 transition-transform",
+            open ? "rotate-90 opacity-0 group-hover:opacity-100" : "opacity-100",
+          )}
+        />
+      </button>
       {onAdd && <AddButton onAdd={onAdd} label={addLabel} />}
     </div>
   );
@@ -182,7 +206,7 @@ function ProjectRow({ snap, project }: { snap: Snapshot; project: Project }) {
         childLabel="chats"
       />
       {open && (
-        <div className="ml-4">
+        <div className="scroll-slim ml-4 max-h-[236px] overflow-y-auto">
           {chats.map((chat) => (
             <ChatRow key={chat.id} snap={snap} chat={chat} nested />
           ))}
@@ -204,9 +228,13 @@ function ChatRow({ snap, chat, nested = false }: { snap: Snapshot; chat: Bot; ne
   const open = expandable && !collapsed[chat.id];
   const current = view.kind === "chat" && view.chatId === chat.id;
   const openSub = current && view.tab === "subchats" ? rollup.live.find((b) => b.id === computerBotId) : undefined;
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (nested && current) row.current?.scrollIntoView({ block: "nearest" });
+  }, [nested, current]);
 
   return (
-    <div>
+    <div ref={row}>
       <Row
         tile={<BotTile bot={chat} size={28} />}
         name={chat.name}
@@ -253,6 +281,8 @@ export function Sidebar() {
   const setNewAgentOpen = useUi((s) => s.setNewAgentOpen);
   const setNewRoutineOpen = useUi((s) => s.setNewRoutineOpen);
   const projectOpen = useUi((s) => s.projectOpen);
+  const closedSections = useUi((s) => s.closedSections);
+  const shows = (section: SidebarSection) => !closedSections.includes(section);
   const [allRecents, setAllRecents] = useState(false);
 
   if (!snap) return <aside className="w-[272px] shrink-0 border-r border-line bg-panel" />;
@@ -365,52 +395,64 @@ export function Sidebar() {
           />
         </div>
 
-        <SectionLabel onAdd={() => setNewAgentOpen(true)} addLabel="New agent">
+        <SectionLabel section="agents" onAdd={() => setNewAgentOpen(true)} addLabel="New agent">
           Agents
         </SectionLabel>
-        {director && (
-          <Row
-            tile={<BotTile bot={director} size={28} />}
-            name={director.name}
-            line={snap.director.settings.enabled ? (director.currentAction ?? "On") : "Off"}
-            pending={pendingFor(snap, director.id)}
-            state={director.state}
-            active={view.kind === "director"}
-            onClick={() => setView({ kind: "director" })}
-          />
+        {shows("agents") && (
+          <>
+            {director && (
+              <Row
+                tile={<BotTile bot={director} size={28} />}
+                name={director.name}
+                line={snap.director.settings.enabled ? (director.currentAction ?? "On") : "Off"}
+                pending={pendingFor(snap, director.id)}
+                state={director.state}
+                active={view.kind === "director"}
+                onClick={() => setView({ kind: "director" })}
+              />
+            )}
+            {activeAgents(snap).map((agent) => (
+              <Row
+                key={agent.id}
+                tile={<BotTile bot={agent} size={28} />}
+                name={agent.name}
+                line={agent.currentAction ?? agent.title}
+                pending={pendingFor(snap, agent.id)}
+                state={agent.state}
+                active={view.kind === "agent" && view.agentId === agent.id}
+                onClick={() => setView({ kind: "agent", agentId: agent.id })}
+              />
+            ))}
+          </>
         )}
-        {activeAgents(snap).map((agent) => (
-          <Row
-            key={agent.id}
-            tile={<BotTile bot={agent} size={28} />}
-            name={agent.name}
-            line={agent.currentAction ?? agent.title}
-            pending={pendingFor(snap, agent.id)}
-            state={agent.state}
-            active={view.kind === "agent" && view.agentId === agent.id}
-            onClick={() => setView({ kind: "agent", agentId: agent.id })}
-          />
-        ))}
 
-        {pinnedProjects.length + pinnedChats.length > 0 && <SectionLabel>Pinned</SectionLabel>}
-        {pinnedProjects.map((project) => (
-          <ProjectRow key={project.id} snap={snap} project={project} />
-        ))}
-        {pinnedChats.map((chat) => (
-          <ChatRow key={chat.id} snap={snap} chat={chat} />
-        ))}
+        {pinnedProjects.length + pinnedChats.length > 0 && <SectionLabel section="pinned">Pinned</SectionLabel>}
+        {shows("pinned") && (
+          <>
+            {pinnedProjects.map((project) => (
+              <ProjectRow key={project.id} snap={snap} project={project} />
+            ))}
+            {pinnedChats.map((chat) => (
+              <ChatRow key={chat.id} snap={snap} chat={chat} />
+            ))}
+          </>
+        )}
 
-        {recents.length > 0 && <SectionLabel>Recents</SectionLabel>}
-        {(allRecents ? recents : recents.slice(0, RECENTS_SHOWN)).map((chat) => (
-          <ChatRow key={chat.id} snap={snap} chat={chat} />
-        ))}
-        {recents.length > RECENTS_SHOWN && (
-          <button
-            onClick={() => setAllRecents(!allRecents)}
-            className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-faint hover:bg-hover hover:text-ink"
-          >
-            {allRecents ? "Show less" : "Show more"}
-          </button>
+        {recents.length > 0 && <SectionLabel section="recents">Recents</SectionLabel>}
+        {shows("recents") && (
+          <>
+            {(allRecents ? recents : recents.slice(0, RECENTS_SHOWN)).map((chat) => (
+              <ChatRow key={chat.id} snap={snap} chat={chat} />
+            ))}
+            {recents.length > RECENTS_SHOWN && (
+              <button
+                onClick={() => setAllRecents(!allRecents)}
+                className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-faint hover:bg-hover hover:text-ink"
+              >
+                {allRecents ? "Show less" : "Show more"}
+              </button>
+            )}
+          </>
         )}
       </div>
 
