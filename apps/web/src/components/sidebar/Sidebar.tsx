@@ -293,13 +293,25 @@ export function Sidebar() {
         <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
         <NavRow icon={Layers} label="All teams" count={snap.teams.length} view={{ kind: "teams" }} />
         <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
-        <NavRow icon={Settings} label="Settings" view={{ kind: "settings" }} />
-        <button
-          onClick={() => setNewTeamOpen(true)}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
-        >
-          <Plus className="h-3.5 w-3.5" /> New team
-        </button>
+        <div className="mt-2 flex gap-1.5">
+          <button
+            onClick={() => setNewTeamOpen(true)}
+            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
+          >
+            <Plus className="h-3.5 w-3.5" /> New team
+          </button>
+          <button
+            onClick={() => setView({ kind: "settings" })}
+            title="Settings"
+            aria-label="Settings"
+            className={cn(
+              "shrink-0 rounded-lg border border-line px-2 py-1.5",
+              view.kind === "settings" ? "border-accent/50 bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
+            )}
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </aside>
   );
