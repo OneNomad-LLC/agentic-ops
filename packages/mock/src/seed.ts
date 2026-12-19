@@ -185,6 +185,7 @@ const teams: Team[] = [
   team("t_launch", "Acme launch site", ["a_priya"], {
     goal: "Ship the new marketing site with pricing and a working checkout before the launch date.",
     projectId: "p_acme",
+    pinned: true,
     priority: "high",
     budgetMonthlyUsd: 150,
     spentMonthUsd: 41.2,

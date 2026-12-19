@@ -7,7 +7,6 @@ import {
   KanbanSquare,
   Layers,
   type LucideIcon,
-  Pin,
   Play,
   Plus,
   Radar,
@@ -25,10 +24,19 @@ import { useUi, type View } from "../../state/ui";
 import { AgentTile } from "../common/AgentTile";
 import { StateDot } from "../common/StateBadge";
 
-function NavRow({ icon: Icon, label, count, view }: { icon: LucideIcon; label: string; count?: number; view: View }) {
+interface NavRowProps {
+  icon: LucideIcon;
+  label: string;
+  count?: number;
+  view: View;
+  /** Also show as current, for a screen reached through this one. */
+  alsoActive?: boolean;
+}
+
+function NavRow({ icon: Icon, label, count, view, alsoActive = false }: NavRowProps) {
   const current = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const active = current.kind === view.kind;
+  const active = current.kind === view.kind || alsoActive;
   return (
     <button
       onClick={() => setView(view)}
@@ -82,7 +90,6 @@ function TeamRow({ snap, team }: { snap: Snapshot; team: Team }) {
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
               <span className="truncate text-[13px] font-medium leading-tight">{team.name}</span>
-              {team.pinned && <Pin className="h-3 w-3 shrink-0 text-ink-faint" />}
             </span>
             <span className="block truncate text-[11.5px] leading-tight text-ink-faint">{rollup.line}</span>
           </span>
@@ -143,7 +150,10 @@ export function Sidebar() {
   const director = snap.agents.find((a) => a.kind === "director");
   const active = snap.teams.filter((t) => t.status === "active");
   const pinned = active.filter((t) => t.pinned).sort(byRecent);
-  const rest = active.filter((t) => !t.pinned).sort(byRecent);
+  // A team in a project lives on the Projects page unless it is pinned.
+  const rest = active.filter((t) => !t.pinned && !t.projectId).sort(byRecent);
+  const openTeam = view.kind === "team" ? snap.teams.find((t) => t.id === view.teamId) : undefined;
+  const viaProjects = Boolean(openTeam?.projectId && !(openTeam.pinned && openTeam.status === "active"));
 
   const pending = snap.cards.filter((c) => c.status === "pending");
   const stopped = snap.workspace.stopped;
@@ -202,7 +212,13 @@ export function Sidebar() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <div className="pt-2">
-          <NavRow icon={FolderKanban} label="Projects" count={snap.projects.length} view={{ kind: "projects" }} />
+          <NavRow
+            icon={FolderKanban}
+            label="Projects"
+            count={snap.projects.length}
+            view={{ kind: "projects" }}
+            alsoActive={viaProjects}
+          />
           <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
           <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
         </div>
@@ -227,10 +243,12 @@ export function Sidebar() {
           </div>
         )}
 
-        <SectionLabel>Teams</SectionLabel>
+        {pinned.length > 0 && <SectionLabel>Pinned</SectionLabel>}
         {pinned.map((team) => (
           <TeamRow key={team.id} snap={snap} team={team} />
         ))}
+
+        {rest.length > 0 && <SectionLabel>Teams</SectionLabel>}
         {rest.map((team) => (
           <TeamRow key={team.id} snap={snap} team={team} />
         ))}

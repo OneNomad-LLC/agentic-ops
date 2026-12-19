@@ -178,7 +178,7 @@ export function TeamView({ teamId, memberId, tab = "chat" }: { teamId: string; m
         {!readOnly && (
           <>
             <button
-              title={team.pinned ? "Unpin" : "Pin to the top of the sidebar"}
+              title={team.pinned ? "Unpin from the sidebar" : "Pin to the sidebar"}
               onClick={() => backend.updateTeam(team.id, { pinned: !team.pinned })}
               className="rounded-lg p-1.5 text-ink-soft hover:bg-hover hover:text-ink"
             >

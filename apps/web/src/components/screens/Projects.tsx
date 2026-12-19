@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ChevronLeft, FolderKanban, Plus } from "lucide-react";
+import { ChevronLeft, FolderKanban, Pin, PinOff, Plus } from "lucide-react";
 import type { Project, Snapshot, Team } from "@agentic-ops/shared";
+import { cn } from "../../lib/cn";
 import { tint } from "../../lib/states";
 import { byRecent, teamRollup } from "../../lib/teams";
 import { fmtRel } from "../../lib/time";
@@ -201,6 +202,19 @@ function ProjectPage({ snap, project }: { snap: Snapshot; project: Project }) {
                   </button>
                   <PendingBadge count={rollup.pendingCards} />
                   <StateDot state={rollup.state} />
+                  {team.status === "active" && (
+                    <button
+                      title={team.pinned ? "Unpin from the sidebar" : "Pin to the sidebar"}
+                      aria-pressed={team.pinned}
+                      onClick={() => backend.updateTeam(team.id, { pinned: !team.pinned })}
+                      className={cn(
+                        "rounded-lg p-1.5 hover:bg-hover",
+                        team.pinned ? "text-accent-ink" : "text-ink-faint hover:text-ink",
+                      )}
+                    >
+                      {team.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+                    </button>
+                  )}
                   <button
                     onClick={() => backend.updateTeam(team.id, { projectId: null })}
                     className="text-[12px] text-ink-faint hover:text-ink"
@@ -213,7 +227,8 @@ function ProjectPage({ snap, project }: { snap: Snapshot; project: Project }) {
             {teams.length === 0 && <Empty>No teams in this project yet. Start one, or add an existing team.</Empty>}
           </Panel>
           <p className="mt-2 text-[12px] text-ink-faint">
-            Removing a team only takes it out of the project. The team and everything it holds stay as they are.
+            A team in a project only shows in the sidebar while it is pinned. Removing a team takes it out of the project and
+            nothing else changes.
           </p>
         </div>
       </div>
