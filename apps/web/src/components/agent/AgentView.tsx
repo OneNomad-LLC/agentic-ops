@@ -14,6 +14,7 @@ import { Modal } from "../common/Modal";
 import { StateBadge } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls } from "../common/ui";
 import { AccessPanel, BudgetPanel, FilesPanel, NotesPanel, RoutineList, WorkPanel } from "../panels";
+import { Select } from "../common/Select";
 
 const TAB_LABEL: Record<AgentTab, string> = {
   chat: "Chat",
@@ -134,19 +135,16 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
           <div className="truncate text-[12px] text-ink-soft">{agent.title}</div>
         </div>
         <StateBadge state={agent.state} />
-        <select
-          aria-label="Model"
+        <Select
+          ariaLabel="Model"
+          size="compact"
+          mono
+          align="end"
           value={agent.model}
           disabled={archived}
-          onChange={(e) => backend.updateBot(agent.id, { model: e.target.value })}
-          className="rounded-lg border border-line bg-canvas px-2 py-1.5 font-mono text-[11.5px] text-ink-soft outline-none focus:border-accent disabled:opacity-40"
-        >
-          {models.map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </select>
+          onChange={(model) => backend.updateBot(agent.id, { model })}
+          options={models.map((model) => ({ value: model, label: model }))}
+        />
         {!archived && (
           <button onClick={() => setEditBotId(agent.id)} className={cn(btnCls, "flex items-center gap-1.5")}>
             <Pencil className="h-3.5 w-3.5" /> Edit

@@ -13,6 +13,7 @@ import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
+import { Select } from "../common/Select";
 
 const TAB_LABEL: Record<ChatTab, string> = { chat: "Chat", subchats: "Sub-chats", files: "Files" };
 
@@ -218,19 +219,16 @@ export function ChatView({ chatId, tab = "chat" }: { chatId: string; tab?: ChatT
           <div className="truncate text-[12px] text-ink-soft">{chat.title}</div>
         </div>
         <StateBadge state={state} />
-        <select
-          aria-label="Model"
+        <Select
+          ariaLabel="Model"
+          size="compact"
+          mono
+          align="end"
           value={chat.model}
           disabled={archived}
-          onChange={(e) => backend.updateBot(chat.id, { model: e.target.value })}
-          className="rounded-lg border border-line bg-canvas px-2 py-1.5 font-mono text-[11.5px] text-ink-soft outline-none focus:border-accent disabled:opacity-40"
-        >
-          {models.map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </select>
+          onChange={(model) => backend.updateBot(chat.id, { model })}
+          options={models.map((model) => ({ value: model, label: model }))}
+        />
         {!archived && (
           <button
             title={chat.pinned ? "Unpin from the sidebar" : "Pin to the sidebar"}

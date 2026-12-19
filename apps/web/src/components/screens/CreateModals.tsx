@@ -5,6 +5,8 @@ import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, Chip, inputCls } from "../common/ui";
+import { BotTile } from "../common/BotTile";
+import { Dot, Select } from "../common/Select";
 
 const labelCls = "block text-[12px] font-medium text-ink-soft";
 const fieldCls = `${inputCls} mt-1.5 font-normal`;
@@ -138,22 +140,19 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
       <div>
         <label className={labelCls}>
           Runs in
-          <select value={runsIn} onChange={(e) => setPicked(e.target.value)} className={fieldCls}>
-            <optgroup label="Projects">
-              {projects.map((p) => (
-                <option key={p.id} value={`p:${p.id}`}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Agents">
-              {agents.map((a) => (
-                <option key={a.id} value={`a:${a.id}`}>
-                  {a.name}, {a.title.toLowerCase()}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+          <Select
+            ariaLabel="Runs in"
+            value={runsIn}
+            onChange={setPicked}
+            className="mt-1.5 font-normal"
+            groups={[
+              { label: "Projects", options: projects.map((p) => ({ value: `p:${p.id}`, label: p.name, icon: <Dot color={p.color} /> })) },
+              {
+                label: "Agents",
+                options: agents.map((a) => ({ value: `a:${a.id}`, label: a.name, hint: a.title, icon: <BotTile bot={a} size={16} /> })),
+              },
+            ]}
+          />
         </label>
         <p className="mt-1.5 text-[12px] text-ink-faint">A project routine starts a new chat each run.</p>
       </div>

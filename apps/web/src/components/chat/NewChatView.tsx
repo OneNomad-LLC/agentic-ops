@@ -5,15 +5,13 @@ import { MODELS } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
-
-const selectCls =
-  "max-w-[220px] rounded-lg border border-line bg-panel px-2 py-1 text-[12.5px] text-ink-soft outline-none focus:border-accent";
+import { Dot, Select } from "../common/Select";
 
 export function NewChatView({ projectId }: { projectId?: string }) {
   const snap = useSnapshot();
   const setView = useUi((s) => s.setView);
   const [picked, setPicked] = useState(projectId ?? "");
-  const [model, setModel] = useState(MODELS[0]);
+  const [model, setModel] = useState(MODELS[0] ?? "");
   const [text, setText] = useState("");
 
   if (!snap) return null;
@@ -57,21 +55,25 @@ export function NewChatView({ projectId }: { projectId?: string }) {
             className="max-h-[40vh] w-full resize-y bg-transparent px-1 text-[14px] leading-relaxed outline-none placeholder:text-ink-faint"
           />
           <div className="mt-1.5 flex items-center gap-2">
-            <select aria-label="Project" value={project?.id ?? ""} onChange={(e) => setPicked(e.target.value)} className={selectCls}>
-              <option value="">No project</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)} className={selectCls}>
-              {MODELS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            <Select
+              ariaLabel="Project"
+              size="compact"
+              value={project?.id ?? ""}
+              onChange={setPicked}
+              className="max-w-[260px]"
+              options={[
+                { value: "", label: "No project" },
+                ...projects.map((p) => ({ value: p.id, label: p.name, icon: <Dot color={p.color} /> })),
+              ]}
+            />
+            <Select
+              ariaLabel="Model"
+              size="compact"
+              mono
+              value={model}
+              onChange={setModel}
+              options={MODELS.map((m) => ({ value: m, label: m }))}
+            />
             <button
               title="Send"
               aria-label="Send"

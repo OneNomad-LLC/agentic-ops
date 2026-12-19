@@ -9,6 +9,7 @@ import { useUi } from "../../state/ui";
 import { WorkStatusBadge } from "../common/StateBadge";
 import { btnPrimaryCls, Empty, inputCls, Panel, SectionTitle } from "../common/ui";
 import { linkCls, rowCls, Wrap } from "./shared";
+import { Dot, Select } from "../common/Select";
 
 interface Props {
   snap: Snapshot;
@@ -65,18 +66,19 @@ export function WorkPanel({ snap, projectId, agentId, readOnly }: Props) {
             </span>
             <WorkStatusBadge status={item.status} />
             {!readOnly && (
-              <select
-                aria-label={`Status of ${item.title}`}
+              <Select
+                ariaLabel={`Status of ${item.title}`}
+                size="compact"
+                align="end"
                 value={item.status}
-                onChange={(e) => backend.moveWorkItem(item.id, e.target.value as WorkStatus)}
-                className={cn(inputCls, "w-36 shrink-0 py-1 text-[12px]")}
-              >
-                {workStatuses.map((status) => (
-                  <option key={status} value={status}>
-                    {WORK_STATUS_META[status].label}
-                  </option>
-                ))}
-              </select>
+                onChange={(status) => backend.moveWorkItem(item.id, status as WorkStatus)}
+                className="w-40 shrink-0"
+                options={workStatuses.map((status) => ({
+                  value: status,
+                  label: WORK_STATUS_META[status].label,
+                  icon: <Dot color={WORK_STATUS_META[status].color} />,
+                }))}
+              />
             )}
           </div>
         ))}

@@ -17,6 +17,7 @@ import { backend } from "../../state/backend";
 import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { Chip, Toggle } from "../common/ui";
+import { Select } from "../common/Select";
 
 const WAKE_OPTIONS: { min: number; label: string }[] = [
   { min: 5, label: "5 min" },
@@ -201,7 +202,6 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
 function ModelList({ settings }: { settings: Settings }) {
   const { models } = settings;
   const unused = MODELS.filter((m) => !models.some((entry) => entry.model === m));
-  const selectCls = "cursor-pointer appearance-none bg-transparent outline-none hover:text-ink";
 
   const setAt = (index: number, patch: Partial<Settings["models"][number]>) =>
     update({ models: models.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
@@ -222,31 +222,24 @@ function ModelList({ settings }: { settings: Settings }) {
         {models.map((entry, index) => (
           <li key={entry.model} className="group flex items-center gap-3 py-1.5 text-[13px]">
             <span className="w-4 shrink-0 text-right text-[12px] tabular-nums text-ink-faint">{index + 1}</span>
-            <select
-              aria-label={`Model ${index + 1}`}
+            <Select
+              ariaLabel={`Model ${index + 1}`}
+              size="compact"
+              mono
               value={entry.model}
-              onChange={(e) => setAt(index, { model: e.target.value })}
-              className={cn(selectCls, "min-w-0 font-medium")}
-            >
-              {[entry.model, ...unused].map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+              onChange={(model) => setAt(index, { model })}
+              className="min-w-0 flex-1"
+              options={[entry.model, ...unused].map((m) => ({ value: m, label: m }))}
+            />
             <span className="h-3.5 w-px shrink-0 bg-line" />
-            <select
-              aria-label={`Effort for model ${index + 1}`}
+            <Select
+              ariaLabel={`Effort for model ${index + 1}`}
+              size="compact"
               value={entry.effort}
-              onChange={(e) => setAt(index, { effort: e.target.value as EffortLevel })}
-              className={cn(selectCls, "text-ink-soft")}
-            >
-              {effortLevels.map((level) => (
-                <option key={level} value={level}>
-                  {EFFORT_LABEL[level]}
-                </option>
-              ))}
-            </select>
+              onChange={(effort) => setAt(index, { effort: effort as EffortLevel })}
+              className="w-32 shrink-0"
+              options={effortLevels.map((level) => ({ value: level, label: EFFORT_LABEL[level] }))}
+            />
             <span className="ml-auto flex items-center gap-1">
               {index > 0 && (
                 <button

@@ -5,6 +5,7 @@ import { botName } from "../../lib/bots";
 import { PRIORITY_LABEL } from "../../lib/states";
 import { Empty, inputCls, Panel, SectionTitle } from "../common/ui";
 import { rowCls, Wrap } from "./shared";
+import { Select } from "../common/Select";
 
 function LimitField({ label, unit, value, disabled, onChange }: { label: string; unit: string; value: number | null; disabled?: boolean; onChange: (v: number | null) => void }) {
   const [draft, setDraft] = useState(value === null ? "" : String(value));
@@ -114,19 +115,14 @@ export function BudgetPanel({ snap, target, kind, readOnly, onChange }: Props) {
       </Panel>
 
       <SectionTitle>Priority</SectionTitle>
-      <select
-        aria-label="Priority"
+      <Select
+        ariaLabel="Priority"
         value={target.priority}
         disabled={readOnly}
-        onChange={(e) => change({ priority: e.target.value as Priority })}
-        className={cn(inputCls, "w-40", readOnly && "opacity-60")}
-      >
-        {priorities.map((priority) => (
-          <option key={priority} value={priority}>
-            {PRIORITY_LABEL[priority]}
-          </option>
-        ))}
-      </select>
+        onChange={(priority) => change({ priority: priority as Priority })}
+        className="w-40"
+        options={priorities.map((priority) => ({ value: priority, label: PRIORITY_LABEL[priority] }))}
+      />
       <p className="mt-2 text-[12px] text-ink-faint">When usage runs short, low priority pauses first and resumes when the limit resets.</p>
 
       <Breakdown title="Usage by model" rows={rows} keyOf={(r) => r.model} nameOf={(model) => model} />

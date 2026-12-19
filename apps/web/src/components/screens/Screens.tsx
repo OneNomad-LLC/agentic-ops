@@ -13,6 +13,7 @@ import { BotTile } from "../common/BotTile";
 import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
+import { Dot, Select } from "../common/Select";
 
 const Loading = () => <div className="grid flex-1 place-items-center text-ink-soft">Loading…</div>;
 
@@ -166,19 +167,25 @@ export function WorkBoard() {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">
       <PageHeader title="Work board" hint="Drag a card to move it. Moving one to Working wakes whoever it's assigned to.">
-        <select aria-label="Filter the board" value={filter} onChange={(e) => setFilter(e.target.value)} className={cn(inputCls, "w-52 py-1.5")}>
-          <option value="all">All</option>
-          {projects.map((project) => (
-            <option key={project.id} value={`p:${project.id}`}>
-              Project: {project.name}
-            </option>
-          ))}
-          {agents.map((agent) => (
-            <option key={agent.id} value={`a:${agent.id}`}>
-              Agent: {agent.name}
-            </option>
-          ))}
-        </select>
+        <Select
+          ariaLabel="Filter the board"
+          size="compact"
+          align="end"
+          value={filter}
+          onChange={setFilter}
+          className="w-56"
+          groups={[
+            { label: "Everything", options: [{ value: "all", label: "All work" }] },
+            {
+              label: "Projects",
+              options: projects.map((project) => ({ value: `p:${project.id}`, label: project.name, icon: <Dot color={project.color} /> })),
+            },
+            {
+              label: "Agents",
+              options: agents.map((agent) => ({ value: `a:${agent.id}`, label: agent.name, icon: <BotTile bot={agent} size={16} /> })),
+            },
+          ]}
+        />
       </PageHeader>
       <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto p-4">
         {workStatuses.map((status) => {

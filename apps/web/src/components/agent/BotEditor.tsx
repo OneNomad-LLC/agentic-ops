@@ -9,6 +9,7 @@ import { useUi } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, inputCls } from "../common/ui";
+import { Select } from "../common/Select";
 
 export const labelCls = "block text-[12px] font-medium text-ink-soft";
 
@@ -64,13 +65,14 @@ export function ModelField({ value, onChange }: { value: string; onChange: (mode
   return (
     <label className={labelCls}>
       Model
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={cn(inputCls, "mt-1.5 font-mono font-normal")}>
-        {models.map((model) => (
-          <option key={model} value={model}>
-            {model}
-          </option>
-        ))}
-      </select>
+      <Select
+        ariaLabel="Model"
+        mono
+        value={value}
+        onChange={onChange}
+        className="mt-1.5 font-normal"
+        options={models.map((model) => ({ value: model, label: model }))}
+      />
     </label>
   );
 }
