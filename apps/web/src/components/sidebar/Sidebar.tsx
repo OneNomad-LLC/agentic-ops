@@ -29,7 +29,7 @@ import {
 import { tint } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { useUi } from "../../state/ui";
+import { useUi, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { StateDot } from "../common/StateBadge";
 
@@ -96,9 +96,22 @@ interface RowProps {
   /** Present when the row has something to expand. */
   open?: boolean;
   onToggle?: () => void;
+  /** What the expand button shows, such as "sub-chats" or "chats". */
+  childLabel?: string;
 }
 
-function Row({ tile, name, line, pending, state, active, onClick, open, onToggle }: RowProps) {
+function Row({
+  tile,
+  name,
+  line,
+  pending,
+  state,
+  active,
+  onClick,
+  open,
+  onToggle,
+  childLabel = "sub-chats",
+}: RowProps) {
   return (
     <div className={cn("flex items-center rounded-lg pr-1.5", active ? "bg-accent-soft" : "hover:bg-hover")}>
       <button onClick={onClick} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left">
@@ -115,8 +128,8 @@ function Row({ tile, name, line, pending, state, active, onClick, open, onToggle
       )}
       {onToggle && (
         <button
-          title={open ? "Hide sub-chats" : "Show sub-chats"}
-          aria-label={open ? "Hide sub-chats" : "Show sub-chats"}
+          title={`${open ? "Hide" : "Show"} ${childLabel}`}
+          aria-label={`${open ? "Hide" : "Show"} ${childLabel}`}
           aria-expanded={open}
           onClick={onToggle}
           className="rounded-md p-1 text-ink-faint hover:text-ink"
@@ -129,28 +142,57 @@ function Row({ tile, name, line, pending, state, active, onClick, open, onToggle
   );
 }
 
+/** A pinned project's chats, newest first. */
+const chatsIn = (snap: Snapshot, projectId: string) =>
+  snap.bots.filter((b) => b.kind === "chat" && b.projectId === projectId && !b.archivedAt).sort(byRecent);
+
+/** Whether a pinned project shows its chats under it: by hand if the owner chose, otherwise while it is the one open. */
+function projectIsOpen(snap: Snapshot, view: View, chosen: boolean | undefined, projectId: string): boolean {
+  if (chatsIn(snap, projectId).length === 0) return false;
+  if (chosen !== undefined) return chosen;
+  if (view.kind === "projects") return view.projectId === projectId;
+  if (view.kind === "chat") return snap.bots.find((b) => b.id === view.chatId)?.projectId === projectId;
+  return false;
+}
+
 function ProjectRow({ snap, project }: { snap: Snapshot; project: Project }) {
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
+  const setProjectOpen = useUi((s) => s.setProjectOpen);
   const rollup = projectRollup(snap, project);
+  const chosen = useUi((s) => s.projectOpen[project.id]);
+  const chats = chatsIn(snap, project.id);
+  const open = projectIsOpen(snap, view, chosen, project.id);
   return (
-    <Row
-      tile={
-        <span className="tint grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={tint(project.color)}>
-          <FolderKanban className="h-3.5 w-3.5" />
-        </span>
-      }
-      name={project.name}
-      line={rollup.line}
-      pending={rollup.pendingCards}
-      state={rollup.state}
-      active={view.kind === "projects" && view.projectId === project.id}
-      onClick={() => setView({ kind: "projects", projectId: project.id })}
-    />
+    <div>
+      <Row
+        tile={
+          <span className="tint grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={tint(project.color)}>
+            <FolderKanban className="h-3.5 w-3.5" />
+          </span>
+        }
+        name={project.name}
+        line={rollup.line}
+        pending={rollup.pendingCards}
+        state={rollup.state}
+        active={view.kind === "projects" && view.projectId === project.id}
+        onClick={() => setView({ kind: "projects", projectId: project.id })}
+        open={open}
+        onToggle={chats.length > 0 ? () => setProjectOpen(project.id, !open) : undefined}
+        childLabel="chats"
+      />
+      {open && (
+        <div className="ml-4">
+          {chats.map((chat) => (
+            <ChatRow key={chat.id} snap={snap} chat={chat} nested />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
-function ChatRow({ snap, chat }: { snap: Snapshot; chat: Bot }) {
+function ChatRow({ snap, chat, nested = false }: { snap: Snapshot; chat: Bot; nested?: boolean }) {
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
   const computerBotId = useUi((s) => s.computerBotId);
@@ -168,7 +210,7 @@ function ChatRow({ snap, chat }: { snap: Snapshot; chat: Bot }) {
       <Row
         tile={<BotTile bot={chat} size={28} />}
         name={chat.name}
-        line={projectName(snap, chat.projectId)}
+        line={nested ? rollup.line : projectName(snap, chat.projectId)}
         pending={rollup.pendingCards}
         state={rollup.state}
         active={current && !(open && openSub)}
@@ -210,18 +252,29 @@ export function Sidebar() {
   const setNewProjectOpen = useUi((s) => s.setNewProjectOpen);
   const setNewAgentOpen = useUi((s) => s.setNewAgentOpen);
   const setNewRoutineOpen = useUi((s) => s.setNewRoutineOpen);
+  const projectOpen = useUi((s) => s.projectOpen);
   const [allRecents, setAllRecents] = useState(false);
 
   if (!snap) return <aside className="w-[272px] shrink-0 border-r border-line bg-panel" />;
 
   const director = directorOf(snap);
   const pinnedProjects = snap.projects.filter((p) => p.pinned && p.status === "active").sort(byRecent);
-  const pinnedChats = snap.bots.filter((b) => b.kind === "chat" && b.pinned && !b.archivedAt).sort(byRecent);
+  // A pinned chat whose pinned project is showing its chats appears there, not twice.
+  const nestedUnder = new Set(
+    pinnedProjects.filter((p) => projectIsOpen(snap, view, projectOpen[p.id], p.id)).map((p) => p.id),
+  );
+  const pinnedChats = snap.bots
+    .filter((b) => b.kind === "chat" && b.pinned && !b.archivedAt && !(b.projectId && nestedUnder.has(b.projectId)))
+    .sort(byRecent);
   const recents = recentChats(snap);
 
   // A project's chat that isn't pinned is reached through Projects.
   const openChat = view.kind === "chat" ? snap.bots.find((b) => b.id === view.chatId) : undefined;
-  const viaProjects = Boolean(openChat?.projectId && !(openChat.pinned && !openChat.archivedAt));
+  const viaProjects = Boolean(
+    openChat?.projectId &&
+    !(openChat.pinned && !openChat.archivedAt) &&
+    !pinnedProjects.some((p) => p.id === openChat.projectId),
+  );
   const projectsActive =
     viaProjects || (view.kind === "projects" && !pinnedProjects.some((p) => p.id === view.projectId));
 

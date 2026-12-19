@@ -67,6 +67,9 @@ interface UiState {
   setEditBotId: (botId: string | null) => void;
   collapsed: Record<string, boolean>;
   toggleCollapsed: (id: string) => void;
+  /** Pinned projects opened or closed by hand. Unset follows whether the project is the one open. */
+  projectOpen: Record<string, boolean>;
+  setProjectOpen: (projectId: string, open: boolean) => void;
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -92,4 +95,6 @@ export const useUi = create<UiState>((set) => ({
   setEditBotId: (editBotId) => set({ editBotId }),
   collapsed: {},
   toggleCollapsed: (id) => set((state) => ({ collapsed: { ...state.collapsed, [id]: !state.collapsed[id] } })),
+  projectOpen: {},
+  setProjectOpen: (projectId, open) => set((state) => ({ projectOpen: { ...state.projectOpen, [projectId]: open } })),
 }));
