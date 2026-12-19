@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import {
   Bell,
   ChevronRight,
+  CircleStop,
   Clock,
   KanbanSquare,
   Layers,
   type LucideIcon,
-  OctagonX,
   Pin,
   Play,
   Plus,
@@ -173,7 +173,7 @@ export function Sidebar() {
             stopped ? "bg-bad-bg text-bad-ink" : "text-ink-faint hover:bg-hover hover:text-ink",
           )}
         >
-          {stopped ? <Play className="h-4 w-4" /> : <OctagonX className="h-4 w-4" />}
+          {stopped ? <Play className="h-4 w-4" /> : <CircleStop className="h-4 w-4" />}
         </button>
         <button
           onClick={() => setView({ kind: "inbox" })}
