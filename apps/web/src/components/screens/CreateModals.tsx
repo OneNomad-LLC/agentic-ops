@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { byRecent, teamRollup } from "../../lib/teams";
+import { activeAgents, byRecent } from "../../lib/bots";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
@@ -12,10 +12,12 @@ const fieldCls = `${inputCls} mt-1.5 font-normal`;
 function NewProjectForm({ onDone }: { onDone: () => void }) {
   const setView = useUi((s) => s.setView);
   const [name, setName] = useState("");
+  const [brief, setBrief] = useState("");
+  const [repo, setRepo] = useState("");
 
   const create = () => {
     if (!name.trim()) return;
-    const project = backend.createProject(name.trim());
+    const project = backend.createProject({ name: name.trim(), brief: brief.trim(), repo: repo.trim() || null });
     setView({ kind: "projects", projectId: project.id });
     onDone();
   };
@@ -29,11 +31,31 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && create()}
-          placeholder="A client, a product, anything teams belong to"
+          placeholder="A client, a product, a piece of work"
           className={fieldCls}
         />
       </label>
-      <p className="text-[12px] text-ink-faint">A project groups teams that belong together. Nothing is shared between them.</p>
+      <label className={labelCls}>
+        Brief
+        <textarea
+          value={brief}
+          onChange={(e) => setBrief(e.target.value)}
+          rows={3}
+          placeholder="What it is and what done looks like"
+          className={`${fieldCls} resize-none`}
+        />
+      </label>
+      <label className={labelCls}>
+        Repo (optional)
+        <input
+          value={repo}
+          onChange={(e) => setRepo(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && create()}
+          placeholder="github.com/you/repo"
+          className={fieldCls}
+        />
+      </label>
+      <p className="text-[12px] text-ink-faint">Every chat in the project reads the brief.</p>
       <div className="flex justify-end gap-2">
         <button onClick={onDone} className={btnCls}>
           Cancel
@@ -62,21 +84,26 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
   const snap = useSnapshot();
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const teams = (snap?.teams ?? []).filter((t) => t.status === "active").sort(byRecent);
-  const [teamId, setTeamId] = useState(() => useUi.getState().newRoutineTeamId ?? teams[0]?.id ?? "");
-  const [memberId, setMemberId] = useState("");
+  const projects = (snap?.projects ?? []).filter((p) => p.status === "active").sort(byRecent);
+  const agents = snap ? activeAgents(snap) : [];
+  const [picked, setPicked] = useState(() => {
+    const scope = useUi.getState().newRoutineScope;
+    return scope.projectId ? `p:${scope.projectId}` : scope.agentId ? `a:${scope.agentId}` : "";
+  });
   const [name, setName] = useState("");
   const [schedule, setSchedule] = useState(SCHEDULES[0] ?? "");
 
-  const team = teams.find((t) => t.id === teamId);
-  const members = snap && team ? teamRollup(snap, team).members : [];
-  const member = members.find((m) => m.id === memberId) ?? members[0];
-  const ready = Boolean(team && member && name.trim() && schedule.trim());
+  const options = [...projects.map((p) => `p:${p.id}`), ...agents.map((a) => `a:${a.id}`)];
+  const runsIn = options.includes(picked) ? picked : (options[0] ?? "");
+  const ready = Boolean(runsIn && name.trim() && schedule.trim());
 
   const create = () => {
-    if (!team || !member || !ready) return;
-    backend.createRoutine({ teamId: team.id, memberId: member.id, name: name.trim(), schedule: schedule.trim() });
-    if (view.kind !== "team") setView({ kind: "routines" });
+    if (!ready) return;
+    const id = runsIn.slice(2);
+    const isProject = runsIn.startsWith("p:");
+    backend.createRoutine({ projectId: isProject ? id : null, agentId: isProject ? null : id, name: name.trim(), schedule: schedule.trim() });
+    // Stay put when the dialog was opened from a project or agent page.
+    if (view.kind !== "projects" && view.kind !== "agent") setView({ kind: "routines" });
     onDone();
   };
 
@@ -108,34 +135,27 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div>
         <label className={labelCls}>
-          Team
-          <select
-            value={teamId}
-            onChange={(e) => {
-              setTeamId(e.target.value);
-              setMemberId("");
-            }}
-            className={fieldCls}
-          >
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
+          Runs in
+          <select value={runsIn} onChange={(e) => setPicked(e.target.value)} className={fieldCls}>
+            <optgroup label="Projects">
+              {projects.map((p) => (
+                <option key={p.id} value={`p:${p.id}`}>
+                  {p.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Agents">
+              {agents.map((a) => (
+                <option key={a.id} value={`a:${a.id}`}>
+                  {a.name}, {a.title.toLowerCase()}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
-        <label className={labelCls}>
-          Run by
-          <select value={member?.id ?? ""} onChange={(e) => setMemberId(e.target.value)} className={fieldCls}>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}, {m.title.toLowerCase()}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="mt-1.5 text-[12px] text-ink-faint">A project routine starts a new chat each run.</p>
       </div>
 
       <div className="flex justify-end gap-2">

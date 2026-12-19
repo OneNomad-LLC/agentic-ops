@@ -1,18 +1,18 @@
 import { useMemo, useState } from "react";
-import { Moon, Plus, Search, Sun, Trash2 } from "lucide-react";
-import { activityKinds, teamStatuses, workStatuses, type Snapshot, type TeamStatus, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
+import { ArrowUpRight, Moon, Plus, Search, Sun, Trash2 } from "lucide-react";
+import { activityKinds, PERSONAL_SCOPE, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
+import { activeAgents, botName, byRecent, projectName } from "../../lib/bots";
 import { ACTION_LABEL, WORK_STATUS_META } from "../../lib/states";
-import { byRecent, teamRollup } from "../../lib/teams";
 import { fmtClock, fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { SETTINGS_TABS, useUi, type SettingsTab } from "../../state/ui";
-import { AgentTile } from "../common/AgentTile";
-import { btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
+import { SETTINGS_TABS, useUi, type SettingsTab, type View } from "../../state/ui";
+import { BotTile } from "../common/BotTile";
+import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
-import { RoutineList } from "../team/TeamTabs";
+import { RoutineList } from "../panels";
 
 const Loading = () => <div className="grid flex-1 place-items-center text-ink-soft">Loading…</div>;
 
@@ -22,12 +22,23 @@ const Page = ({ children, wide = false }: { children: React.ReactNode; wide?: bo
   </div>
 );
 
-const teamName = (snap: Snapshot, teamId: string | null) => snap.teams.find((t) => t.id === teamId)?.name ?? "Workspace";
+/** Where a bot's conversation lives. A sub-chat is watched from its chat. */
+function conversationOf(bot: Bot): View {
+  if (bot.kind === "director") return { kind: "director" };
+  if (bot.kind === "agent") return { kind: "agent", agentId: bot.id };
+  if (bot.kind === "subchat" && bot.parentId) return { kind: "chat", chatId: bot.parentId, tab: "subchats" };
+  return { kind: "chat", chatId: bot.id };
+}
+
+/** Project and bot names, whichever apply. */
+const originOf = (snap: Snapshot, projectId: string | null, botId: string | null) =>
+  [projectName(snap, projectId), botName(snap, botId)].filter(Boolean).join(" · ");
 
 // ---------- needs you ----------
 
 export function InboxView() {
   const snap = useSnapshot();
+  const setView = useUi((s) => s.setView);
   const [tab, setTab] = useState<"open" | "decided" | "rules">("open");
   if (!snap) return <Loading />;
   const decidable = snap.cards.filter((c) => c.kind !== "info");
@@ -51,14 +62,24 @@ export function InboxView() {
       <Page>
         {tab !== "rules" && (
           <div className="space-y-4">
-            {shown.map((card) => (
-              <div key={card.id}>
-                <div className="mb-1.5 text-[11.5px] text-ink-faint">
-                  {teamName(snap, card.teamId)} · {fmtRel(card.createdAt)}
+            {shown.map((card) => {
+              const bot = snap.bots.find((b) => b.id === card.botId);
+              return (
+                <div key={card.id}>
+                  <div className="mb-1.5 flex items-center gap-2 text-[11.5px] text-ink-faint">
+                    <span className="min-w-0 truncate">
+                      {originOf(snap, card.projectId, card.botId)} · {fmtRel(card.createdAt)}
+                    </span>
+                    {bot && (
+                      <button onClick={() => setView(conversationOf(bot))} className="ml-auto flex shrink-0 items-center gap-0.5 text-accent-ink hover:underline">
+                        Open conversation <ArrowUpRight className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                  <CardFrame card={card} bots={snap.bots} wide />
                 </div>
-                <CardFrame card={card} agents={snap.agents} wide />
-              </div>
-            ))}
+              );
+            })}
             {shown.length === 0 && <Empty>{tab === "open" ? "Nothing is waiting on you." : "No past decisions yet."}</Empty>}
           </div>
         )}
@@ -73,7 +94,7 @@ export function InboxView() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-medium">{rule.label}</span>
                     <span className="block text-[11.5px] text-ink-faint">
-                      {ACTION_LABEL[rule.action]} · {teamName(snap, rule.teamId)} · used {rule.uses} {rule.uses === 1 ? "time" : "times"} · set{" "}
+                      {ACTION_LABEL[rule.action]} · {projectName(snap, rule.projectId) ?? (botName(snap, rule.agentId) || "Chats with no project")} · used {rule.uses} {rule.uses === 1 ? "time" : "times"} · set{" "}
                       {fmtRel(rule.createdAt)}
                     </span>
                   </span>
@@ -95,7 +116,10 @@ export function InboxView() {
 
 function WorkCard({ snap, item }: { snap: Snapshot; item: WorkItem }) {
   const setView = useUi((s) => s.setView);
-  const assignee = snap.agents.find((a) => a.id === item.assigneeAgentId);
+  const assignee = snap.bots.find((b) => b.id === item.assigneeId);
+  // An agent's own item has no project.
+  const agent = !item.projectId && assignee?.kind === "agent" ? assignee : undefined;
+  const origin = projectName(snap, item.projectId) ?? agent?.name;
   return (
     <div
       draggable
@@ -107,11 +131,18 @@ function WorkCard({ snap, item }: { snap: Snapshot; item: WorkItem }) {
     >
       <div className="text-[12.5px] font-medium leading-snug">{item.title}</div>
       <div className="mt-2 flex items-center gap-1.5">
-        {assignee && <AgentTile agent={assignee} size={16} />}
+        {assignee && <BotTile bot={assignee} size={16} />}
         <span className="max-w-[60%] shrink-0 truncate text-[11px] text-ink-soft">{assignee?.name ?? "Unassigned"}</span>
-        <button onClick={() => setView({ kind: "team", teamId: item.teamId, tab: "work" })} className="min-w-0 flex-1 truncate text-right text-[10.5px] text-ink-faint hover:text-ink">
-          {teamName(snap, item.teamId)}
-        </button>
+        {origin && (
+          <button
+            onClick={() =>
+              setView(item.projectId ? { kind: "projects", projectId: item.projectId, tab: "work" } : { kind: "agent", agentId: agent!.id, tab: "work" })
+            }
+            className="min-w-0 flex-1 truncate text-right text-[10.5px] text-ink-faint hover:text-ink"
+          >
+            {origin}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -123,27 +154,28 @@ export function WorkBoard() {
   const [filter, setFilter] = useState("all");
   if (!snap) return <Loading />;
 
-  const teams = snap.teams.filter((t) => t.status === "active").sort(byRecent);
+  const projects = snap.projects.filter((p) => p.status === "active").sort(byRecent);
+  const agents = activeAgents(snap);
   const visible = snap.workItems.filter((w) => {
-    const team = snap.teams.find((t) => t.id === w.teamId);
-    if (!team || team.status !== "active") return false;
+    const live = w.projectId ? projects.some((p) => p.id === w.projectId) : !snap.bots.find((b) => b.id === w.assigneeId)?.archivedAt;
+    if (!live) return false;
     if (filter === "all") return true;
-    return filter.startsWith("p:") ? team.projectId === filter.slice(2) : team.id === filter;
+    return filter.startsWith("p:") ? w.projectId === filter.slice(2) : w.assigneeId === filter.slice(2);
   });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">
       <PageHeader title="Work board" hint="Drag a card to move it. Moving one to Working wakes whoever it's assigned to.">
         <select aria-label="Filter the board" value={filter} onChange={(e) => setFilter(e.target.value)} className={cn(inputCls, "w-52 py-1.5")}>
-          <option value="all">All teams</option>
-          {snap.projects.map((project) => (
+          <option value="all">All</option>
+          {projects.map((project) => (
             <option key={project.id} value={`p:${project.id}`}>
               Project: {project.name}
             </option>
           ))}
-          {teams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name}
+          {agents.map((agent) => (
+            <option key={agent.id} value={`a:${agent.id}`}>
+              Agent: {agent.name}
             </option>
           ))}
         </select>
@@ -189,64 +221,6 @@ export function WorkBoard() {
   );
 }
 
-// ---------- all teams ----------
-
-export function AllTeamsView() {
-  const snap = useSnapshot();
-  const setView = useUi((s) => s.setView);
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<TeamStatus | "all">("all");
-  if (!snap) return <Loading />;
-  const teams = snap.teams
-    .filter((t) => (status === "all" || t.status === status) && t.name.toLowerCase().includes(query.toLowerCase()))
-    .sort(byRecent);
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="All teams" hint="Including parked and archived. A quiet team parks itself and stays here intact.">
-        <Chip on={status === "all"} onClick={() => setStatus("all")}>
-          All
-        </Chip>
-        {teamStatuses.map((s) => (
-          <Chip key={s} on={status === s} onClick={() => setStatus(s)}>
-            <span className="capitalize">{s}</span>
-          </Chip>
-        ))}
-      </PageHeader>
-      <Page>
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a team by name" className={cn(inputCls, "mb-3")} />
-        <Panel>
-          {teams.map((team) => {
-            const rollup = teamRollup(snap, team);
-            const project = snap.projects.find((p) => p.id === team.projectId);
-            return (
-              <div key={team.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-                <button onClick={() => setView({ kind: "team", teamId: team.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  {rollup.members[0] && <AgentTile agent={rollup.members[0]} size={28} />}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{team.name}</span>
-                    <span className="block truncate text-[11.5px] text-ink-faint">
-                      {rollup.members.map((m) => m.name).join(", ")}
-                      {project && ` · ${project.name}`} · active {fmtRel(team.lastActivityAt)}
-                    </span>
-                  </span>
-                </button>
-                <span className="rounded-full bg-chip px-2 py-0.5 text-[11px] capitalize text-ink-soft">{team.status}</span>
-                {team.status !== "active" && (
-                  <button onClick={() => backend.updateTeam(team.id, { status: "active" })} className="text-[12px] font-medium text-accent-ink hover:underline">
-                    Reopen
-                  </button>
-                )}
-              </div>
-            );
-          })}
-          {teams.length === 0 && <Empty>No teams match.</Empty>}
-        </Panel>
-      </Page>
-    </div>
-  );
-}
-
 // ---------- usage ----------
 
 function LimitInput({ label, unit, value, onChange }: { label: string; unit: string; value: number | null; onChange: (v: number | null) => void }) {
@@ -271,9 +245,34 @@ function LimitInput({ label, unit, value, onChange }: { label: string; unit: str
   );
 }
 
+/** A setting that always has a value: anything invalid puts the old one back. */
+function CountInput({ label, unit, value, onChange }: { label: string; unit: string; value: number; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  return (
+    <label className="flex items-center gap-2 text-[12.5px] text-ink-soft">
+      <span className="w-36 shrink-0">{label}</span>
+      <input
+        type="number"
+        min={1}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          const parsed = Math.round(Number(draft));
+          if (parsed >= 1) {
+            setDraft(String(parsed));
+            onChange(parsed);
+          } else setDraft(String(value));
+        }}
+        className={cn(inputCls, "w-28")}
+      />
+      <span className="text-ink-faint">{unit}</span>
+    </label>
+  );
+}
+
 function UsageView() {
   const snap = useSnapshot();
-  const [by, setBy] = useState<"team" | "member" | "model">("team");
+  const [by, setBy] = useState<"project" | "agent" | "model">("project");
   const days = useMemo(() => {
     const map = new Map<string, { usd: number; pct: number }>();
     for (const row of snap?.usage ?? []) {
@@ -286,12 +285,14 @@ function UsageView() {
 
   const groups = new Map<string, { usd: number; pct: number }>();
   for (const row of snap.usage) {
+    const bot = snap.bots.find((b) => b.id === row.botId);
+    const agent = bot?.kind === "agent" || bot?.kind === "director" ? bot.name : null;
     const key =
-      by === "team"
-        ? teamName(snap, row.teamId)
-        : by === "member"
-          ? (snap.agents.find((a) => a.id === row.memberId)?.name ?? "Unknown")
-          : row.model;
+      by === "model"
+        ? row.model
+        : by === "agent"
+          ? (agent ?? "Chats")
+          : (projectName(snap, row.projectId) ?? (agent ? "Agents" : "Chats with no project"));
     const group = groups.get(key) ?? { usd: 0, pct: 0 };
     groups.set(key, { usd: group.usd + row.payPerUseUsd, pct: group.pct + row.planSharePct });
   }
@@ -335,11 +336,11 @@ function UsageView() {
       <SectionTitle
         right={
           <div className="flex gap-1.5">
-            <Chip on={by === "team"} onClick={() => setBy("team")}>
-              By team
+            <Chip on={by === "project"} onClick={() => setBy("project")}>
+              By project
             </Chip>
-            <Chip on={by === "member"} onClick={() => setBy("member")}>
-              By member
+            <Chip on={by === "agent"} onClick={() => setBy("agent")}>
+              By agent
             </Chip>
             <Chip on={by === "model"} onClick={() => setBy("model")}>
               By model
@@ -363,13 +364,11 @@ function UsageView() {
       <Panel className="space-y-3 p-4">
         <LimitInput label="Pay-per-use" unit="dollars a month" value={ws.budgetMonthlyUsd} onChange={(budgetMonthlyUsd) => backend.updateWorkspace({ budgetMonthlyUsd })} />
         <LimitInput label="Subscription" unit="percent of the plan" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
-        <LimitInput
-          label="Workers at once"
-          unit="across every team"
-          value={ws.workerCapGlobal}
-          onChange={(cap) => backend.updateWorkspace({ workerCapGlobal: Math.max(1, Math.round(cap ?? 1)) })}
-        />
-        <p className="text-[12px] text-ink-faint">Leave a limit empty for none. Each team has its own limits on its Budget tab.</p>
+        <CountInput label="Sub-chats" unit="at once in one chat" value={ws.subchatCapPerChat} onChange={(subchatCapPerChat) => backend.updateWorkspace({ subchatCapPerChat })} />
+        <CountInput label="Running at once" unit="across everything" value={ws.runningCapGlobal} onChange={(runningCapGlobal) => backend.updateWorkspace({ runningCapGlobal })} />
+        <CountInput label="Park projects after" unit="idle days" value={ws.parkAfterIdleDays} onChange={(parkAfterIdleDays) => backend.updateWorkspace({ parkAfterIdleDays })} />
+        <CountInput label="Cards expire after" unit="days" value={ws.cardExpiryDays} onChange={(cardExpiryDays) => backend.updateWorkspace({ cardExpiryDays })} />
+        <p className="text-[12px] text-ink-faint">Leave a money or plan limit empty for none. Projects and agents have their own limits on their Budget tab.</p>
       </Panel>
     </Page>
   );
@@ -384,7 +383,7 @@ function ActivityView() {
   const entries = snap.activity.filter((e) => kind === "all" || e.kind === kind);
   return (
     <Page>
-      <p className="mb-4 text-[12.5px] text-ink-soft">A permanent record of what was done, approved, allowed by rule or carried between teams</p>
+      <p className="mb-4 text-[12.5px] text-ink-soft">A permanent record of what was done, approved, allowed by rule or carried between projects and agents</p>
       <div className="mb-3 flex flex-wrap gap-1.5">
         <Chip on={kind === "all"} onClick={() => setKind("all")}>
           All
@@ -403,7 +402,7 @@ function ActivityView() {
             </span>
             <span className="w-24 shrink-0 truncate font-medium">{entry.actor}</span>
             <span className="min-w-0 flex-1 text-ink-soft">{entry.text}</span>
-            <span className="shrink-0 text-[11.5px] text-ink-faint">{teamName(snap, entry.teamId)}</span>
+            <span className="shrink-0 text-[11.5px] text-ink-faint">{originOf(snap, entry.projectId, entry.botId)}</span>
           </div>
         ))}
         {entries.length === 0 && <Empty>Nothing of this kind yet.</Empty>}
@@ -417,16 +416,22 @@ function ActivityView() {
 function ConnectionsView() {
   const snap = useSnapshot();
   if (!snap) return <Loading />;
-  const teams = snap.teams.filter((t) => t.status === "active").sort(byRecent);
+  const targets = [
+    ...snap.projects
+      .filter((p) => p.status === "active")
+      .sort(byRecent)
+      .map((p) => ({ id: p.id, name: p.name })),
+    ...activeAgents(snap).map((a) => ({ id: a.id, name: a.name })),
+    { id: PERSONAL_SCOPE, name: "Chats with no project" },
+  ];
   return (
     <Page>
-      <p className="mb-4 text-[12.5px] text-ink-soft">Connected once here, then granted to teams one by one. No team has anything by default.</p>
-      <Panel>
+      <p className="mb-4 text-[12.5px] text-ink-soft">Connected once here, then granted one by one. Nothing has access by default.</p>
+      <div className="space-y-3">
         {snap.connections.map((connection) => {
           const Icon = CONNECTION_ICONS[connection.kind];
-          const ungranted = teams.filter((t) => !connection.teamIds.includes(t.id));
           return (
-            <div key={connection.id} className="border-b border-line px-4 py-3 last:border-b-0">
+            <Panel key={connection.id} className="px-4 py-3">
               <div className="flex items-center gap-3">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
                   <Icon className="h-3.5 w-3.5" />
@@ -444,37 +449,68 @@ function ConnectionsView() {
                   {connection.status === "connected" ? "Connected" : "Sign in again"}
                 </span>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-10">
-                {connection.teamIds.map((teamId) => (
-                  <button
-                    key={teamId}
-                    title="Remove this team's access"
-                    onClick={() => backend.setConnectionGranted(connection.id, teamId, false)}
-                    className="rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] text-accent-ink hover:line-through"
-                  >
-                    {teamName(snap, teamId)}
-                  </button>
-                ))}
-                {connection.teamIds.length === 0 && <span className="text-[11.5px] text-ink-faint">No team can use this</span>}
-                {ungranted.length > 0 && (
-                  <select
-                    aria-label={`Grant ${connection.label} to a team`}
-                    value=""
-                    onChange={(e) => e.target.value && backend.setConnectionGranted(connection.id, e.target.value, true)}
-                    className="rounded-full bg-chip px-2 py-0.5 text-[11.5px] text-ink-soft outline-none"
-                  >
-                    <option value="">Grant to a team</option>
-                    {ungranted.map((team) => (
-                      <option key={team.id} value={team.id}>
-                        {team.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+              <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 pl-10">
+                {targets.map((target) => {
+                  const on = connection.grantedTo.includes(target.id);
+                  return (
+                    <div key={target.id} className="flex items-center gap-2 text-[12.5px] text-ink-soft">
+                      <span className="min-w-0 flex-1 truncate">{target.name}</span>
+                      <Toggle on={on} label={`${connection.label} for ${target.name}`} onToggle={() => backend.setConnectionGranted(connection.id, target.id, !on)} />
+                    </div>
+                  );
+                })}
               </div>
-            </div>
+            </Panel>
           );
         })}
+      </div>
+    </Page>
+  );
+}
+
+// ---------- agents ----------
+
+function AgentsView() {
+  const snap = useSnapshot();
+  const setView = useUi((s) => s.setView);
+  if (!snap) return <Loading />;
+  const archived = snap.bots.filter((b) => b.kind === "agent" && b.archivedAt).sort(byRecent);
+  return (
+    <Page>
+      <SectionTitle>Archived agents</SectionTitle>
+      <Panel>
+        {archived.map((agent) => (
+          <div key={agent.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+            <button onClick={() => setView({ kind: "agent", agentId: agent.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+              <BotTile bot={agent} size={28} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium">{agent.name}</span>
+                <span className="block truncate text-[11.5px] text-ink-faint">
+                  {agent.title} · archived {fmtRel(agent.archivedAt!)}
+                </span>
+              </span>
+            </button>
+            <button onClick={() => backend.setBotArchived(agent.id, false)} className={btnCls}>
+              Reopen
+            </button>
+          </div>
+        ))}
+        {archived.length === 0 && <Empty>No archived agents.</Empty>}
+      </Panel>
+
+      <SectionTitle>Templates</SectionTitle>
+      <Panel>
+        {snap.templates.map((template) => (
+          <div key={template.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+            <BotTile bot={{ icon: template.icon, color: "#8b8b9a" }} size={28} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium">{template.name}</span>
+              <span className="block truncate text-[11.5px] text-ink-faint">{template.title}</span>
+            </span>
+            <span className="shrink-0 font-mono text-[11.5px] text-ink-faint">{template.model}</span>
+          </div>
+        ))}
+        {snap.templates.length === 0 && <Empty>No templates yet.</Empty>}
       </Panel>
     </Page>
   );
@@ -483,6 +519,7 @@ function ConnectionsView() {
 // ---------- settings ----------
 
 const SETTINGS_LABEL: Record<SettingsTab, string> = {
+  agents: "Agents",
   connections: "Connections",
   usage: "Usage",
   activity: "Activity",
@@ -512,11 +549,11 @@ function AppearanceView() {
   );
 }
 
-export function SettingsView({ tab = "connections" }: { tab?: SettingsTab }) {
+export function SettingsView({ tab = "agents" }: { tab?: SettingsTab }) {
   const setView = useUi((s) => s.setView);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Settings" hint="Accounts, usage, the activity record and how the app looks" />
+      <PageHeader title="Settings" hint="Agents, accounts, usage, the activity record and how the app looks" />
       <nav className="flex shrink-0 gap-1 border-b border-line bg-panel px-5">
         {SETTINGS_TABS.map((value) => (
           <button
@@ -531,6 +568,7 @@ export function SettingsView({ tab = "connections" }: { tab?: SettingsTab }) {
           </button>
         ))}
       </nav>
+      {tab === "agents" && <AgentsView />}
       {tab === "connections" && <ConnectionsView />}
       {tab === "usage" && <UsageView />}
       {tab === "activity" && <ActivityView />}
@@ -547,7 +585,7 @@ export function RoutinesView() {
   if (!snap) return <Loading />;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Routines" hint="Scheduled work across every team. Members set these up and tell you, and so can you.">
+      <PageHeader title="Routines" hint="Scheduled work across projects and agents. They can set these up and tell you, and so can you.">
         <button onClick={() => setNewRoutineOpen(true)} className={cn(btnPrimaryCls, "flex items-center gap-1.5")}>
           <Plus className="h-3.5 w-3.5" /> New routine
         </button>
@@ -564,10 +602,10 @@ export function RoutinesView() {
 interface Hit {
   key: string;
   kind: string;
-  teamId: string | null;
+  origin: string;
   title: string;
   excerpt: string;
-  open: () => void;
+  open?: View;
 }
 
 export function SearchView() {
@@ -580,43 +618,54 @@ export function SearchView() {
   const hits: Hit[] = [];
   if (q.length >= 2) {
     const has = (text: string) => text.toLowerCase().includes(q);
-    for (const team of snap.teams) {
-      if (has(team.name) || has(team.goal ?? "")) {
-        hits.push({ key: team.id, kind: "Team", teamId: team.id, title: team.name, excerpt: team.goal ?? "", open: () => setView({ kind: "team", teamId: team.id }) });
-      }
-    }
+    const botById = new Map(snap.bots.map((b) => [b.id, b]));
     for (const message of snap.threads) {
       if (message.kind !== "text" || !has(message.text)) continue;
-      const owner = snap.agents.find((a) => a.id === message.threadId);
+      const bot = botById.get(message.threadId);
+      const author = message.author === "user" ? "You" : (botById.get(message.botId ?? "")?.name ?? bot?.name ?? "Bot");
       hits.push({
         key: message.id,
         kind: "Chat",
-        teamId: owner?.teamId ?? null,
-        title: `${message.author === "user" ? "You" : (owner?.name ?? "Bot")} · ${fmtRel(message.createdAt)}`,
+        origin: originOf(snap, bot?.projectId ?? null, bot?.id ?? null),
+        title: `${author} · ${fmtRel(message.createdAt)}`,
         excerpt: message.text,
-        open: () => (owner?.teamId ? setView({ kind: "team", teamId: owner.teamId, memberId: owner.id, tab: "chat" }) : setView({ kind: "director" })),
+        open: bot && conversationOf(bot),
       });
     }
     for (const note of snap.notes) {
-      if (has(note.title) || has(note.body)) {
-        hits.push({ key: note.id, kind: "Note", teamId: note.teamId, title: note.title, excerpt: note.body, open: () => setView({ kind: "team", teamId: note.teamId, tab: "notes" }) });
-      }
+      if (!has(note.title) && !has(note.body)) continue;
+      const bot = botById.get(note.botId ?? "");
+      hits.push({
+        key: note.id,
+        kind: note.projectId ? "Note" : "Memory",
+        origin: originOf(snap, note.projectId, note.botId),
+        title: note.title,
+        excerpt: note.body,
+        open: note.projectId
+          ? { kind: "projects", projectId: note.projectId, tab: "notes" }
+          : bot && (bot.kind === "agent" ? { kind: "agent", agentId: bot.id, tab: "memory" } : conversationOf(bot)),
+      });
     }
     for (const file of snap.files) {
-      if (has(file.path)) {
-        hits.push({ key: file.id, kind: "File", teamId: file.teamId, title: file.path, excerpt: "", open: () => setView({ kind: "team", teamId: file.teamId, tab: "files" }) });
-      }
-    }
-    for (const item of snap.workItems) {
-      if (has(item.title)) {
-        hits.push({ key: item.id, kind: "Work", teamId: item.teamId, title: item.title, excerpt: WORK_STATUS_META[item.status].label, open: () => setView({ kind: "team", teamId: item.teamId, tab: "work" }) });
-      }
+      if (!has(file.path)) continue;
+      // A file in the personal folder opens the chat that wrote it.
+      const bot = botById.get(file.botId ?? (file.projectId ? "" : (file.byId ?? "")));
+      hits.push({
+        key: file.id,
+        kind: "File",
+        origin: originOf(snap, file.projectId, file.botId) || "Personal folder",
+        title: file.path,
+        excerpt: "",
+        open: file.projectId
+          ? { kind: "projects", projectId: file.projectId, tab: "files" }
+          : bot && (bot.kind === "agent" ? { kind: "agent", agentId: bot.id, tab: "files" } : conversationOf(bot)),
+      });
     }
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Search" hint="Across every team's chats, notes, files and work. Only you can look across teams like this." />
+      <PageHeader title="Search" hint="Across every chat, note and file. Only you can look across projects like this." />
       <Page>
         <div className="relative mb-3">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
@@ -624,13 +673,13 @@ export function SearchView() {
         </div>
         <Panel>
           {hits.map((hit) => (
-            <button key={`${hit.kind}-${hit.key}`} onClick={hit.open} className="flex w-full items-baseline gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 hover:bg-hover">
+            <button key={`${hit.kind}-${hit.key}`} onClick={() => hit.open && setView(hit.open)} className="flex w-full items-baseline gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 hover:bg-hover">
               <span className="w-12 shrink-0 text-[11px] font-medium text-ink-faint">{hit.kind}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{hit.title}</span>
                 {hit.excerpt && <span className="block truncate text-[12px] text-ink-soft">{hit.excerpt}</span>}
               </span>
-              <span className="shrink-0 text-[11.5px] text-ink-faint">{teamName(snap, hit.teamId)}</span>
+              <span className="shrink-0 text-[11.5px] text-ink-faint">{hit.origin}</span>
             </button>
           ))}
           {hits.length === 0 && <Empty>{q.length < 2 ? "Type at least two letters." : "Nothing found."}</Empty>}

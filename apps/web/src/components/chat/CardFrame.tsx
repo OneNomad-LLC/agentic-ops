@@ -129,7 +129,11 @@ function Footnote({ card, bots }: { card: Decidable; bots: Bot[] }) {
   const raiser = card.raisedById ? bots.find((a) => a.id === card.raisedById) : undefined;
   return (
     <div className="flex items-center gap-1.5 px-4 pb-2.5 text-[11px] text-ink-faint">
-      {raiser && <span>Raised by worker {raiser.name} ·</span>}
+      {raiser && (
+        <span>
+          Raised by {raiser.kind === "subchat" ? "sub-chat" : raiser.kind === "chat" ? "chat" : ""} {raiser.name} ·
+        </span>
+      )}
       {card.status === "pending" ? (
         <span className="flex items-center gap-1">
           <Clock className="h-3 w-3" /> expires {fmtUntil(card.expiresAt)}

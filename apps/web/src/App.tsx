@@ -6,11 +6,13 @@ import { useUi } from "./state/ui";
 import { snapshotKey } from "./hooks/useSnapshot";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { DirectorView } from "./components/director/DirectorView";
-import { TeamView } from "./components/team/TeamView";
-import { NewTeamModal } from "./components/team/NewTeamModal";
-import { MemberEditor } from "./components/team/MemberEditor";
-import { AllTeamsView, InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./components/screens/Screens";
-import { ProjectsView } from "./components/screens/Projects";
+import { NewChatView } from "./components/chat/NewChatView";
+import { ChatView } from "./components/chat/ChatView";
+import { ProjectsView } from "./components/projects/ProjectsView";
+import { AgentView } from "./components/agent/AgentView";
+import { BotEditor } from "./components/agent/BotEditor";
+import { NewAgentModal } from "./components/agent/NewAgentModal";
+import { InboxView, RoutinesView, SearchView, SettingsView, WorkBoard } from "./components/screens/Screens";
 import { NewProjectModal, NewRoutineModal } from "./components/screens/CreateModals";
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
@@ -38,21 +40,22 @@ function Shell() {
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col">
         {view.kind === "director" && <DirectorView />}
-        {view.kind === "projects" && <ProjectsView projectId={view.projectId} />}
-        {view.kind === "team" && <TeamView key={view.teamId} teamId={view.teamId} memberId={view.memberId} tab={view.tab} />}
+        {view.kind === "new-chat" && <NewChatView key={view.projectId ?? ""} projectId={view.projectId} />}
+        {view.kind === "chat" && <ChatView key={view.chatId} chatId={view.chatId} tab={view.tab} />}
+        {view.kind === "agent" && <AgentView key={view.agentId} agentId={view.agentId} tab={view.tab} />}
+        {view.kind === "projects" && <ProjectsView projectId={view.projectId} tab={view.tab} />}
         {view.kind === "inbox" && <InboxView />}
         {view.kind === "board" && <WorkBoard />}
-        {view.kind === "teams" && <AllTeamsView />}
-        {view.kind === "settings" && <SettingsView tab={view.tab} />}
         {view.kind === "routines" && <RoutinesView />}
+        {view.kind === "settings" && <SettingsView tab={view.tab} />}
         {view.kind === "search" && <SearchView />}
       </main>
       <ComputerPanel />
       <TakeoverModal />
-      <NewTeamModal />
       <NewProjectModal />
       <NewRoutineModal />
-      <MemberEditor />
+      <NewAgentModal />
+      <BotEditor />
     </div>
   );
 }

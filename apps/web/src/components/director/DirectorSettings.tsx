@@ -2,10 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUp, ChevronRight, Maximize2, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import {
   DEFAULT_PING_MESSAGE,
-  directorModes,
   effortLevels,
-  type Agent,
-  type DirectorMode,
+  type Bot,
   type DirectorScope,
   type DirectorSettings as Settings,
   type EffortLevel,
@@ -16,7 +14,7 @@ import { cn } from "../../lib/cn";
 import { MODELS } from "../../lib/states";
 import { fmtRel } from "../../lib/time";
 import { backend } from "../../state/backend";
-import { AgentTile } from "../common/AgentTile";
+import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { Chip, Toggle } from "../common/ui";
 
@@ -32,24 +30,20 @@ const WAKE_OPTIONS: { min: number; label: string }[] = [
 
 const COMPACT_OPTIONS = [30, 50, 70, 85];
 
-const MODE_LABEL: Record<DirectorMode, string> = { off: "Off", learning: "Learning", autonomous: "Autonomous" };
+const ON_HINT = "Wakes on its timer and keeps work moving. It does anything that isn't an approval card and reports what it did.";
 
-const MODE_HINT: Record<DirectorMode, string> = {
-  off: "Never wakes on its own. You can still ping it or run a scan.",
-  learning: "Asks before it acts and remembers each answer you give it.",
-  autonomous: "Acts on what it has learned. Approval cards still stop for you.",
-};
+const OFF_HINT = "Never wakes on its own. You can still ping it or run a scan.";
 
 const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High" };
 
 const SCOPE_OPTIONS: { value: DirectorScope; label: string; hint: string }[] = [
-  { value: "all", label: "All teams", hint: "Every active team with open work." },
-  { value: "pinned", label: "Pinned teams", hint: "Only teams you have pinned." },
-  { value: "custom", label: "Custom", hint: "Only teams in the projects you pick." },
+  { value: "all", label: "Everything", hint: "Every project, chat and agent with open work." },
+  { value: "pinned", label: "Pinned", hint: "Only pinned projects and chats." },
+  { value: "custom", label: "Custom", hint: "Only the projects you pick." },
 ];
 
 const GUARD_OPTIONS: { value: LimitGuard; label: string; hint: string }[] = [
-  { value: "off", label: "Off", hint: "Off. The Director keeps running until a plan limit stops it." },
+  { value: "off", label: "Off", hint: "Off. Pings keep running until a plan limit stops them." },
   { value: "auto", label: "Auto", hint: "Pauses pings when the weekly plan is on pace to run out early." },
   { value: "80", label: "80%", hint: "Pauses pings once 80% of the weekly plan is used." },
   { value: "90", label: "90%", hint: "Pauses pings once 90% of the weekly plan is used." },
@@ -173,38 +167,34 @@ export function NextPing({ nextPingAt }: { nextPingAt: string | null }) {
   );
 }
 
-function LearningsModal({ open, onOpenChange, snap }: { open: boolean; onOpenChange: (o: boolean) => void; snap: Snapshot }) {
-  const learnings = snap.director.learnings;
+function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
+  const notes = snap.notes
+    .filter((n) => n.botId === director.id)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title={`Learnings (${learnings.length})`} className="max-w-xl">
-      <div className="max-h-[60vh] overflow-y-auto">
-        <p className="px-5 pt-4 text-[12.5px] text-ink-soft">
-          Each one is a correction or answer you gave the Director. It reads these before it acts.
-        </p>
-        <ul className="divide-y divide-line px-5 py-2">
-          {learnings.map((learning) => (
-            <li key={learning.id} className="flex items-start gap-3 py-3">
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] leading-snug">{learning.text}</span>
-                <span className="mt-0.5 block text-[11.5px] text-ink-faint">
-                  {learning.source} · {fmtRel(learning.createdAt)}
-                </span>
-              </span>
-              <button
-                title="Forget this"
-                onClick={() => backend.removeDirectorLearning(learning.id)}
-                className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          ))}
-          {learnings.length === 0 && (
-            <li className="py-8 text-center text-[12.5px] text-ink-faint">Nothing learned yet.</li>
-          )}
-        </ul>
-      </div>
-    </Modal>
+    <section>
+      <Label>Memory</Label>
+      <p className="text-[12px] leading-relaxed text-ink-soft">Corrections you give {director.name} are saved here.</p>
+      <ul className="mt-2 divide-y divide-line">
+        {notes.map((note) => (
+          <li key={note.id} className="flex items-start gap-3 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium leading-snug">{note.title}</span>
+              {note.body && <span className="mt-0.5 block whitespace-pre-wrap text-[12.5px] leading-snug text-ink-soft">{note.body}</span>}
+              <span className="mt-0.5 block text-[11.5px] text-ink-faint">{fmtRel(note.updatedAt)}</span>
+            </span>
+            <button
+              title="Forget this"
+              onClick={() => backend.removeNote(note.id)}
+              className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </li>
+        ))}
+        {notes.length === 0 && <li className="py-6 text-center text-[12.5px] text-ink-faint">Nothing saved yet.</li>}
+      </ul>
+    </section>
   );
 }
 
@@ -293,9 +283,8 @@ function ModelList({ settings }: { settings: Settings }) {
   );
 }
 
-export function DirectorSettings({ snap, director }: { snap: Snapshot; director: Agent }) {
-  const { settings, status, learnings } = snap.director;
-  const [learningsOpen, setLearningsOpen] = useState(false);
+export function DirectorSettings({ snap, director }: { snap: Snapshot; director: Bot }) {
+  const { settings, status } = snap.director;
   const [confirmReset, setConfirmReset] = useState(false);
 
   const wakeIsPreset = WAKE_OPTIONS.some((o) => o.min === settings.wakeEveryMin);
@@ -304,10 +293,10 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
   const scope = SCOPE_OPTIONS.find((o) => o.value === settings.scope);
   const guard = GUARD_OPTIONS.find((o) => o.value === settings.limitGuard);
 
-  const toggleBusiness = (id: string) =>
+  const toggleProject = (id: string) =>
     update({
       scopeProjectIds: settings.scopeProjectIds.includes(id)
-        ? settings.scopeProjectIds.filter((b) => b !== id)
+        ? settings.scopeProjectIds.filter((p) => p !== id)
         : [...settings.scopeProjectIds, id],
     });
 
@@ -316,7 +305,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
       {/* rail */}
       <div className="flex w-[264px] shrink-0 flex-col overflow-y-auto border-r border-line bg-panel p-5">
         <div className="flex items-center gap-3">
-          <AgentTile agent={director} size={40} />
+          <BotTile bot={director} size={40} />
           <div className="min-w-0">
             <div className="truncate text-[15px] font-semibold">{director.name}</div>
             <div className="truncate text-[12px] text-ink-soft">
@@ -325,37 +314,13 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
           </div>
         </div>
 
-        <div className="mt-5 flex rounded-full bg-chip p-1">
-          {directorModes.map((mode) => (
-            <button
-              key={mode}
-              onClick={() => update({ mode })}
-              className={cn(
-                "flex-1 rounded-full px-1 py-1.5 text-[12px] font-medium transition-colors",
-                settings.mode === mode ? "bg-chip-on text-chip-on-ink" : "text-ink-soft hover:text-ink",
-              )}
-            >
-              {MODE_LABEL[mode]}
-            </button>
-          ))}
+        <div className="mt-5 flex items-center justify-between rounded-lg border border-line px-3 py-2 text-[12.5px] font-medium">
+          {settings.enabled ? "On" : "Off"}
+          <Toggle on={settings.enabled} onToggle={() => update({ enabled: !settings.enabled })} label={`${director.name} on`} />
         </div>
+        <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">{settings.enabled ? ON_HINT : OFF_HINT}</p>
 
-        <div className="mt-5 flex items-baseline gap-2">
-          <span className="text-[24px] font-semibold leading-none tabular-nums">{learnings.length}</span>
-          <span className="text-[13px] text-ink-soft">learnings</span>
-        </div>
-        <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">{MODE_HINT[settings.mode]}</p>
-
-        <button
-          onClick={() => setLearningsOpen(true)}
-          className="mt-4 flex items-center justify-between rounded-lg bg-chip px-3 py-2 text-[12.5px] font-medium hover:brightness-95"
-        >
-          Manage learnings
-          <span className="flex items-center gap-1.5 text-ink-soft">
-            {learnings.length} <Maximize2 className="h-3 w-3" />
-          </span>
-        </button>
-        <div className="flex items-center justify-between px-3 py-2.5 text-[12.5px] text-ink-soft">
+        <div className="mt-2 flex items-center justify-between px-3 py-2.5 text-[12.5px] text-ink-soft">
           Token usage
           <span className="flex items-center gap-1">
             {status.tokenUsageWeekPct}%/wk <ChevronRight className="h-3 w-3" />
@@ -453,7 +418,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
             </section>
 
             <section className="rounded-xl bg-chip/50 p-4">
-              <div className="text-[13px] font-medium">Where the Director can work</div>
+              <div className="text-[13px] font-medium">Where {director.name} can work</div>
               <p className="mt-0.5 text-[12px] text-ink-soft">{scope?.hint}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {SCOPE_OPTIONS.map((option) => (
@@ -464,12 +429,14 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               </div>
               {settings.scope === "custom" && (
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
-                  {snap.projects.map((project) => {
+                  {snap.projects
+                    .filter((p) => p.status !== "archived" || settings.scopeProjectIds.includes(p.id))
+                    .map((project) => {
                     const on = settings.scopeProjectIds.includes(project.id);
                     return (
                       <button
                         key={project.id}
-                        onClick={() => toggleBusiness(project.id)}
+                        onClick={() => toggleProject(project.id)}
                         aria-pressed={on}
                         className={cn(
                           "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium",
@@ -489,7 +456,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               <div>
                 <div className="text-[13px] font-medium">Offer to handle the thread I have open</div>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-                  Shows a quiet delegate offer when a learning covers what a member is asking.
+                  Shows a quiet delegate offer when its memory covers what a chat is asking.
                 </p>
               </div>
               <Toggle
@@ -502,8 +469,13 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
 
           <div className="flex min-w-0 flex-col gap-8">
             <section>
-              <Label>Role</Label>
-              <PromptField label="Role" value={settings.role} rows={7} onCommit={(role) => update({ role })} />
+              <Label>Instructions</Label>
+              <PromptField
+                label="Instructions"
+                value={director.instructions}
+                rows={7}
+                onCommit={(instructions) => backend.updateBot(director.id, { instructions })}
+              />
             </section>
 
             <section>
@@ -565,7 +537,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
                 </label>
               </div>
               <Hint>
-                Compacts the Director's thread when context hits {settings.autoCompactPct}% (30% to 95%).
+                Compacts {director.name}'s chat when context hits {settings.autoCompactPct}% (30% to 95%).
               </Hint>
             </section>
 
@@ -584,11 +556,12 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               </div>
               <Hint>{guard?.hint}</Hint>
             </section>
+
+            <Memory snap={snap} director={director} />
           </div>
         </div>
       </div>
 
-      <LearningsModal open={learningsOpen} onOpenChange={setLearningsOpen} snap={snap} />
     </div>
   );
 }

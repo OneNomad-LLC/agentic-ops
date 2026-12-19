@@ -1,11 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Bell,
   ChevronRight,
-  FolderKanban,
   Clock,
+  FolderKanban,
   KanbanSquare,
-  Layers,
   type LucideIcon,
   Play,
   Plus,
@@ -13,37 +12,57 @@ import {
   Search,
   Settings,
   Square,
-  Users,
+  SquarePen,
 } from "lucide-react";
-import type { Snapshot, Team } from "@agentic-ops/shared";
+import type { Bot, BotState, Project, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { byRecent, teamRollup } from "../../lib/teams";
+import {
+  activeAgents,
+  byRecent,
+  chatRollup,
+  directorOf,
+  pendingFor,
+  projectName,
+  projectRollup,
+  recentChats,
+} from "../../lib/bots";
+import { tint } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { useUi, type View } from "../../state/ui";
-import { AgentTile } from "../common/AgentTile";
+import { useUi } from "../../state/ui";
+import { BotTile } from "../common/BotTile";
 import { StateDot } from "../common/StateBadge";
+
+const RECENTS_SHOWN = 10;
 
 interface NavRowProps {
   icon: LucideIcon;
   label: string;
-  count?: number;
-  view: View;
-  /** Also show as current, for a screen reached through this one. */
-  alsoActive?: boolean;
+  active: boolean;
+  onClick: () => void;
   /** Shows a + on hover that starts a new one of these. */
   onAdd?: () => void;
   addLabel?: string;
 }
 
-function NavRow({ icon: Icon, label, count, view, alsoActive = false, onAdd, addLabel }: NavRowProps) {
-  const current = useUi((s) => s.view);
-  const setView = useUi((s) => s.setView);
-  const active = current.kind === view.kind || alsoActive;
+function AddButton({ onAdd, label }: { onAdd: () => void; label?: string }) {
+  return (
+    <button
+      onClick={onAdd}
+      title={label}
+      aria-label={label}
+      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-soft opacity-0 hover:bg-chip hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+    >
+      <Plus className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function NavRow({ icon: Icon, label, active, onClick, onAdd, addLabel }: NavRowProps) {
   return (
     <div className="group relative">
       <button
-        onClick={() => setView(view)}
+        onClick={onClick}
         className={cn(
           "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px]",
           active ? "bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
@@ -51,105 +70,135 @@ function NavRow({ icon: Icon, label, count, view, alsoActive = false, onAdd, add
       >
         <Icon className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {count !== undefined && count > 0 && <span className="text-[11px] tabular-nums text-ink-faint">{count}</span>}
       </button>
-      {onAdd && (
-        <button
-          onClick={onAdd}
-          title={addLabel}
-          aria-label={addLabel}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-soft opacity-0 hover:bg-chip hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </button>
-      )}
+      {onAdd && <AddButton onAdd={onAdd} label={addLabel} />}
     </div>
   );
 }
 
-function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pb-1 pt-4 text-[11px] font-medium text-ink-faint">{children}</div>;
+function SectionLabel({ children, onAdd, addLabel }: { children: ReactNode; onAdd?: () => void; addLabel?: string }) {
+  return (
+    <div className="group relative px-2.5 pb-1 pt-4 text-[11px] font-medium text-ink-faint">
+      {children}
+      {onAdd && <AddButton onAdd={onAdd} label={addLabel} />}
+    </div>
+  );
 }
 
-function TeamRow({ snap, team }: { snap: Snapshot; team: Team }) {
+interface RowProps {
+  tile: ReactNode;
+  name: string;
+  line?: string | null;
+  pending: number;
+  state: BotState;
+  active: boolean;
+  onClick: () => void;
+  /** Present when the row has something to expand. */
+  open?: boolean;
+  onToggle?: () => void;
+}
+
+function Row({ tile, name, line, pending, state, active, onClick, open, onToggle }: RowProps) {
+  return (
+    <div className={cn("flex items-center rounded-lg pr-1.5", active ? "bg-accent-soft" : "hover:bg-hover")}>
+      <button onClick={onClick} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left">
+        {tile}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium leading-tight">{name}</span>
+          {line && <span className="block truncate text-[11.5px] leading-tight text-ink-faint">{line}</span>}
+        </span>
+      </button>
+      {pending > 0 && (
+        <span className="mr-1 rounded-full bg-warn-bg px-1.5 text-[10.5px] font-medium tabular-nums text-warn-ink">
+          {pending}
+        </span>
+      )}
+      {onToggle && (
+        <button
+          title={open ? "Hide sub-chats" : "Show sub-chats"}
+          aria-label={open ? "Hide sub-chats" : "Show sub-chats"}
+          aria-expanded={open}
+          onClick={onToggle}
+          className="rounded-md p-1 text-ink-faint hover:text-ink"
+        >
+          <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
+        </button>
+      )}
+      <StateDot state={state} className="mx-1" />
+    </div>
+  );
+}
+
+function ProjectRow({ snap, project }: { snap: Snapshot; project: Project }) {
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
+  const rollup = projectRollup(snap, project);
+  return (
+    <Row
+      tile={
+        <span className="tint grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={tint(project.color)}>
+          <FolderKanban className="h-3.5 w-3.5" />
+        </span>
+      }
+      name={project.name}
+      line={rollup.line}
+      pending={rollup.pendingCards}
+      state={rollup.state}
+      active={view.kind === "projects" && view.projectId === project.id}
+      onClick={() => setView({ kind: "projects", projectId: project.id })}
+    />
+  );
+}
+
+function ChatRow({ snap, chat }: { snap: Snapshot; chat: Bot }) {
+  const view = useUi((s) => s.view);
+  const setView = useUi((s) => s.setView);
+  const computerBotId = useUi((s) => s.computerBotId);
+  const setComputerBotId = useUi((s) => s.setComputerBotId);
   const collapsed = useUi((s) => s.collapsed);
   const toggleCollapsed = useUi((s) => s.toggleCollapsed);
-  const rollup = teamRollup(snap, team);
-  const lead = rollup.members[0];
-  const multi = rollup.members.length > 1;
-  const open = multi && !collapsed[team.id];
-  const active = view.kind === "team" && view.teamId === team.id;
+  const rollup = chatRollup(snap, chat);
+  const expandable = rollup.live.length > 0;
+  const open = expandable && !collapsed[chat.id];
+  const current = view.kind === "chat" && view.chatId === chat.id;
+  const openSub = current && view.tab === "subchats" ? rollup.live.find((b) => b.id === computerBotId) : undefined;
 
   return (
     <div>
-      <div
-        className={cn(
-          "group flex items-center rounded-lg pr-1.5",
-          active && !multi ? "bg-accent-soft" : "hover:bg-hover",
-          active && multi && !open && "bg-accent-soft",
-        )}
-      >
-        <button
-          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left"
-          onClick={() => setView({ kind: "team", teamId: team.id })}
-        >
-          {multi || !lead ? (
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
-              <Users className="h-3.5 w-3.5" />
-            </span>
-          ) : (
-            <AgentTile agent={lead} size={28} />
-          )}
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
-              <span className="truncate text-[13px] font-medium leading-tight">{team.name}</span>
-            </span>
-            <span className="block truncate text-[11.5px] leading-tight text-ink-faint">{rollup.line}</span>
-          </span>
-        </button>
-        {rollup.pendingCards > 0 && (
-          <span className="mr-1 rounded-full bg-warn-bg px-1.5 text-[10.5px] font-medium tabular-nums text-warn-ink">
-            {rollup.pendingCards}
-          </span>
-        )}
-        {multi ? (
-          <button
-            title={open ? "Hide members" : "Show members"}
-            onClick={() => toggleCollapsed(team.id)}
-            className="rounded-md p-1 text-ink-faint hover:text-ink"
-          >
-            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
-          </button>
-        ) : (
-          <StateDot state={rollup.state} className="mr-1.5" />
-        )}
-      </div>
-
+      <Row
+        tile={<BotTile bot={chat} size={28} />}
+        name={chat.name}
+        line={projectName(snap, chat.projectId)}
+        pending={rollup.pendingCards}
+        state={rollup.state}
+        active={current && !(open && openSub)}
+        onClick={() => setView({ kind: "chat", chatId: chat.id })}
+        open={open}
+        onToggle={expandable ? () => toggleCollapsed(chat.id) : undefined}
+      />
       {open &&
-        rollup.members.map((member) => {
-          const memberActive = active && view.kind === "team" && (view.memberId ?? lead?.id) === member.id;
-          return (
-            <button
-              key={member.id}
-              onClick={() => setView({ kind: "team", teamId: team.id, memberId: member.id, tab: "chat" })}
-              className={cn(
-                "ml-4 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
-                memberActive ? "bg-accent-soft" : "hover:bg-hover",
-              )}
-            >
-              <AgentTile agent={member} size={24} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] font-medium leading-tight">{member.name}</span>
-                <span className="block truncate text-[11px] leading-tight text-ink-faint">
-                  {member.currentAction ?? member.title}
-                </span>
+        rollup.live.map((sub) => (
+          <button
+            key={sub.id}
+            onClick={() => {
+              setView({ kind: "chat", chatId: chat.id, tab: "subchats" });
+              setComputerBotId(sub.id);
+            }}
+            className={cn(
+              "ml-4 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
+              openSub?.id === sub.id ? "bg-accent-soft" : "hover:bg-hover",
+            )}
+          >
+            <BotTile bot={sub} size={22} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12.5px] font-medium leading-tight">{sub.name}</span>
+              <span className="block truncate text-[11px] leading-tight text-ink-faint">
+                {sub.currentAction ?? sub.title}
               </span>
-              <StateDot state={member.state} className="mr-1" />
-            </button>
-          );
-        })}
+            </span>
+            <StateDot state={sub.state} className="mr-1" />
+          </button>
+        ))}
     </div>
   );
 }
@@ -158,19 +207,23 @@ export function Sidebar() {
   const snap = useSnapshot();
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
-  const setNewTeamOpen = useUi((s) => s.setNewTeamOpen);
   const setNewProjectOpen = useUi((s) => s.setNewProjectOpen);
+  const setNewAgentOpen = useUi((s) => s.setNewAgentOpen);
   const setNewRoutineOpen = useUi((s) => s.setNewRoutineOpen);
+  const [allRecents, setAllRecents] = useState(false);
 
   if (!snap) return <aside className="w-[272px] shrink-0 border-r border-line bg-panel" />;
 
-  const director = snap.agents.find((a) => a.kind === "director");
-  const active = snap.teams.filter((t) => t.status === "active");
-  const pinned = active.filter((t) => t.pinned).sort(byRecent);
-  // A team in a project lives on the Projects page unless it is pinned.
-  const rest = active.filter((t) => !t.pinned && !t.projectId).sort(byRecent);
-  const openTeam = view.kind === "team" ? snap.teams.find((t) => t.id === view.teamId) : undefined;
-  const viaProjects = Boolean(openTeam?.projectId && !(openTeam.pinned && openTeam.status === "active"));
+  const director = directorOf(snap);
+  const pinnedProjects = snap.projects.filter((p) => p.pinned && p.status === "active").sort(byRecent);
+  const pinnedChats = snap.bots.filter((b) => b.kind === "chat" && b.pinned && !b.archivedAt).sort(byRecent);
+  const recents = recentChats(snap);
+
+  // A project's chat that isn't pinned is reached through Projects.
+  const openChat = view.kind === "chat" ? snap.bots.find((b) => b.id === view.chatId) : undefined;
+  const viaProjects = Boolean(openChat?.projectId && !(openChat.pinned && !openChat.archivedAt));
+  const projectsActive =
+    viaProjects || (view.kind === "projects" && !pinnedProjects.some((p) => p.id === view.projectId));
 
   const pending = snap.cards.filter((c) => c.status === "pending");
   const stopped = snap.workspace.stopped;
@@ -211,7 +264,7 @@ export function Sidebar() {
 
       {stopped && (
         <div className="mx-3 mb-1 rounded-lg bg-bad-bg px-2.5 py-1.5 text-[12px] text-bad-ink">
-          Everything is stopped. No team or worker is running.
+          Everything is stopped. Nothing is running.
         </div>
       )}
 
@@ -223,82 +276,98 @@ export function Sidebar() {
             view.kind === "search" ? "border-accent/50 text-ink" : "text-ink-faint hover:text-ink-soft",
           )}
         >
-          <Search className="h-3.5 w-3.5" /> Search every team
+          <Search className="h-3.5 w-3.5" /> Search everything
         </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <div className="pt-2">
           <NavRow
+            icon={SquarePen}
+            label="New chat"
+            active={view.kind === "new-chat"}
+            onClick={() => setView({ kind: "new-chat" })}
+          />
+          <NavRow
             icon={FolderKanban}
             label="Projects"
-            view={{ kind: "projects" }}
-            alsoActive={viaProjects}
+            active={projectsActive}
+            onClick={() => setView({ kind: "projects" })}
             onAdd={() => setNewProjectOpen(true)}
             addLabel="New project"
           />
-          <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
+          <NavRow
+            icon={KanbanSquare}
+            label="Work board"
+            active={view.kind === "board"}
+            onClick={() => setView({ kind: "board" })}
+          />
           <NavRow
             icon={Clock}
             label="Routines"
-            view={{ kind: "routines" }}
+            active={view.kind === "routines"}
+            onClick={() => setView({ kind: "routines" })}
             onAdd={() => setNewRoutineOpen(true)}
             addLabel="New routine"
           />
         </div>
+
+        <SectionLabel onAdd={() => setNewAgentOpen(true)} addLabel="New agent">
+          Agents
+        </SectionLabel>
         {director && (
-          <div className="pt-0.5">
-            <button
-              onClick={() => setView({ kind: "director" })}
-              className={cn(
-                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
-                view.kind === "director" ? "bg-accent-soft" : "hover:bg-hover",
-              )}
-            >
-              <AgentTile agent={director} size={28} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium leading-tight">{director.name}</span>
-                <span className="block truncate text-[11.5px] capitalize leading-tight text-ink-faint">
-                  {director.currentAction ?? snap.director.settings.mode}
-                </span>
-              </span>
-              <StateDot state={director.state} className="mr-1.5" />
-            </button>
-          </div>
+          <Row
+            tile={<BotTile bot={director} size={28} />}
+            name={director.name}
+            line={snap.director.settings.enabled ? (director.currentAction ?? "On") : "Off"}
+            pending={pendingFor(snap, director.id)}
+            state={director.state}
+            active={view.kind === "director"}
+            onClick={() => setView({ kind: "director" })}
+          />
         )}
-
-        {pinned.length > 0 && <SectionLabel>Pinned</SectionLabel>}
-        {pinned.map((team) => (
-          <TeamRow key={team.id} snap={snap} team={team} />
+        {activeAgents(snap).map((agent) => (
+          <Row
+            key={agent.id}
+            tile={<BotTile bot={agent} size={28} />}
+            name={agent.name}
+            line={agent.currentAction ?? agent.title}
+            pending={pendingFor(snap, agent.id)}
+            state={agent.state}
+            active={view.kind === "agent" && view.agentId === agent.id}
+            onClick={() => setView({ kind: "agent", agentId: agent.id })}
+          />
         ))}
 
-        {rest.length > 0 && <SectionLabel>Teams</SectionLabel>}
-        {rest.map((team) => (
-          <TeamRow key={team.id} snap={snap} team={team} />
+        {pinnedProjects.length + pinnedChats.length > 0 && <SectionLabel>Pinned</SectionLabel>}
+        {pinnedProjects.map((project) => (
+          <ProjectRow key={project.id} snap={snap} project={project} />
         ))}
+        {pinnedChats.map((chat) => (
+          <ChatRow key={chat.id} snap={snap} chat={chat} />
+        ))}
+
+        {recents.length > 0 && <SectionLabel>Recents</SectionLabel>}
+        {(allRecents ? recents : recents.slice(0, RECENTS_SHOWN)).map((chat) => (
+          <ChatRow key={chat.id} snap={snap} chat={chat} />
+        ))}
+        {recents.length > RECENTS_SHOWN && (
+          <button
+            onClick={() => setAllRecents(!allRecents)}
+            className="w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-faint hover:bg-hover hover:text-ink"
+          >
+            {allRecents ? "Show less" : "Show more"}
+          </button>
+        )}
       </div>
 
       <div className="border-t border-line px-2 py-2">
-        <NavRow icon={Layers} label="All teams" count={snap.teams.length} view={{ kind: "teams" }} />
-        <div className="mt-2 flex gap-1.5">
-          <button
-            onClick={() => setNewTeamOpen(true)}
-            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2 py-1.5 text-[12.5px] font-medium text-white hover:bg-accent-hover"
-          >
-            <Plus className="h-3.5 w-3.5" /> New team
-          </button>
-          <button
-            onClick={() => setView({ kind: "settings" })}
-            title="Settings"
-            aria-label="Settings"
-            className={cn(
-              "shrink-0 rounded-lg border border-line px-2 py-1.5",
-              view.kind === "settings" ? "border-accent/50 bg-accent-soft text-accent-ink" : "text-ink-soft hover:bg-hover hover:text-ink",
-            )}
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-        </div>
+        <NavRow
+          icon={Settings}
+          label="Settings"
+          active={view.kind === "settings"}
+          onClick={() => setView({ kind: "settings" })}
+        />
       </div>
     </aside>
   );
