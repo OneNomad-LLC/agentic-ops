@@ -151,11 +151,6 @@ export function Sidebar() {
     .filter((group) => group.teams.length > 0);
 
   const pending = snap.cards.filter((c) => c.status === "pending");
-  const needsYou = [...new Set(pending.map((c) => c.teamId))].map((teamId) => ({
-    teamId,
-    team: snap.teams.find((t) => t.id === teamId),
-    cards: pending.filter((c) => c.teamId === teamId),
-  }));
   const stopped = snap.workspace.stopped;
 
   return (
@@ -230,36 +225,6 @@ export function Sidebar() {
               <StateDot state={director.state} className="mr-1.5" />
             </button>
           </div>
-        )}
-
-        {needsYou.length > 0 && (
-          <>
-            <SectionLabel>Needs you</SectionLabel>
-            {needsYou.map(({ teamId, team, cards }) => {
-              const first = cards[0];
-              return (
-                <button
-                  key={teamId ?? "workspace"}
-                  onClick={() =>
-                    team && first
-                      ? setView({ kind: "team", teamId: team.id, memberId: first.agentId, tab: "chat" })
-                      : setView({ kind: "director" })
-                  }
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                >
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-warn-bg text-warn-ink">
-                    <Bell className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium leading-tight">{team?.name ?? "Director"}</span>
-                    <span className="block truncate text-[11.5px] leading-tight text-ink-faint">
-                      {cards.length === 1 ? first?.title : `${cards.length} cards`}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </>
         )}
 
         <SectionLabel>Teams</SectionLabel>
