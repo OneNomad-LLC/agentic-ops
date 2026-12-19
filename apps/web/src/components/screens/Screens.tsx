@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search, Trash2 } from "lucide-react";
+import { Moon, Search, Sun, Trash2 } from "lucide-react";
 import { activityKinds, teamStatuses, workStatuses, type Snapshot, type TeamStatus, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
@@ -482,13 +482,41 @@ function ConnectionsView() {
 
 // ---------- settings ----------
 
-const SETTINGS_LABEL: Record<SettingsTab, string> = { connections: "Connections", usage: "Usage", activity: "Activity" };
+const SETTINGS_LABEL: Record<SettingsTab, string> = {
+  connections: "Connections",
+  usage: "Usage",
+  activity: "Activity",
+  appearance: "Appearance",
+};
+
+function AppearanceView() {
+  const theme = useUi((s) => s.theme);
+  const setTheme = useUi((s) => s.setTheme);
+  return (
+    <Page>
+      <SectionTitle>Theme</SectionTitle>
+      <div className="flex gap-1.5">
+        <Chip on={theme === "dark"} onClick={() => setTheme("dark")}>
+          <span className="flex items-center gap-1.5">
+            <Moon className="h-3.5 w-3.5" /> Dark
+          </span>
+        </Chip>
+        <Chip on={theme === "light"} onClick={() => setTheme("light")}>
+          <span className="flex items-center gap-1.5">
+            <Sun className="h-3.5 w-3.5" /> Light
+          </span>
+        </Chip>
+      </div>
+      <p className="mt-2 text-[12px] text-ink-faint">Saved in this browser.</p>
+    </Page>
+  );
+}
 
 export function SettingsView({ tab = "connections" }: { tab?: SettingsTab }) {
   const setView = useUi((s) => s.setView);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Settings" hint="Accounts, usage and the activity record for the whole workspace" />
+      <PageHeader title="Settings" hint="Accounts, usage, the activity record and how the app looks" />
       <nav className="flex shrink-0 gap-1 border-b border-line bg-panel px-5">
         {SETTINGS_TABS.map((value) => (
           <button
@@ -506,6 +534,7 @@ export function SettingsView({ tab = "connections" }: { tab?: SettingsTab }) {
       {tab === "connections" && <ConnectionsView />}
       {tab === "usage" && <UsageView />}
       {tab === "activity" && <ActivityView />}
+      {tab === "appearance" && <AppearanceView />}
     </div>
   );
 }

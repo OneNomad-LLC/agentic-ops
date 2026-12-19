@@ -3,7 +3,7 @@ import { create } from "zustand";
 export const TEAM_TABS = ["chat", "workers", "work", "files", "notes", "access", "budget", "routines"] as const;
 export type TeamTab = (typeof TEAM_TABS)[number];
 
-export const SETTINGS_TABS = ["connections", "usage", "activity"] as const;
+export const SETTINGS_TABS = ["connections", "usage", "activity", "appearance"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type View =
@@ -33,7 +33,7 @@ function applyTheme(theme: Theme) {
 
 interface UiState {
   theme: Theme;
-  toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
   view: View;
   setView: (view: View) => void;
   /** The bot whose computer is open in the side panel. */
@@ -51,12 +51,10 @@ interface UiState {
 
 export const useUi = create<UiState>((set) => ({
   theme: initialTheme(),
-  toggleTheme: () =>
-    set((state) => {
-      const theme: Theme = state.theme === "dark" ? "light" : "dark";
-      applyTheme(theme);
-      return { theme };
-    }),
+  setTheme: (theme) => {
+    applyTheme(theme);
+    set({ theme });
+  },
   view: { kind: "director" },
   setView: (view) => set({ view }),
   computerAgentId: null,

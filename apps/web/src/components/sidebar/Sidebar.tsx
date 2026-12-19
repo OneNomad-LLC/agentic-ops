@@ -6,7 +6,6 @@ import {
   KanbanSquare,
   Layers,
   type LucideIcon,
-  Moon,
   OctagonX,
   Pin,
   Play,
@@ -14,7 +13,6 @@ import {
   Radar,
   Search,
   Settings,
-  Sun,
   Users,
 } from "lucide-react";
 import type { Snapshot, Team } from "@agentic-ops/shared";
@@ -138,8 +136,6 @@ export function Sidebar() {
   const view = useUi((s) => s.view);
   const setView = useUi((s) => s.setView);
   const setNewTeamOpen = useUi((s) => s.setNewTeamOpen);
-  const theme = useUi((s) => s.theme);
-  const toggleTheme = useUi((s) => s.toggleTheme);
   const collapsed = useUi((s) => s.collapsed);
   const toggleCollapsed = useUi((s) => s.toggleCollapsed);
 
@@ -180,11 +176,19 @@ export function Sidebar() {
           {stopped ? <Play className="h-4 w-4" /> : <OctagonX className="h-4 w-4" />}
         </button>
         <button
-          onClick={toggleTheme}
-          title={theme === "dark" ? "Switch to light" : "Switch to dark"}
-          className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
+          onClick={() => setView({ kind: "inbox" })}
+          title={pending.length ? `Needs you: ${pending.length} waiting` : "Needs you"}
+          className={cn(
+            "relative rounded-lg p-1.5",
+            view.kind === "inbox" ? "bg-accent-soft text-accent-ink" : "text-ink-faint hover:bg-hover hover:text-ink",
+          )}
         >
-          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          <Bell className="h-4 w-4" />
+          {pending.length > 0 && (
+            <span className="absolute -right-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-warn-bg px-0.5 text-[9.5px] font-semibold tabular-nums text-warn-ink">
+              {pending.length}
+            </span>
+          )}
         </button>
       </div>
 
@@ -286,7 +290,6 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-line px-2 py-2">
-        <NavRow icon={Bell} label="Needs you" count={pending.length} view={{ kind: "inbox" }} />
         <NavRow icon={KanbanSquare} label="Work board" view={{ kind: "board" }} />
         <NavRow icon={Layers} label="All teams" count={snap.teams.length} view={{ kind: "teams" }} />
         <NavRow icon={Clock} label="Routines" view={{ kind: "routines" }} />
