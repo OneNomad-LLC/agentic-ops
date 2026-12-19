@@ -170,10 +170,10 @@ export function Sidebar() {
           title={stopped ? "Resume everything" : "Stop everything"}
           className={cn(
             "ml-auto rounded-lg p-1.5",
-            stopped ? "bg-bad-bg text-bad-ink" : "text-ink-faint hover:bg-hover hover:text-ink",
+            stopped ? "text-st-done hover:bg-good-bg" : "text-st-blocked hover:bg-bad-bg",
           )}
         >
-          {stopped ? <Play className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+          {stopped ? <Play className="h-4 w-4 fill-current" /> : <Square className="h-4 w-4 fill-current" />}
         </button>
         <button
           onClick={() => setView({ kind: "inbox" })}
