@@ -420,57 +420,59 @@ function ActivityView() {
 
 // ---------- connections ----------
 
+function usedBy(snap: Snapshot, grantedTo: string[]): string {
+  const projects = snap.projects.filter((p) => grantedTo.includes(p.id) && p.status !== "archived").length;
+  const agents = activeAgents(snap).filter((a) => grantedTo.includes(a.id)).length;
+  const parts = [
+    projects ? `${projects} ${projects === 1 ? "project" : "projects"}` : "",
+    agents ? `${agents} ${agents === 1 ? "agent" : "agents"}` : "",
+  ].filter(Boolean);
+  return parts.length ? `Used by ${parts.join(" and ")}` : "Not used by any project or agent";
+}
+
 function ConnectionsView() {
   const snap = useSnapshot();
   if (!snap) return <Loading />;
-  const targets = [
-    ...snap.projects
-      .filter((p) => p.status === "active")
-      .sort(byRecent)
-      .map((p) => ({ id: p.id, name: p.name })),
-    ...activeAgents(snap).map((a) => ({ id: a.id, name: a.name })),
-    { id: PERSONAL_SCOPE, name: "Chats with no project" },
-  ];
   return (
     <Page>
-      <p className="mb-4 text-[12.5px] text-ink-soft">Connected once here, then granted one by one. Nothing has access by default.</p>
-      <div className="space-y-3">
+      <p className="mb-4 text-[12.5px] text-ink-soft">
+        Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab.
+      </p>
+      <Panel>
         {snap.connections.map((connection) => {
           const Icon = CONNECTION_ICONS[connection.kind];
+          const personal = connection.grantedTo.includes(PERSONAL_SCOPE);
           return (
-            <Panel key={connection.id} className="px-4 py-3">
-              <div className="flex items-center gap-3">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
-                  <Icon className="h-3.5 w-3.5" />
+            <div key={connection.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
+                <Icon className="h-3.5 w-3.5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium">
+                  {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium">{connection.label}</span>
-                  <span className="block truncate text-[11.5px] text-ink-faint">{connection.account}</span>
-                </span>
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                    connection.status === "connected" ? "bg-good-bg text-good-ink" : "bg-warn-bg text-warn-ink",
-                  )}
-                >
-                  {connection.status === "connected" ? "Connected" : "Sign in again"}
-                </span>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 pl-10">
-                {targets.map((target) => {
-                  const on = connection.grantedTo.includes(target.id);
-                  return (
-                    <div key={target.id} className="flex items-center gap-2 text-[12.5px] text-ink-soft">
-                      <span className="min-w-0 flex-1 truncate">{target.name}</span>
-                      <Toggle on={on} label={`${connection.label} for ${target.name}`} onToggle={() => backend.setConnectionGranted(connection.id, target.id, !on)} />
-                    </div>
-                  );
-                })}
-              </div>
-            </Panel>
+                <span className="block truncate text-[11.5px] text-ink-faint">{usedBy(snap, connection.grantedTo)}</span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2 text-[12px] text-ink-soft" title="Chats in no project have no page of their own, so their access is set here">
+                Chats with no project
+                <Toggle
+                  on={personal}
+                  label={`${connection.label} for chats with no project`}
+                  onToggle={() => backend.setConnectionGranted(connection.id, PERSONAL_SCOPE, !personal)}
+                />
+              </span>
+              <span
+                className={cn(
+                  "w-[88px] shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-medium",
+                  connection.status === "connected" ? "bg-good-bg text-good-ink" : "bg-warn-bg text-warn-ink",
+                )}
+              >
+                {connection.status === "connected" ? "Connected" : "Sign in again"}
+              </span>
+            </div>
           );
         })}
-      </div>
+      </Panel>
     </Page>
   );
 }
