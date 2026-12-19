@@ -1,6 +1,6 @@
 import type { Bot, BotState } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { BOT_ICONS } from "../../lib/icons";
+import { iconFor } from "../../lib/icons";
 import { STATE_META, tint } from "../../lib/states";
 
 interface BotTileProps {
@@ -13,7 +13,7 @@ interface BotTileProps {
 
 /** A bot shown as a plain icon tile in its colour. */
 export function BotTile({ bot, size = 28, dot = false, className }: BotTileProps) {
-  const Icon = BOT_ICONS[bot.icon];
+  const Icon = iconFor(bot.icon);
   const state = bot.state ?? "idle";
   return (
     <span

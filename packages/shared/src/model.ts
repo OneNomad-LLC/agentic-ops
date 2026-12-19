@@ -16,24 +16,9 @@ export const botKinds = ["director", "agent", "chat", "subchat"] as const;
 export const botKindSchema = z.enum(botKinds);
 export type BotKind = (typeof botKinds)[number];
 
-export const botIcons = [
-  "compass",
-  "sparkles",
-  "code",
-  "pen",
-  "search",
-  "wallet",
-  "calendar",
-  "megaphone",
-  "flask",
-  "gamepad",
-  "shield",
-  "chart",
-  "message",
-  "wrench",
-] as const;
-export const botIconSchema = z.enum(botIcons);
-export type BotIcon = (typeof botIcons)[number];
+/** A Lucide icon name in kebab case, such as "wallet" or "flask-conical". */
+export const botIconSchema = z.string();
+export type BotIcon = string;
 
 export const priorities = ["high", "normal", "low"] as const;
 export type Priority = (typeof priorities)[number];

@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { botIcons, type Bot, type BotIcon } from "@agentic-ops/shared";
+import type { Bot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { BOT_ICONS } from "../../lib/icons";
 import { PALETTE } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
@@ -10,35 +9,11 @@ import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, inputCls } from "../common/ui";
 import { ModelPicker } from "../common/ModelPicker";
+import { IconPicker } from "../common/IconPicker";
+
+export { IconPicker };
 
 export const labelCls = "block text-[12px] font-medium text-ink-soft";
-
-export function IconPicker({ value, onChange }: { value: BotIcon; onChange: (icon: BotIcon) => void }) {
-  return (
-    <div>
-      <div className={cn(labelCls, "mb-1.5")}>Icon</div>
-      <div className="flex flex-wrap gap-1.5">
-        {botIcons.map((icon) => {
-          const Icon = BOT_ICONS[icon];
-          return (
-            <button
-              key={icon}
-              title={icon}
-              aria-pressed={value === icon}
-              onClick={() => onChange(icon)}
-              className={cn(
-                "grid h-8 w-8 place-items-center rounded-lg border",
-                value === icon ? "border-accent bg-accent-soft text-accent-ink" : "border-line text-ink-soft hover:bg-hover hover:text-ink",
-              )}
-            >
-              <Icon className="h-4 w-4" />
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 export function ColorPicker({ value, onChange }: { value: string; onChange: (color: string) => void }) {
   return (

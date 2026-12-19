@@ -55,8 +55,9 @@ function iconFor(role: string): BotIcon {
   if (/writ|editor|newsletter|design/.test(r)) return "pen";
   if (/market|campaign|social/.test(r)) return "megaphone";
   if (/research|scien/.test(r)) return "search";
-  if (/engineer|develop|code/.test(r)) return "code";
-  if (/secur/.test(r)) return "shield";
+  if (/travel|trip/.test(r)) return "plane";
+  if (/engineer|develop|code/.test(r)) return "code-xml";
+  if (/secur/.test(r)) return "shield-check";
   return "sparkles";
 }
 
@@ -932,7 +933,7 @@ export function createMockBackend(): OpsBackend {
       title: short(input.firstMessage.replace(/\s+/g, " ").trim(), 90),
       projectId: project?.id ?? null,
       color: project?.color ?? colorAt(snap.bots.length),
-      icon: "message",
+      icon: "message-square",
       model: input.model ?? CHAT_MODEL,
       instructions: "",
     });

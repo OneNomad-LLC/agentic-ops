@@ -124,7 +124,7 @@ const bots: Bot[] = [
     archivedAt: ago(60 * DAY),
   }),
 
-  bot("c_pricing", "chat", "Build the pricing page", "Ship a pricing page with three tiers that passes review", "code", "#fb923c", {
+  bot("c_pricing", "chat", "Build the pricing page", "Ship a pricing page with three tiers that passes review", "code-xml", "#fb923c", {
     projectId: "p_acme",
     workItemId: "w1",
     state: "working",
@@ -202,7 +202,7 @@ const bots: Bot[] = [
     lastActivityAt: ago(20 * MIN),
     createdAt: ago(80 * MIN),
   }),
-  bot("c_embed", "chat", "Compare embedding models", "Find out whether a smaller model is good enough for notes search", "flask", "#38bdf8", {
+  bot("c_embed", "chat", "Compare embedding models", "Find out whether a smaller model is good enough for notes search", "flask-conical", "#38bdf8", {
     projectId: "p_embed",
     workItemId: "w11",
     lastActivityAt: ago(2 * DAY),
@@ -214,7 +214,7 @@ const bots: Bot[] = [
     lastActivityAt: ago(11 * DAY),
     createdAt: ago(14 * DAY),
   }),
-  bot("c_lisbon", "chat", "Trip to Lisbon", "Plan four days in Lisbon in March", "message", "#facc15", {
+  bot("c_lisbon", "chat", "Trip to Lisbon", "Plan four days in Lisbon in March", "plane", "#facc15", {
     model: "claude-sonnet-5-5",
     pinned: true,
     lastActivityAt: ago(5 * HOUR),
