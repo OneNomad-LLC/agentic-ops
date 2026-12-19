@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Moon, Plus, Search, Sun, Trash2 } from "lucide-react";
-import { activityKinds, PERSONAL_SCOPE, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
+import { activityKinds, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { activeAgents, botName, byRecent, projectName } from "../../lib/bots";
@@ -436,12 +436,12 @@ function ConnectionsView() {
   return (
     <Page>
       <p className="mb-4 text-[12.5px] text-ink-soft">
-        Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab.
+        Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab. Chats with
+        no project can use any account that is on.
       </p>
       <Panel>
         {snap.connections.map((connection) => {
           const Icon = CONNECTION_ICONS[connection.kind];
-          const personal = connection.grantedTo.includes(PERSONAL_SCOPE);
           return (
             <div key={connection.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
@@ -451,15 +451,9 @@ function ConnectionsView() {
                 <span className="block truncate text-[13px] font-medium">
                   {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
                 </span>
-                <span className="block truncate text-[11.5px] text-ink-faint">{usedBy(snap, connection.grantedTo)}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2 text-[12px] text-ink-soft" title="Chats in no project have no page of their own, so their access is set here">
-                Chats with no project
-                <Toggle
-                  on={personal}
-                  label={`${connection.label} for chats with no project`}
-                  onToggle={() => backend.setConnectionGranted(connection.id, PERSONAL_SCOPE, !personal)}
-                />
+                <span className="block truncate text-[11.5px] text-ink-faint">
+                  {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off. Nothing can use it."}
+                </span>
               </span>
               <span
                 className={cn(
@@ -469,6 +463,11 @@ function ConnectionsView() {
               >
                 {connection.status === "connected" ? "Connected" : "Sign in again"}
               </span>
+              <Toggle
+                on={connection.enabled}
+                label={`${connection.label} enabled`}
+                onToggle={() => backend.setConnectionEnabled(connection.id, !connection.enabled)}
+              />
             </div>
           );
         })}

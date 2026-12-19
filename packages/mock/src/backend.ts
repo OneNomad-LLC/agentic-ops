@@ -20,7 +20,7 @@ import type {
   WorkItem,
   WorkStatus,
 } from "@agentic-ops/shared";
-import { applyEvents, PERSONAL_SCOPE } from "@agentic-ops/shared";
+import { applyEvents } from "@agentic-ops/shared";
 import { DIRECTOR_ID, PALETTE, seedSnapshot } from "./seed";
 
 let seq = 0;
@@ -1263,11 +1263,18 @@ export function createMockBackend(): OpsBackend {
       emit({ type: "note_removed", id: noteId });
     },
 
+    setConnectionEnabled(connectionId, enabled) {
+      const connection = snap.connections.find((c) => c.id === connectionId);
+      if (!connection || connection.enabled === enabled) return;
+      emit({ type: "connection_upsert", connection: { ...connection, enabled } });
+      record("safety", "You", null, null, `${enabled ? "Switched on" : "Switched off"} ${connection.label}`);
+    },
+
     setConnectionGranted(connectionId, targetId, granted) {
       const connection = snap.connections.find((c) => c.id === connectionId);
       const project = projectById(targetId);
       const agent = botById(targetId);
-      const name = targetId === PERSONAL_SCOPE ? "chats with no project" : (project?.name ?? agent?.name);
+      const name = project?.name ?? agent?.name;
       if (!connection || !name) return;
       const grantedTo = granted
         ? [...new Set([...connection.grantedTo, targetId])]

@@ -27,7 +27,7 @@ export function AccessPanel({ snap, targetId, readOnly, children }: Props) {
           const Icon = CONNECTION_ICONS[connection.kind];
           const granted = connection.grantedTo.includes(targetId);
           return (
-            <div key={connection.id} className={cn(rowCls, "flex items-center gap-3 py-2.5")}>
+            <div key={connection.id} className={cn(rowCls, "flex items-center gap-3 py-2.5", !connection.enabled && "opacity-60")}>
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
                 <Icon className="h-3.5 w-3.5" />
               </span>
@@ -35,7 +35,10 @@ export function AccessPanel({ snap, targetId, readOnly, children }: Props) {
                 <span className="block truncate text-[13px] font-medium">{connection.label}</span>
                 <span className="block truncate text-[11.5px] text-ink-faint">
                   {connection.account}
-                  {connection.status === "needs_sign_in" && <span className="text-warn-ink"> · needs you to sign in again</span>}
+                  {!connection.enabled && <span> · switched off in Settings</span>}
+                  {connection.enabled && connection.status === "needs_sign_in" && (
+                    <span className="text-warn-ink"> · needs you to sign in again</span>
+                  )}
                 </span>
               </span>
               {readOnly ? (

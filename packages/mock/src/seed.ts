@@ -18,7 +18,7 @@ import type {
   WorkItem,
   Workspace,
 } from "@agentic-ops/shared";
-import { DEFAULT_PING_MESSAGE, PERSONAL_SCOPE } from "@agentic-ops/shared";
+import { DEFAULT_PING_MESSAGE } from "@agentic-ops/shared";
 
 export const PALETTE = [
   "#7c83f5",
@@ -662,7 +662,8 @@ const connection = (
   account: string,
   grantedTo: string[],
   status: Connection["status"] = "connected",
-): Connection => ({ id, kind, label, account, status, grantedTo });
+  enabled = true,
+): Connection => ({ id, kind, label, account, status, enabled, grantedTo });
 
 const connections: Connection[] = [
   connection("cn_gmail", "gmail", "Gmail", "you@example.com", ["b_jenny"]),
@@ -671,8 +672,8 @@ const connections: Connection[] = [
   connection("cn_vercel", "vercel", "Vercel", "acme team", ["p_acme"]),
   connection("cn_bank", "bank", "Bank accounts", "3 accounts linked", ["b_marcus"]),
   connection("cn_drive", "drive", "Google Drive", "you@example.com", ["b_jenny", "p_grv"]),
-  connection("cn_web", "browser", "Web browsing and search", "built in", [PERSONAL_SCOPE, "p_grv", "p_embed"]),
-  connection("cn_slack", "slack", "Slack", "Golden Road workspace", []),
+  connection("cn_web", "browser", "Web browsing and search", "built in", ["p_grv", "p_embed"]),
+  connection("cn_slack", "slack", "Slack", "Golden Road workspace", [], "connected", false),
   connection("cn_mcp", "mcp", "Design tokens server", "your own tool server", ["p_acme"], "needs_sign_in"),
 ];
 

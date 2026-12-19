@@ -307,8 +307,6 @@ export const connectionKinds = [
 ] as const;
 export type ConnectionKind = (typeof connectionKinds)[number];
 
-/** Grant target for chats in no project. */
-export const PERSONAL_SCOPE = "personal";
 
 /** Connected to the workspace once, then granted to projects and agents one by one. */
 export const connectionSchema = z.object({
@@ -317,7 +315,9 @@ export const connectionSchema = z.object({
   label: z.string(),
   account: z.string(),
   status: z.enum(["connected", "needs_sign_in"]),
-  /** Project ids, agent ids, and PERSONAL_SCOPE. */
+  /** Off means nothing uses it. Grants are kept for when it is switched back on. */
+  enabled: z.boolean(),
+  /** Project ids and agent ids. Chats with no project use every enabled connection. */
   grantedTo: z.array(z.string()),
 });
 export type Connection = z.infer<typeof connectionSchema>;

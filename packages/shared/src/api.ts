@@ -109,7 +109,8 @@ export interface OpsBackend {
   saveNote(note: Pick<Note, "projectId" | "botId" | "title" | "body"> & { id?: string }): void;
   removeNote(noteId: string): void;
 
-  /** targetId is a project id, an agent id or PERSONAL_SCOPE. */
+  setConnectionEnabled(connectionId: string, enabled: boolean): void;
+  /** targetId is a project id or an agent id. */
   setConnectionGranted(connectionId: string, targetId: string, granted: boolean): void;
 
   updateWorkspace(patch: Partial<Workspace>): void;
