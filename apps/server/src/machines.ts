@@ -66,6 +66,11 @@ export function createMachines(ops: Ops): Machines {
   const agentFolder = (id: string) => snap().agentFolders.find((entry) => entry.id === id);
   const foldersOn = (machineId: string) => snap().agentFolders.filter((entry) => entry.machine.id === machineId);
 
+  function modelsAway({ id, name }: Machine, away: boolean) {
+    const theirs = snap().aiProviders.filter(({ machine }) => machine?.id === id);
+    emit(...theirs.map((provider) => ({ type: "ai_provider_upsert" as const, provider: { ...provider, machine: { ...provider.machine!, name, away } } })));
+  }
+
   /** The last part of the path, with a number if the agent already has a folder of that name. */
   function nameFor(agentId: string, path: string) {
     const last = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
@@ -103,6 +108,7 @@ export function createMachines(ops: Ops): Machines {
     if (online.get(machine.id) !== machine) return;
     online.delete(machine.id);
     for (const project of linkedTo(machine.id)) move(project, { ...project, localOffline: true });
+    modelsAway(machine, true);
     // An agent has its own computer to carry on with, so it is not paused.
     emit(...foldersOn(machine.id).map((entry) => ({ type: "agent_folder_upsert" as const, folder: { ...entry, offline: true } })));
   }
@@ -126,6 +132,7 @@ export function createMachines(ops: Ops): Machines {
       if (held?.agentId === entry.agentId) emit({ type: "agent_folder_upsert", folder: { ...entry, readOnly: held.readOnly ?? true, machine: { id, name }, offline: false } });
       else takeBack(entry);
     }
+    modelsAway(machine, false);
     // A model on this computer may be what some bots were waiting for.
     work.recheck();
     return { machine, forget: folders.map((entry) => entry.id).filter((held) => (projectById(held)?.localMachine ?? agentFolder(held)?.machine)?.id !== id) };
@@ -156,6 +163,9 @@ export function createMachines(ops: Ops): Machines {
         if (project.localMachine && !online.has(project.localMachine.id)) emit({ type: "project_upsert", project: { ...project, localOffline: true } });
       }
       emit(...snap().agentFolders.filter((entry) => !online.has(entry.machine.id)).map((entry) => ({ type: "agent_folder_upsert" as const, folder: { ...entry, offline: true } })));
+      for (const provider of snap().aiProviders) {
+        if (provider.machine && !online.has(provider.machine.id)) emit({ type: "ai_provider_upsert", provider: { ...provider, machine: { ...provider.machine, away: true } } });
+      }
     },
 
     attach(wire) {

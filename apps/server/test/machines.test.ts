@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createDockerDriver, type SandboxDriver } from "@agentic-ops/sandbox";
 import { WebSocketServer } from "ws";
 import { startMachine, type Folder } from "../../desktop/src/machine";
+import { findModels } from "../../desktop/src/models";
 import { unsafe } from "../../desktop/src/unsafe";
 import { startServer } from "./harness";
 import { startModel, type Reply, type Request } from "../src/stand-in";
@@ -277,7 +278,52 @@ test("bots can use a model on the laptop, through the one port its owner shared"
   const chat = server.engine.startChat({ projectId: null, firstMessage: "Hi", model: `${provider.id}/small-one` });
   await server.until("the answer", () => server.said(chat.id).length === 2);
   assert.equal(server.said(chat.id)[1], "Hello from the laptop");
+  const place = () => server.snap().aiProviders.find(({ id }) => id === provider.id)?.machine;
+  assert.deepEqual(place(), { id: "mc_test_laptop", name: "Laptop", port, away: false });
   machine.rest();
   await server.until("the laptop to leave", () => server.providers.access(`${provider.id}/small-one`).length === 0);
+  assert.equal(place()?.away, true);
+  machine.reconnect();
+  await server.until("the laptop to come back", () => place()?.away === false);
+  server.providers.remove(provider.id);
+});
+
+test("model servers on this computer are found, and one that reads too little at a time is turned down", async (t) => {
+  const model = await startModel(() => ({ text: "Hi" }), [
+    { id: "roomy", owned_by: "llamacpp", meta: { n_ctx: 64_000 } },
+    { id: "cramped", owned_by: "llamacpp", meta: { n_ctx: 4096 } },
+    { id: "some-embedder", owned_by: "llamacpp", meta: { n_ctx: 64_000 } },
+  ]);
+  const other = createServer((_request, response) => void response.end("<h1>Not a model</h1>"));
+  await new Promise<void>((done) => other.listen(0, "127.0.0.1", done));
+  t.after(() => {
+    model.close();
+    other.close();
+  });
+  const port = Number(new URL(model.url).port);
+  const found = await findModels([[port, "Whatever"], [(other.address() as AddressInfo).port, "Other"], [1, "Nothing"]]);
+  assert.deepEqual(found, [{ port, name: "llama.cpp", models: ["roomy", "cramped"] }]);
+  const connect = (models: string) => server.providers.connect("server", { name: "Here", url: model.url, models });
+  await assert.rejects(connect("roomy, cramped"), /cramped is set to read 4,096 tokens at a time/);
+  const provider = await connect("roomy");
+  assert.equal(server.providers.access(`${provider.id}/roomy`)[0]?.env.CLAUDE_CODE_MAX_CONTEXT_TOKENS, "64000");
+  server.providers.remove(provider.id);
+});
+
+test("a chat on a small model is summed up before the model runs out of room", async (t) => {
+  const requests: Request[] = [];
+  const model = await startModel((request) => {
+    requests.push(request);
+    // Nearly all that it can read, and far from what Claude Code takes for granted.
+    if (/summary/i.test(request.last) && !request.last.includes("Ask ")) return { text: "<summary>The owner said fig.</summary>" };
+    return { text: `Reply to ${request.last.match(/Ask \w+/)?.[0]}`, tokens: 60_000 };
+  }, [{ id: "roomy", owned_by: "llamacpp", meta: { n_ctx: 64_000 } }]);
+  t.after(() => model.close());
+  const provider = await server.providers.connect("server", { name: "Small", url: model.url, models: "roomy" });
+  const { id } = server.engine.startChat({ projectId: null, firstMessage: "Ask one", model: `${provider.id}/roomy` });
+  await server.until("the first answer", () => server.said(id).length === 2);
+  server.engine.sendMessage(id, "Ask two");
+  await server.until("the second answer", () => server.said(id).at(-1) === "Reply to Ask two");
+  assert.ok(requests.some(({ said }) => said.some((text) => text.includes("The owner said fig."))));
   server.providers.remove(provider.id);
 });

@@ -9,6 +9,8 @@ export interface Desktop {
   linkFolder(projectId: string): Promise<{ folder?: string; error?: string }>;
   /** Asks for a folder, and whether the agent may change what is in it. Older apps cannot. */
   shareFolder?(agentId: string): Promise<{ folder?: string; error?: string }>;
+  /** Model servers that run on this computer now, which has this id and name. Older apps cannot. */
+  findModels?(): Promise<{ machine: string; name: string; found: { port: number; name: string; models: string[] }[] }>;
   /** Asks to let the server reach a model server on this computer. An empty answer means no. */
   shareModel(port: number): Promise<{ machine?: string; error?: string }>;
   /** Waits on this computer for an approval page to send the owner back, and passes that on. Older apps cannot. */

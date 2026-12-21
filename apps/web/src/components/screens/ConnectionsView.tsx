@@ -27,6 +27,7 @@ import { RightClick } from "../common/Menu";
 import { btnCls, btnPrimaryCls, inputCls, Panel, SectionTitle, Toggle } from "../common/ui";
 import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
 import { CodexAccountPanel } from "./CodexAccountPanel";
+import { LocalModels } from "./LocalModels";
 
 /** Several mailboxes or tool servers are normal. One of anything else is enough. */
 const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "digitalocean", "cloudflare", "resend", "mcp"];
@@ -190,6 +191,7 @@ function ModelProviders({ providers, onAdd }: { providers: AiProvider[]; onAdd: 
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-medium">
                 {provider.label} <span className="font-normal text-ink-faint">· {provider.paid ? "paid by use" : "free to use"}</span>
+                {provider.machine?.away && <span className="font-normal text-warn-ink"> · {provider.machine.name} is away</span>}
               </span>
               <span className="block truncate font-mono text-[11.5px] text-ink-faint">{provider.models.join(", ")}</span>
             </span>
@@ -299,6 +301,7 @@ export function ConnectionsView() {
       <div className="mx-auto max-w-4xl">
         <ClaudeAccountPanel snap={snap} />
         {live && <CodexAccountPanel snap={snap} />}
+        {live && <LocalModels providers={snap.aiProviders} />}
         {live && <ModelProviders providers={snap.aiProviders} onAdd={setTarget} />}
         <SectionTitle>Accounts</SectionTitle>
         <p className="mb-4 text-[12.5px] text-ink-soft">

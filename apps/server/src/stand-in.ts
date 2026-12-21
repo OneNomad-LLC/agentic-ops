@@ -24,12 +24,13 @@ const flatten = (content: unknown): string =>
   typeof content === "string" ? content : Array.isArray(content) ? (content as Block[]).map((b) => b.text ?? flatten(b.content)).join("\n") : "";
 
 /** Stands in for Anthropic's API, so the published Claude Code can be tried without a login or a bill. */
-export async function startModel(answer: (request: Request) => Reply | Promise<Reply>) {
+export async function startModel(answer: (request: Request) => Reply | Promise<Reply>, /** What llama.cpp says of its models. */ listed?: { id: string; owned_by: string; meta: { n_ctx: number } }[]) {
   let count = 0;
   const server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => (body += chunk));
     request.on("end", async () => {
+      if (listed && request.url === "/v1/models") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: listed }));
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) return void response.writeHead(404).end("{}");
       const { system, messages, tools, stream, model } = JSON.parse(body);
       const said = (messages as { role: string; content: unknown }[]).filter((m) => m.role !== "system").map((m) => flatten(m.content));

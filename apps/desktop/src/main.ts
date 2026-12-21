@@ -5,7 +5,8 @@ import { basename, join } from "node:path";
 import { createDockerDriver } from "@agentic-ops/sandbox";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { catchCallback } from "./callback";
-import { startMachine, type Machine } from "./machine";
+import { machineName, startMachine, type Machine } from "./machine";
+import { findModels } from "./models";
 import { dockerRuns, findDocker, imageName, prepareImage } from "./sandbox-image";
 import { openSettings } from "./settings";
 import { unsafe } from "./unsafe";
@@ -379,6 +380,7 @@ void app.whenReady().then(() => {
   handle("link-folder", isServer, linkFolder);
   handle("share-folder", isServer, shareFolder);
   handle("share-model", isServer, shareModel);
+  handle("find-models", isServer, async () => ({ machine: settings.machineId, name: machineName(), found: await findModels() }));
   handle("catch-callback", isServer, awaitApproval);
   const updater = createUpdater({ auto: () => settings.autoUpdate, setAuto: settings.setAutoUpdate, leave, stay });
   handle("updates", isServer, updater.answer);

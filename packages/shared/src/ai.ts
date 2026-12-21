@@ -39,6 +39,8 @@ export const aiProviderSchema = z.object({
   models: z.array(z.string()),
   /** False for a server that costs nothing per use. */
   paid: z.boolean(),
+  /** The owner's computer it runs on, reached through the desktop app. Away while that is not connected. */
+  machine: z.object({ id: z.string(), name: z.string(), port: z.number(), away: z.boolean() }).optional(),
 });
 export type AiProvider = z.infer<typeof aiProviderSchema>;
 
@@ -107,7 +109,7 @@ export const AI_PROVIDER_FORMS: Record<AiProviderKind, ConnectForm & { label: st
   server: {
     label: "Your own model server",
     description: "Ollama, LM Studio, vLLM or a gateway",
-    help: "It has to answer in Anthropic's message format, which current versions of Ollama and LM Studio do. The model needs to be good at using tools.",
+    help: "It has to answer in Anthropic's message format, which current versions of Ollama and LM Studio do. The model needs to be good at using tools. To use one on your own computer, open this page in the desktop app there.",
     fields: [
       { name: "name", label: "Name", placeholder: "Workstation" },
       { name: "url", label: "Address", placeholder: "http://192.168.1.20:11434" },

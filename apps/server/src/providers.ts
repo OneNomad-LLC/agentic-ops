@@ -39,15 +39,22 @@ export interface Providers {
   access(ref: string): Access[];
 }
 
+/** For a model whose size nobody says. Claude Code would take a million for granted, and run into the end. */
+const USUAL_CONTEXT = 128_000;
+/** With less, there is no room for a bot's instructions, its tools and some work. */
+const LEAST_CONTEXT = 32_000;
+/** A big model on somebody's own computer is loaded from disk first. */
+const LOAD_MS = 5 * 60_000;
+
 const list = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "server";
 
-async function ask(url: string, headers: Record<string, string>, body?: unknown): Promise<unknown> {
+async function ask(url: string, headers: Record<string, string>, body?: unknown, within = 60_000): Promise<unknown> {
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: { ...headers, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(within),
   }).catch((error: Error) => {
     throw new Error(`Could not reach ${new URL(url).host}: ${(error.cause as Error | undefined)?.message ?? error.message}`);
   });
@@ -55,6 +62,31 @@ async function ask(url: string, headers: Record<string, string>, body?: unknown)
   if (response.status === 401 || response.status === 403) throw new Error("That key was not accepted.");
   if (!response.ok) throw new Error(`${new URL(url).host} answered with an error (${response.status}): ${text.slice(0, 200)}`);
   return JSON.parse(text);
+}
+
+interface Described {
+  id?: string;
+  name?: string;
+  meta?: { n_ctx?: number };
+  max_model_len?: number;
+  loaded_context_length?: number;
+  context_length?: number;
+}
+
+/** How much each model reads at a time, from the servers that say so. Each has its own way. */
+async function contexts(base: string, headers: Record<string, string>): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  for (const path of ["/v1/models", "/api/v0/models", "/api/ps"]) {
+    const reply = (await ask(`${base}${path}`, headers, undefined, 10_000).catch(() => null)) as { data?: Described[]; models?: Described[] } | null;
+    // llama.cpp and vLLM, then LM Studio, then Ollama.
+    const described = path === "/api/ps" ? reply?.models : reply?.data;
+    for (const entry of Array.isArray(described) ? described : []) {
+      const size = entry.meta?.n_ctx ?? entry.max_model_len ?? entry.loaded_context_length ?? (path === "/api/ps" ? entry.context_length : undefined);
+      const name = entry.id ?? entry.name;
+      if (name && size) sizes.set(name, size);
+    }
+  }
+  return sizes;
 }
 
 export function createProviders(ops: Ops, vault: Vault, machines: Machines): Providers {
@@ -78,7 +110,7 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
   }
 
   /** Models that work, with their prices when the provider gives them. */
-  async function check(kind: AiProviderKind, fields: Fields): Promise<{ models: string[]; prices: Record<string, Price> }> {
+  async function check(kind: AiProviderKind, fields: Fields): Promise<{ models: string[]; prices: Record<string, Price>; sizes?: Record<string, number> }> {
     const key = fields.key ?? "";
     if (kind === "anthropic") {
       const { data } = (await ask("https://api.anthropic.com/v1/models?limit=100", { "x-api-key": key, "anthropic-version": "2023-06-01" })) as { data: { id: string }[] };
@@ -90,24 +122,35 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
     if (models.length === 0) throw new Error("Name at least one model.");
     if (kind === "openrouter") {
       await ask(`${OPENROUTER}/v1/key`, { Authorization: `Bearer ${key}` });
-      const { data } = (await ask(`${OPENROUTER}/v1/models`, {})) as { data: { id: string; pricing: { prompt: string; completion: string } }[] };
+      const { data } = (await ask(`${OPENROUTER}/v1/models`, {})) as { data: { id: string; context_length?: number; pricing: { prompt: string; completion: string } }[] };
       const prices: Record<string, Price> = {};
+      const sizes: Record<string, number> = {};
       for (const model of models) {
         const found = data.find(({ id }) => id === model);
         if (!found) throw new Error(`OpenRouter has no model called ${model}.`);
         prices[model] = { input: Number(found.pricing.prompt) * 1e6, output: Number(found.pricing.completion) * 1e6 };
+        if (found.context_length) sizes[model] = found.context_length;
       }
-      return { models, prices };
+      return { models, prices, sizes };
     }
     const base = new URL(fields.url ?? "");
     if (base.protocol !== "http:" && base.protocol !== "https:") throw new Error("The address has to start with http:// or https://.");
     const headers = { "anthropic-version": "2023-06-01", ...(key ? { Authorization: `Bearer ${key}`, "x-api-key": key } : {}) };
+    const address = (fields.url ?? "").replace(/\/+$/, "");
     for (const model of models) {
-      const reply = (await ask(`${fields.url?.replace(/\/+$/, "")}/v1/messages`, headers, { model, max_tokens: 1, messages: [{ role: "user", content: "Hi" }] })) as { type?: string };
+      const reply = (await ask(`${address}/v1/messages`, headers, { model, max_tokens: 1, messages: [{ role: "user", content: "Hi" }] }, LOAD_MS)) as { type?: string };
       if (reply.type !== "message") throw new Error(`That address did not answer in Anthropic's message format for ${model}.`);
     }
+    const known = await contexts(address, headers);
+    const sizes: Record<string, number> = {};
+    for (const model of models) {
+      const size = known.get(model) ?? known.get(`${model}:latest`);
+      if (!size) continue;
+      if (size < LEAST_CONTEXT) throw new Error(`${model} is set to read ${size.toLocaleString("en-US")} tokens at a time, and a bot needs at least ${LEAST_CONTEXT.toLocaleString("en-US")}. Raise its context length there, then try again.`);
+      sizes[model] = size;
+    }
     const price = { input: Number(fields.inputPrice) || 0, output: Number(fields.outputPrice) || 0 };
-    return { models, prices: Object.fromEntries(models.map((model) => [model, price])) };
+    return { models, sizes, prices: Object.fromEntries(models.map((model) => [model, price])) };
   }
 
   /** Where a model on one of the owner's computers is, once the way there is open. */
@@ -130,15 +173,15 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
       const there = machine ? machines.nameOf(machine) : null;
       if (machine && !there) throw new Error("That computer is not connected.");
       const reached = machine ? { ...fields, url: await machines.relays.open(machine, portOf(new URL(fields.url ?? ""))) } : fields;
-      const { models, prices } = await check(kind, reached).catch((error: Error) => {
-        throw machine ? new Error(`Nothing usable answered at ${fields.url} on ${there}. ${error.message}`) : error;
-      });
       const id = kind === "server" ? slug(fields.name ?? "") : kind;
       const before = ops.snap().aiProviders.find((provider) => provider.id === id);
-      if (before && before.kind !== kind) throw new Error("That name is taken. Pick another.");
+      if (before && (before.kind !== kind || before.machine?.id !== machine)) throw new Error("That name is taken. Pick another.");
+      const { models, prices, sizes } = await check(kind, reached).catch((error: Error) => {
+        throw machine ? new Error(`Nothing usable answered at ${fields.url} on ${there}. ${error.message}`) : error;
+      });
       const paid = kind !== "server" || Object.values(prices).some((price) => price.input > 0 || price.output > 0);
-      const provider: AiProvider = { id, kind, label: fields.name ?? AI_PROVIDER_FORMS[kind].label, models, paid };
-      vault.put(`ai_${id}`, { key: fields.key ?? "", url: (fields.url ?? "").replace(/\/+$/, ""), prices: JSON.stringify(prices), at: nowIso(), ...(machine && { machine }) });
+      const provider: AiProvider = { id, kind, label: fields.name ?? AI_PROVIDER_FORMS[kind].label, models, paid, ...(machine && there && { machine: { id: machine, name: there, port: portOf(new URL(fields.url ?? "")), away: false } }) };
+      vault.put(`ai_${id}`, { key: fields.key ?? "", url: (fields.url ?? "").replace(/\/+$/, ""), prices: JSON.stringify(prices), sizes: JSON.stringify(sizes ?? {}), at: nowIso(), ...(machine && { machine }) });
       ops.emit({ type: "ai_provider_upsert", provider });
       ops.record("safety", "You", null, null, `Connected ${provider.label} for bots to run on`);
       return provider;
@@ -172,6 +215,7 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
       const common = { source: provider.id, pay: provider.paid ? ("money" as const) : ("free" as const), model };
       const base = { ...accountEnv("claude", "claude"), CLAUDE_CONFIG_DIR: configDir };
       if (provider.kind === "anthropic") return [{ ...common, env: { ...base, ANTHROPIC_API_KEY: saved.key ?? "" }, anthropic: true }];
+      const context = (JSON.parse(saved.sizes ?? "{}") as Record<string, number>)[model] ?? USUAL_CONTEXT;
       return [{
         ...common,
         anthropic: false,
@@ -184,6 +228,8 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
           ANTHROPIC_DEFAULT_OPUS_MODEL: model,
           ANTHROPIC_DEFAULT_SONNET_MODEL: model,
           ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+          CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(context),
+          CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(Math.min(32_000, Math.floor(context / 4))),
           CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
         },
