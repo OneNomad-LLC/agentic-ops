@@ -6,19 +6,25 @@ import type { ClaudeAccount } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireOwner } from "./auth";
+import { createNotedBrowser, handOn, returnedSchema } from "./callback";
 import { config } from "./config";
 
 const LINK_WAIT_MS = 20_000;
+const BROWSER_WAIT_MS = 3000;
 const CODE_WAIT_MS = 30_000;
 const SIGN_IN_LIFETIME_MS = 10 * 60_000;
-const LINK = /https:\/\/(?:claude\.ai|claude\.com|platform\.claude\.com)\/\S+/;
+/** The page that shows a code. The other one, which sends the owner back, is only given to a browser. */
+const CODE_LINK = /https:\/\/(?:claude\.ai|claude\.com|platform\.claude\.com)\/\S+/;
 
 /** Something the owner can act on, with a message fit to show them. */
 class ClaudeError extends Error {}
 
 interface SignIn {
   child: ChildProcess;
-  link: Promise<string>;
+  /** Approving here brings the owner back to Claude Code by itself. Null if it gave none. */
+  link: Promise<string | null>;
+  /** Approving here shows a code to paste. */
+  codeLink: Promise<string>;
   /** Null once signed in, or the reason it failed. */
   finished: Promise<string | null>;
 }
@@ -36,7 +42,7 @@ export const claudeEnv = {
   CLAUDE_CONFIG_DIR: configDir,
 };
 
-function readStatus(): Promise<ClaudeAccount> {
+function readStatus(): Promise<Omit<ClaudeAccount, "waiting">> {
   return new Promise((resolve, reject) => {
     execFile(config.claudeBin, ["auth", "status"], { env: claudeEnv, timeout: 15_000 }, (error, stdout) => {
       if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return resolve({ installed: false, signedIn: false });
@@ -57,10 +63,10 @@ const withTimeout = <T>(promise: Promise<T>, ms: number, message: string) => {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 };
 
-/** Runs Claude Code's own login, which prints a link and waits for the code the owner gets there. */
-function beginSignIn(): SignIn {
-  // The browser that matters is the owner's, not one on the server.
-  const child = spawn(config.claudeBin, ["auth", "login", "--claudeai"], { env: { ...claudeEnv, BROWSER: "true" }, stdio: "pipe" });
+/** Runs Claude Code's own login, which waits for the owner to come back from Claude or for a code from there. */
+export function beginSignIn(): SignIn {
+  const browser = createNotedBrowser();
+  const child = spawn(config.claudeBin, ["auth", "login", "--claudeai"], { env: { ...claudeEnv, BROWSER: browser.command }, stdio: "pipe" });
   const expiry = setTimeout(() => child.kill(), SIGN_IN_LIFETIME_MS);
   let output = "";
   let problems = "";
@@ -71,25 +77,29 @@ function beginSignIn(): SignIn {
     child.once("error", (error) => resolve(error.message));
     child.once("close", (code) => {
       clearTimeout(expiry);
+      browser.remove();
       resolve(code === 0 ? null : problems.trim().split("\n").at(-1) || "The sign-in ended before it was finished.");
     });
   });
-  const link = new Promise<string>((resolve, reject) => {
+  const codeLink = new Promise<string>((resolve, reject) => {
     child.stdout.on("data", (chunk: Buffer) => {
       output += chunk;
       // The prompt follows the link, so by then the link has arrived whole.
-      const found = output.includes("Paste code") && output.match(LINK)?.[0];
+      const found = output.includes("Paste code") && output.match(CODE_LINK)?.[0];
       if (found) resolve(found);
     });
     void finished.then((problem) => reject(new ClaudeError(problem ?? "Claude Code is already signed in.")));
   });
-  link.catch(() => {});
-  return { child, link, finished };
+  codeLink.catch(() => {});
+  const link = codeLink.then(() => browser.link(BROWSER_WAIT_MS), () => null);
+  return { child, link, codeLink, finished };
 }
 
 export function createClaudeRoutes(record: (text: string) => void, onSignedIn: () => void) {
   const routes = new Hono();
   let current: SignIn | null = null;
+  let problem: string | undefined;
+  const account = async (): Promise<ClaudeAccount> => ({ ...(await readStatus()), waiting: current !== null, problem });
   const cancel = () => {
     current?.child.kill();
     current = null;
@@ -102,25 +112,36 @@ export function createClaudeRoutes(record: (text: string) => void, onSignedIn: (
     return c.json({ error: "Something went wrong on the server. Its log has the reason." }, 500);
   });
 
-  routes.get("/account", async (c) => c.json(await readStatus()));
+  routes.get("/account", async (c) => c.json(await account()));
 
   routes.post("/sign-in", async (c) => {
     if (!(await readStatus()).installed) throw new ClaudeError("Claude Code is not installed on the server.");
     cancel();
     const attempt = (current = beginSignIn());
-    void attempt.finished.then((problem) => {
-      if (problem === null) {
+    problem = undefined;
+    void attempt.finished.then((reason) => {
+      if (reason === null) {
         record("Signed in to Claude");
         onSignedIn();
       }
-      if (current === attempt) current = null;
+      if (current !== attempt) return;
+      current = null;
+      problem = reason ?? undefined;
     });
     try {
-      return c.json({ link: await withTimeout(attempt.link, LINK_WAIT_MS, "Claude did not give a sign-in link. Try again.") });
+      const codeLink = await withTimeout(attempt.codeLink, LINK_WAIT_MS, "Claude did not give a sign-in link. Try again.");
+      return c.json({ link: await attempt.link, codeLink });
     } catch (error) {
       attempt.child.kill();
       throw error;
     }
+  });
+
+  routes.post("/callback", async (c) => {
+    const body = returnedSchema.safeParse(await c.req.json().catch(() => null));
+    const link = await current?.link;
+    if (!body.success || !link || !(await handOn(link, body.data.query))) throw new ClaudeError("That sign-in did not work. Start again.");
+    return c.json({ ok: true });
   });
 
   routes.post("/code", async (c) => {
@@ -129,12 +150,12 @@ export function createClaudeRoutes(record: (text: string) => void, onSignedIn: (
     if (!current) throw new ClaudeError("That sign-in has ended. Start again.");
     const attempt = current;
     attempt.child.stdin?.write(`${body.data.code}\n`);
-    const problem = await withTimeout(attempt.finished, CODE_WAIT_MS, "Claude did not answer. Try again.").catch((error) => {
+    const failure = await withTimeout(attempt.finished, CODE_WAIT_MS, "Claude did not answer. Try again.").catch((error) => {
       attempt.child.kill();
       throw error;
     });
-    if (problem !== null) throw new ClaudeError(problem);
-    return c.json(await readStatus());
+    if (failure !== null) throw new ClaudeError(failure);
+    return c.json(await account());
   });
 
   routes.post("/cancel", (c) => {
@@ -148,7 +169,7 @@ export function createClaudeRoutes(record: (text: string) => void, onSignedIn: (
       execFile(config.claudeBin, ["auth", "logout"], { env: claudeEnv, timeout: 15_000 }, (error) => (error ? reject(error) : resolve())),
     );
     record("Signed out of Claude");
-    return c.json(await readStatus());
+    return c.json(await account());
   });
 
   return { routes, close: cancel };

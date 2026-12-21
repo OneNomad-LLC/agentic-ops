@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import type { ClaudeAccount } from "@agentic-ops/shared";
-import { ErrorText, Field, Form } from "../../auth/fields";
+import { ErrorText, Field, Form, linkCls } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
+import { awaitReturn, openLater } from "../../lib/approval";
 import { BACKEND_MODE } from "../../state/backend";
+import { cn } from "../../lib/cn";
 import { btnCls, btnPrimaryCls, Panel, SectionTitle } from "../common/ui";
 
 const POLL_MS = 3000;
+
+interface Approval {
+  link: string | null;
+  codeLink: string;
+  /** The owner carries a code over, because Claude cannot send them back by itself. */
+  byCode: boolean;
+}
 
 type Reply<T> = { data?: T; error?: { message: string } };
 
@@ -31,47 +40,52 @@ function describe(account: ClaudeAccount | null) {
 
 function LiveClaudeAccount() {
   const [account, setAccount] = useState<ClaudeAccount | null>(null);
-  const [link, setLink] = useState<string | null>(null);
+  const [approval, setApproval] = useState<Approval | null>(null);
   const [code, setCode] = useState("");
   const { busy, error, run } = useAction();
 
   const settle = useCallback((next: ClaudeAccount | undefined) => {
     if (!next) return;
     setAccount(next);
-    if (next.signedIn) {
-      setLink(null);
+    if (next.signedIn || !next.waiting) {
+      setApproval(null);
       setCode("");
     }
   }, []);
   const load = useCallback(() => request<ClaudeAccount>("account"), []);
 
   useEffect(() => void run(load, (reply) => settle(reply.data)), []);
-  // A browser on the same machine as the server can finish the sign-in without a code.
+  // Coming back from Claude ends the sign-in on the server, not on this page.
   useEffect(() => {
-    if (!link) return;
+    if (!approval) return;
     const timer = setInterval(() => load().then((reply) => settle(reply.data), () => {}), POLL_MS);
     return () => clearInterval(timer);
-  }, [link, load, settle]);
+  }, [approval, load, settle]);
 
   function signIn() {
-    // Opened before the wait, because browsers block windows that open later.
-    const page = window.open("", "_blank");
-    if (page) page.opener = null;
+    const page = openLater();
     void run(
       async () => {
-        const reply = await request<{ link: string }>("sign-in", {}).catch((failure) => {
-          page?.close();
+        const reply = await request<Omit<Approval, "byCode">>("sign-in", {}).catch((failure) => {
+          page.close();
           throw failure;
         });
-        if (reply.error) page?.close();
+        if (reply.error) page.close();
         return reply;
       },
-      ({ data }) => {
+      async ({ data }) => {
         if (!data) return;
-        if (page) page.location.href = data.link;
-        setLink(data.link);
+        const byCode = !data.link || !(await awaitReturn("claude", data.link));
+        page.go(byCode || !data.link ? data.codeLink : data.link);
+        setApproval({ ...data, byCode });
       },
     );
+  }
+
+  function useCode() {
+    if (!approval) return;
+    window.open(approval.codeLink, "_blank", "noopener");
+    setApproval({ ...approval, byCode: true });
   }
 
   function finish() {
@@ -79,7 +93,7 @@ function LiveClaudeAccount() {
       async () => {
         const reply = await request<ClaudeAccount>("code", { code: code.trim() });
         // Claude ends the sign-in after a wrong code, so the next try starts from the button.
-        if (reply.error) setLink(null);
+        if (reply.error) setApproval(null);
         setCode("");
         return reply;
       },
@@ -88,7 +102,7 @@ function LiveClaudeAccount() {
   }
 
   function cancel() {
-    setLink(null);
+    setApproval(null);
     setCode("");
     void run(() => request("cancel", {}));
   }
@@ -105,17 +119,33 @@ function LiveClaudeAccount() {
             Sign out
           </button>
         )}
-        {account?.installed && !account.signedIn && !link && (
+        {account?.installed && !account.signedIn && !approval && (
           <button disabled={busy} onClick={signIn} className={btnPrimaryCls}>
             Sign in with Claude
           </button>
         )}
       </div>
-      {link && (
+      {approval && !approval.byCode && (
+        <div className="space-y-3 border-t border-line px-4 py-3">
+          <p className="text-[12.5px] text-ink-soft">Approve access on the Claude page. The rest happens by itself.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={approval.link ?? approval.codeLink} target="_blank" rel="noreferrer" className={cn(btnCls, "inline-flex items-center gap-1.5")}>
+              Open the page again <ExternalLink className="h-3 w-3" />
+            </a>
+            <button onClick={cancel} className={btnCls}>
+              Cancel
+            </button>
+            <button onClick={useCode} className={cn(linkCls, "ml-auto")}>
+              Did not come back? Use a code
+            </button>
+          </div>
+        </div>
+      )}
+      {approval?.byCode && (
         <Form onSubmit={finish} className="space-y-3 border-t border-line px-4 py-3">
           <p className="text-[12.5px] text-ink-soft">
             Approve access on the Claude page, then paste the code it shows you.{" "}
-            <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
+            <a href={approval.codeLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
               Open the Claude page <ExternalLink className="h-3 w-3" />
             </a>
           </p>
@@ -130,9 +160,9 @@ function LiveClaudeAccount() {
           </div>
         </Form>
       )}
-      {error && (
+      {(error ?? (!approval && account?.problem)) && (
         <div className="px-4 pb-3">
-          <ErrorText>{error}</ErrorText>
+          <ErrorText>{error ?? account?.problem ?? null}</ErrorText>
         </div>
       )}
     </Panel>

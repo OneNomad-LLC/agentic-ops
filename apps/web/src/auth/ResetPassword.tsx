@@ -14,7 +14,7 @@ export function ForgotPassword({ setup, email: typed, onBack }: { setup: Setup; 
   const { busy, error, run } = useAction();
   const onServer = (
     <>
-      run <code className="font-mono text-[12px]">agentic-ops reset-link</code> on the server. It prints a link that lets you choose a new password.
+      run <code className="font-mono text-[12px]">{setup.resetCommand}</code> on the server. It prints a link that lets you choose a new password.
     </>
   );
 

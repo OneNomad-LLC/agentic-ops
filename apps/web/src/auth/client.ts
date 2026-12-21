@@ -16,6 +16,8 @@ export interface Setup {
   locked: boolean;
   /** Whether a mailbox is connected that can send a link for a forgotten password. */
   resetByEmail: boolean;
+  /** What prints such a link on the server. */
+  resetCommand: string;
   providers: Record<SocialProvider, boolean>;
 }
 

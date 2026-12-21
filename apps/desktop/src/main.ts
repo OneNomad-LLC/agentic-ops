@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { createDockerDriver } from "@agentic-ops/sandbox";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { catchCallback } from "./callback";
 import { startMachine, type Machine } from "./machine";
 import { dockerRuns, findDocker, imageName, prepareImage } from "./sandbox-image";
 import { openSettings } from "./settings";
@@ -175,6 +176,20 @@ async function openLink(link: string) {
   await window?.loadURL(server);
 }
 
+/** Claude and OpenAI send the owner back to this computer, but the program that waits for it is on the server. */
+function awaitApproval(given: unknown): Promise<boolean> {
+  const { provider, link } = (given ?? {}) as { provider?: unknown; link?: unknown };
+  const { server } = settings;
+  if (!server || (provider !== "claude" && provider !== "codex") || typeof link !== "string") return Promise.resolve(false);
+  return catchCallback(link, async (query) => {
+    const reply = await session.defaultSession
+      .fetch(`${server}/api/${provider}/callback`, { method: "POST", headers: { "content-type": "application/json", origin: server }, body: JSON.stringify({ query }) })
+      .catch(() => null);
+    show();
+    return reply?.ok ?? false;
+  });
+}
+
 // ---------- window, menu bar and menu ----------
 
 const isOurs = (address: string) => address.startsWith("file:") || (settings.server !== null && URL.canParse(address) && new URL(address).origin === settings.server);
@@ -298,6 +313,7 @@ void app.whenReady().then(() => {
   handle("sign-in", isServer, signIn);
   handle("link-folder", isServer, linkFolder);
   handle("share-model", isServer, shareModel);
+  handle("catch-callback", isServer, awaitApproval);
   handle("server", isOwnPage, () => settings.server);
   handle("set-server", isOwnPage, setServer);
   setMenu();

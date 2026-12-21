@@ -3,10 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
 import type { CodexAccount } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { requireOwner } from "./auth";
+import { handOn, returnedSchema } from "./callback";
 import { config } from "./config";
 import type { Ops } from "./ops";
 
@@ -84,13 +86,44 @@ export function codexThinks(model: string, effort: string): boolean {
   return savedModel(model)?.supported_reasoning_levels?.some((level) => level.effort === effort) ?? false;
 }
 
+interface AppServerLine {
+  id?: number;
+  method?: string;
+  result?: { authUrl?: string };
+  params?: { success?: boolean; error?: string };
+  error?: { message?: string };
+}
+
+function readLine(line: string): AppServerLine {
+  try {
+    return JSON.parse(line) as AppServerLine;
+  } catch {
+    return {};
+  }
+}
+
+/** Waits for Codex to say how to sign in, and stops it if it does not. */
+function withLimit<T>(start: (resolve: (value: T) => void, reject: (error: Error) => void) => void, attempt: ChildProcess): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const late = setTimeout(() => {
+      reject(new Error("Codex did not say how to sign in. Try again."));
+      attempt.kill();
+    }, CODE_WAIT_MS);
+    start((value) => (clearTimeout(late), resolve(value)), (error) => (clearTimeout(late), reject(error)));
+  });
+}
+
 export function createCodex(ops: Ops, onSignedIn: () => void) {
   let child: ChildProcess | null = null;
   const signedIn = async () => (await run(["login", "status"])).code === 0;
-  const account = async (): Promise<CodexAccount> => ({ signedIn: await signedIn() });
+  /** Where the owner approves a sign-in that brings them back by itself. */
+  let link: string | null = null;
+  let problem: string | undefined;
+  const account = async (): Promise<CodexAccount> => ({ signedIn: await signedIn(), waiting: child !== null, problem });
   const cancel = () => {
-    child?.kill();
-    child = null;
+    const attempt = child;
+    child = link = null;
+    attempt?.kill();
   };
 
   /** Offers its models to bots while it is signed in, and takes them back when it is not. */
@@ -104,37 +137,77 @@ export function createCodex(ops: Ops, onSignedIn: () => void) {
     if (JSON.stringify(known?.models) !== JSON.stringify(models)) ops.emit({ type: "ai_provider_upsert", provider: { id: CODEX_ID, kind: "codex", label: "ChatGPT plan", models, paid: false } });
   }
 
-  /** Runs Codex's own sign-in, which prints a page to open and a code to type there. */
-  function signIn(): Promise<{ link: string; code: string }> {
+  /** Notes how a sign-in ended, if it is still the one that matters. */
+  function ended(attempt: ChildProcess, reason: string | null) {
+    if (reason === null) {
+      ops.record("safety", "You", null, null, "Signed in to ChatGPT for Codex");
+      refresh().then(onSignedIn, (error) => console.error("Could not read Codex's models:", error));
+    }
+    if (child !== attempt) return;
+    child = link = null;
+    problem = reason ?? undefined;
+  }
+
+  function begin(args: string[]) {
     cancel();
-    const [command, args] = codexCommand(["login", "--device-auth"]);
-    const attempt = (child = spawn(command, args, { env: codexEnv, stdio: ["ignore", "pipe", "pipe"] }));
+    problem = undefined;
+    const [command, all] = codexCommand(args);
+    const attempt = (child = spawn(command, all, { env: codexEnv, stdio: "pipe" }));
+    attempt.stdin.on("error", () => {});
     const expiry = setTimeout(() => attempt.kill(), SIGN_IN_LIFETIME_MS);
-    let output = "";
-    return new Promise((resolve, reject) => {
-      const late = setTimeout(() => {
+    attempt.once("close", () => clearTimeout(expiry));
+    return attempt;
+  }
+
+  /** Has Codex wait for the owner to come back from OpenAI's page by themselves. */
+  function signIn(): Promise<{ link: string }> {
+    const attempt = begin(["app-server"]);
+    const say = (message: object) => attempt.stdin.write(`${JSON.stringify(message)}\n`);
+    let over = false;
+    return withLimit((resolve, reject) => {
+      const finish = (reason: string | null) => {
+        if (over) return;
+        over = true;
+        reject(new Error(reason ?? "Codex is signed in already."));
+        ended(attempt, reason);
         attempt.kill();
-        reject(new Error("Codex did not give a sign-in code. Try again."));
-      }, CODE_WAIT_MS);
+      };
+      createInterface({ input: attempt.stdout }).on("line", (line) => {
+        const { id, method, result, params, error } = readLine(line);
+        if (error) finish(error.message ?? "Codex could not start the sign-in.");
+        if (id === 1) {
+          say({ method: "initialized" });
+          say({ id: 2, method: "account/login/start", params: { type: "chatgpt" } });
+        }
+        if (id === 2 && result?.authUrl) resolve({ link: (link = result.authUrl) });
+        if (method === "account/login/completed") finish(params?.success ? null : (params?.error ?? "OpenAI did not approve the sign-in."));
+      });
+      attempt.once("error", (error) => finish(error.message));
+      attempt.once("close", () => finish("The sign-in ended before it was finished."));
+      say({ id: 1, method: "initialize", params: { clientInfo: { name: "agentic-ops", title: "Agentic Ops", version: "1" } } });
+    }, attempt);
+  }
+
+  /** For a browser that cannot be sent back to Codex: it gives a code to type on OpenAI's page. */
+  function signInByCode(): Promise<{ link: string; code: string }> {
+    const attempt = begin(["login", "--device-auth"]);
+    let output = "";
+    return withLimit((resolve, reject) => {
       const read = (chunk: Buffer) => {
         output += stripVTControlCharacters(chunk.toString());
-        const link = /https:\/\/auth\.openai\.com\/\S+/.exec(output)?.[0];
+        const page = /https:\/\/auth\.openai\.com\/\S+/.exec(output)?.[0];
         const code = /^\s*([A-Z0-9]{4,}-[A-Z0-9]{4,})\s*$/m.exec(output)?.[1];
-        if (link && code) resolve({ link, code });
+        if (page && code) resolve({ link: page, code });
       };
       attempt.stdout.on("data", read);
       attempt.stderr.on("data", read);
       attempt.once("error", reject);
       attempt.once("close", (status) => {
-        clearTimeout(late);
-        clearTimeout(expiry);
-        if (child === attempt) child = null;
-        reject(new Error(output.trim().split("\n").at(-1) || "The sign-in ended before it was finished."));
-        if (status !== 0) return;
-        ops.record("safety", "You", null, null, "Signed in to ChatGPT for Codex");
-        refresh().then(onSignedIn, (error) => console.error("Could not read Codex's models:", error));
+        const reason = output.trim().split("\n").at(-1) || "The sign-in ended before it was finished.";
+        reject(new Error(reason));
+        ended(attempt, status === 0 ? null : reason);
       });
-    });
+    }, attempt);
   }
 
   const look = () => void refresh().catch((error) => console.error("Could not look at Codex:", error));
@@ -145,11 +218,17 @@ export function createCodex(ops: Ops, onSignedIn: () => void) {
   routes.use(requireOwner);
   routes.get("/account", async (c) => c.json(await account()));
   routes.post("/sign-in", async (c) => {
+    const { byCode } = (await c.req.json().catch(() => ({}))) as { byCode?: unknown };
     try {
-      return c.json(await signIn());
+      return c.json(await (byCode === true ? signInByCode() : signIn()));
     } catch (error) {
       return c.json({ error: (error as Error).message }, 422);
     }
+  });
+  routes.post("/callback", async (c) => {
+    const body = returnedSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success || !link || !(await handOn(link, body.data.query))) return c.json({ error: "That sign-in did not work. Start again." }, 422);
+    return c.json({ ok: true });
   });
   routes.post("/cancel", (c) => {
     cancel();
@@ -166,6 +245,9 @@ export function createCodex(ops: Ops, onSignedIn: () => void) {
   return {
     routes,
     refresh,
+    account,
+    signIn,
+    cancel,
     close() {
       clearInterval(timer);
       cancel();

@@ -7,6 +7,8 @@ export interface Desktop {
   linkFolder(projectId: string): Promise<{ folder?: string; error?: string }>;
   /** Asks to let the server reach a model server on this computer. An empty answer means no. */
   shareModel(port: number): Promise<{ machine?: string; error?: string }>;
+  /** Waits on this computer for an approval page to send the owner back, and passes that on. Older apps cannot. */
+  catchCallback?(provider: "claude" | "codex", link: string): Promise<boolean>;
   /** Progress of a link, or null when it is over. */
   onStep(listener: (text: string | null) => void): () => void;
 }

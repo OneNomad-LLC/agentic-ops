@@ -5,6 +5,8 @@ import type { Ops } from "./ops";
 import type { Vault } from "./vault";
 
 export const RESET_LIFETIME_S = 3600;
+/** Prints a link on the server, where the installer puts a command for it. */
+export const RESET_COMMAND = process.env.NODE_ENV === "production" ? "agentic-ops reset-link" : "pnpm --filter @agentic-ops/server reset-link";
 /** So that nobody can fill the owner's mailbox by asking again and again. */
 const BETWEEN_EMAILS_MS = 60_000;
 

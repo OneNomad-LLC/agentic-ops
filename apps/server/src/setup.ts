@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { hasOwner, sameOrigin } from "./auth";
 import { config } from "./config";
-import { canEmailReset } from "./password-reset";
+import { canEmailReset, RESET_COMMAND } from "./password-reset";
 import { FIRST_OWNER, setupCodeFits } from "./setup-code";
 
 /** Tells the sign-in page what to show, and lets the holder of the setup link create the owner. */
@@ -13,6 +13,7 @@ export function createSetupRoutes() {
     return c.json({
       needsOwner,
       resetByEmail: canEmailReset(),
+      resetCommand: RESET_COMMAND,
       locked: needsOwner && !setupCodeFits(getCookie(c, FIRST_OWNER)),
       providers: { google: config.google !== null, github: config.github !== null, apple: config.apple !== null },
     });
