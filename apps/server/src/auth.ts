@@ -1,11 +1,12 @@
 import { passkey } from "@better-auth/passkey";
 import { APIError } from "better-auth/api";
-import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { betterAuth, type BetterAuthOptions, type GenericEndpointContext } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { twoFactor } from "better-auth/plugins";
 import type { MiddlewareHandler } from "hono";
 import { config } from "./config";
 import { db } from "./db";
+import { FIRST_OWNER, forgetSetupCode, prepareSetupCode, setupCodeFits } from "./setup-code";
 
 const APP_NAME = "Agentic Ops";
 const SESSION_CHECK_MS = 15_000;
@@ -14,8 +15,9 @@ export function hasOwner(): boolean {
   return db.prepare('SELECT 1 FROM "user" LIMIT 1').get() !== undefined;
 }
 
-async function allowOnlyOneUser() {
+async function allowOnlyTheOwner(_user: unknown, context: GenericEndpointContext | null) {
   if (hasOwner()) throw new APIError("FORBIDDEN", { message: "This server already has an owner." });
+  if (!setupCodeFits(context?.getCookie(FIRST_OWNER) ?? undefined)) throw new APIError("FORBIDDEN", { message: "Open the setup link to create the owner." });
 }
 
 const options = {
@@ -32,7 +34,7 @@ const options = {
   },
   trustedOrigins: config.apple ? ["https://appleid.apple.com"] : [],
   account: { accountLinking: { enabled: true, trustedProviders: ["google", "github", "apple"] } },
-  databaseHooks: { user: { create: { before: allowOnlyOneUser } } },
+  databaseHooks: { user: { create: { before: allowOnlyTheOwner, after: async () => forgetSetupCode() } } },
   plugins: [
     twoFactor({ issuer: APP_NAME }),
     passkey({ rpID: new URL(config.publicUrl).hostname, rpName: APP_NAME, origin: config.publicUrl }),
@@ -41,6 +43,7 @@ const options = {
 
 const { runMigrations } = await getMigrations(options);
 await runMigrations();
+prepareSetupCode(hasOwner());
 
 export const auth = betterAuth(options);
 

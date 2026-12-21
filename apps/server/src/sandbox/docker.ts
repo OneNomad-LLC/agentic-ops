@@ -55,7 +55,7 @@ async function inspect(name: string) {
 async function ensureNetwork() {
   const exists = await docker("network", "ls", "-q", "-f", `name=^${NETWORK}$`);
   if (exists.length > 0) return;
-  // icc=false keeps sandboxes from reaching each other. The firewall in infra/droplet/setup.sh matches the bridge name.
+  // icc=false keeps sandboxes from reaching each other. The firewall in infra/server/prepare-host.sh matches the bridge name.
   const settings = ["-o", "com.docker.network.bridge.enable_icc=false", "-o", `com.docker.network.bridge.name=${NETWORK}0`];
   await docker("network", "create", ...settings, NETWORK).catch((error: Error) => {
     if (!/already exists/i.test(error.message)) throw error;

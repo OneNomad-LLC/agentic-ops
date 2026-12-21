@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { access, constants, copyFile, mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Readable } from "node:stream";
@@ -50,7 +50,11 @@ function placeOf(fields: Fields) {
     const folder = fields.folder;
     return {
       async save(file: string) {
-        await mkdir(folder, { recursive: true, mode: 0o700 });
+        await mkdir(folder, { recursive: true, mode: 0o700 })
+          .then(() => access(folder, constants.W_OK))
+          .catch(() => {
+            throw new Error(`The server is not allowed to write to ${folder}. Make the folder and give it to the user that owns ${config.dataDir}.`);
+          });
         const target = join(folder, basename(file));
         await copyFile(file, target);
         return (await stat(target)).size;

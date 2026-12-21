@@ -31,6 +31,8 @@ function appleProvider() {
 
 export const config = {
   port: Number(env.PORT) || 8787,
+  /** Only this machine. The web server in front of it, or Vite, is what others reach. */
+  host: env.HOST || "127.0.0.1",
   dataDir,
   publicUrl: new URL(env.PUBLIC_URL || "http://localhost:5173").origin,
   authSecret: env.AUTH_SECRET || storedSecret(),
@@ -39,6 +41,7 @@ export const config = {
   apple: appleProvider(),
   /** The published Claude Code, unmodified. */
   claudeBin: env.CLAUDE_BIN || "claude",
+  webDir: join(repoRoot, "apps/web/dist"),
   viewerDir: join(repoRoot, "infra/sandbox/viewer"),
   sandbox: {
     image: env.SANDBOX_IMAGE || "agentic-ops-sandbox",

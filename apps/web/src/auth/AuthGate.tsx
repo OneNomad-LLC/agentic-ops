@@ -58,5 +58,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
 
+  if (setup.locked) {
+    return (
+      <AuthCard title="Open your setup link">
+        <p className="text-[12.5px] leading-relaxed text-ink-soft">
+          This server has no owner yet. To make sure that it is you, open the link the installer printed. To see it again, run{" "}
+          <code className="font-mono text-[12px]">agentic-ops setup-link</code> on the server.
+        </p>
+      </AuthCard>
+    );
+  }
+
   return setup.needsOwner ? <CreateOwner setup={setup} /> : <SignIn setup={setup} />;
 }

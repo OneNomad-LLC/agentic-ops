@@ -3,7 +3,7 @@ import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
-import { auth, hasOwner } from "./auth";
+import { auth } from "./auth";
 import { createBackupRoutes } from "./backup-routes";
 import { createClaudeRoutes } from "./claude";
 import { config } from "./config";
@@ -12,9 +12,11 @@ import { db } from "./db";
 import { addFileRoutes } from "./files";
 import { emptySnapshot } from "./initial";
 import { createOps } from "./ops";
+import { addPages } from "./pages";
 import { createComputers } from "./sandbox/computers";
 import { createDockerDriver } from "./sandbox/docker";
 import { addScreenRoutes, isScreenUpgrade, upgradeScreen } from "./screens";
+import { createSetupRoutes } from "./setup";
 import { attachSocket } from "./socket";
 import { openStore } from "./store";
 import { openVault } from "./vault";
@@ -28,9 +30,7 @@ const { engine, runtime, accounts, providers, usage, backups, close: closeWork }
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
-app.get("/api/setup", (c) =>
-  c.json({ needsOwner: !hasOwner(), providers: { google: config.google !== null, github: config.github !== null, apple: config.apple !== null } }),
-);
+app.route("/api/setup", createSetupRoutes());
 app.get("/api/health", (c) => c.json({ ok: true }));
 const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), () => {
   runtime.retry();
@@ -44,9 +44,10 @@ app.route("/api/backups", createBackupRoutes(backups));
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);
 attachSocket(app, store, engine);
+addPages(app);
 
 const wss = new WebSocketServer({ noServer: true });
-const server = serve({ fetch: app.fetch, port: config.port, websocket: { server: wss } }, ({ port }) =>
+const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host, websocket: { server: wss } }, ({ port }) =>
   console.log(`Listening on port ${port}`),
 );
 

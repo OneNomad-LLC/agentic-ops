@@ -1,0 +1,51 @@
+#!/bin/bash
+# Looks after the Agentic Ops on this server. install.sh puts it in /usr/local/bin.
+set -euo pipefail
+repo=@REPO@
+data=/var/lib/agentic-ops
+[[ $EUID -eq 0 ]] || { echo "Run this as root." >&2 && exit 1; }
+address=$(sed -n 's/^PUBLIC_URL=//p' /etc/agentic-ops.env | tail -1)
+
+case ${1:-} in
+  status)
+    echo "$address is $(systemctl is-active agentic-ops || true)"
+    ;;
+  logs)
+    exec journalctl -u agentic-ops -n 200 -f
+    ;;
+  setup-link)
+    if [[ -f $data/setup-code ]]; then
+      echo "Create your account here. The link works once, so keep it to yourself:"
+      echo "$address/?setup=$(cat "$data/setup-code")"
+    else
+      echo "Open $address"
+    fi
+    ;;
+  update)
+    git -C "$repo" pull --ff-only
+    exec "$repo/infra/server/install.sh"
+    ;;
+  restore)
+    file=$(realpath -e "${2:?Name the backup file: agentic-ops restore <file>}")
+    old=$data.before-$(date +%Y%m%d-%H%M%S)
+    read -rsp "Recovery key: " RECOVERY_KEY && echo && export RECOVERY_KEY
+    systemctl stop agentic-ops
+    # Running computers hold on to the old folders. They are made again when next needed, with their home folders intact.
+    docker ps --all --quiet --filter label=agentic-ops.spec | xargs --no-run-if-empty docker rm --force >/dev/null
+    mv "$data" "$old"
+    install -d -m 0700 -o 1000 -g "$(id -g 1000)" "$data"
+    cd "$repo/apps/server"
+    # The file is opened here, so it may be somewhere the service's own user cannot read.
+    if setpriv --reuid 1000 --regid "$(id -g 1000)" --clear-groups env HOME="$data" node --import tsx src/restore.ts - "$data" <"$file"; then
+      echo "What was there before is in $old. Remove it once all is well."
+    else
+      rm -rf "$data" && mv "$old" "$data"
+      echo "Nothing was changed." >&2
+    fi
+    systemctl start agentic-ops
+    ;;
+  *)
+    echo "Usage: agentic-ops status | logs | setup-link | update | restore <file>" >&2
+    exit 1
+    ;;
+esac

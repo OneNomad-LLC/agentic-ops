@@ -122,7 +122,7 @@ function defaultWorkspace(): Workspace {
     planShareLimitPct: 90,
     parkAfterIdleDays: 7,
     cardExpiryDays: 7,
-    notify: { accountId: null, to: null, cards: true, brief: true, briefAt: "07:30" },
+    notify: { accountId: null, to: null, cards: true, brief: true, briefAt: "08:00" },
     profile: {
       name: "",
       timeZone: "America/New_York",

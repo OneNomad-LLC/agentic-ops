@@ -12,10 +12,23 @@ export const PROVIDER_LABEL: Record<SocialProvider, string> = { google: "Google"
 
 export interface Setup {
   needsOwner: boolean;
+  /** Nobody can create the owner until the setup link has been opened. */
+  locked: boolean;
   providers: Record<SocialProvider, boolean>;
 }
 
+/** Hands in the code from a setup link once, and takes it out of the address bar. */
+async function openSetupLink() {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get("setup");
+  if (!code) return;
+  url.searchParams.delete("setup");
+  window.history.replaceState(null, "", url);
+  await fetch("/api/setup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+}
+
 export async function loadSetup(): Promise<Setup> {
+  await openSetupLink();
   const response = await fetch("/api/setup");
   if (!response.ok) throw new Error(`Setup check failed (${response.status})`);
   return response.json();

@@ -59,7 +59,7 @@ function SetUp({ onKey }: { onKey: (key: string) => void }) {
             {input("secretKey", "Secret key", { type: "password", autoComplete: "new-password" })}
           </>
         ) : (
-          input("folder", "Full path, best on another disk", { placeholder: "/mnt/backups" })
+          input("folder", "Full path, best on another disk", { placeholder: "/var/backups/agentic-ops" })
         )}
         <ErrorText>{error}</ErrorText>
         <div className="flex justify-end">
@@ -117,7 +117,8 @@ export function BackupsView() {
         <ErrorText>{error}</ErrorText>
         <SectionTitle>Getting one back</SectionTitle>
         <p className="text-[12.5px] text-ink-soft">
-          On a new server, run <code className="font-mono text-[12px]">pnpm restore</code> with the file's name before the first start. It asks for the recovery key.
+          On the server, run <code className="font-mono text-[12px]">agentic-ops restore</code> with the file's name. It asks for the recovery key, and
+          sets what was there before aside.
         </p>
       </div>
     </div>
