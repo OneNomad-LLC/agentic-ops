@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { nextRun, parseSchedule } from "@agentic-ops/shared";
 import { activeAgents, byRecent } from "../../lib/bots";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
+import { cn } from "../../lib/cn";
 import { useUi } from "../../state/ui";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, Chip, inputCls } from "../common/ui";
@@ -97,7 +99,9 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
 
   const options = [...projects.map((p) => `p:${p.id}`), ...agents.map((a) => `a:${a.id}`)];
   const runsIn = options.includes(picked) ? picked : (options[0] ?? "");
-  const ready = Boolean(runsIn && name.trim() && schedule.trim());
+  const parsed = parseSchedule(schedule);
+  const timeZone = snap?.workspace.profile.timeZone;
+  const ready = Boolean(runsIn && name.trim() && parsed);
 
   const create = () => {
     if (!ready) return;
@@ -128,6 +132,13 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
           When
           <input value={schedule} onChange={(e) => setSchedule(e.target.value)} placeholder="In plain words" className={fieldCls} />
         </label>
+        {schedule.trim() && (
+          <p className={cn("mt-1.5 text-[11.5px]", parsed ? "text-ink-faint" : "text-warn-ink")}>
+            {parsed && timeZone
+              ? `First runs ${nextRun(parsed, new Date(), timeZone).toLocaleString([], { timeZone, weekday: "long", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+              : 'Not a schedule yet. Try "Every weekday at 7:30", "Every 2 hours" or "On the 1st at 8:00".'}
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-1.5">
           {SCHEDULES.map((value) => (
             <Chip key={value} on={schedule === value} onClick={() => setSchedule(value)}>

@@ -77,9 +77,10 @@ export type AgentTemplate = z.infer<typeof agentTemplateSchema>;
 export const projectStatuses = ["active", "parked", "archived"] as const;
 export type ProjectStatus = (typeof projectStatuses)[number];
 
-/** Only names are kept here. The values never leave the server. */
+/** Only names are kept here. The values never leave the server, which sends one only to the site it is for. */
 export const secretSchema = z.object({
   id: z.string(),
+  /** The site it is for, such as api.contentful.com. */
   service: z.string(),
   label: z.string(),
   addedAt: z.string(),
@@ -144,7 +145,7 @@ export type Routine = z.infer<typeof routineSchema>;
 // ---------- approvals ----------
 
 /** What a card asks permission for. */
-export const cardActions = ["message", "spend", "deploy", "delete", "push", "create_agent", "crossing"] as const;
+export const cardActions = ["message", "spend", "deploy", "delete", "push", "create_agent", "crossing", "change"] as const;
 export const cardActionSchema = z.enum(cardActions);
 export type CardAction = (typeof cardActions)[number];
 
@@ -310,7 +311,7 @@ export type ConnectionKind = (typeof connectionKinds)[number];
 /** Name and one-line description of each kind of connection, for listing ones not yet added. */
 export const CONNECTION_KINDS: Record<ConnectionKind, { label: string; description: string }> = {
   gmail: { label: "Gmail", description: "Read, draft and send email" },
-  calendar: { label: "Google Calendar", description: "See and book time" },
+  calendar: { label: "Calendar", description: "See what is coming up. Google Calendar or any iCal address" },
   imap: { label: "Other mailbox", description: "Any email account, by IMAP" },
   github: { label: "GitHub", description: "Repositories, issues and pull requests" },
   drive: { label: "Google Drive", description: "Docs, sheets and files" },

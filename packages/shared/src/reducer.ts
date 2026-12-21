@@ -80,6 +80,9 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "connection_upsert":
         s = { ...s, connections: upsert(s.connections, ev.connection) };
         break;
+      case "connection_removed":
+        s = { ...s, connections: without(s.connections, ev.id) };
+        break;
       case "activity":
         s = { ...s, activity: [ev.entry, ...s.activity] };
         break;

@@ -14,7 +14,7 @@ import { BotTile } from "../common/BotTile";
 import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
-import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
+import { ConnectionsView } from "./ConnectionsView";
 import { SecuritySettings } from "../../auth/SecuritySettings";
 import { Dot, Select } from "../common/Select";
 
@@ -417,93 +417,6 @@ function ActivityView() {
         ))}
         {entries.length === 0 && <Empty>Nothing of this kind yet.</Empty>}
       </Panel>
-    </Page>
-  );
-}
-
-// ---------- connections ----------
-
-function usedBy(snap: Snapshot, grantedTo: string[]): string {
-  const projects = snap.projects.filter((p) => grantedTo.includes(p.id) && p.status !== "archived").length;
-  const agents = activeAgents(snap).filter((a) => grantedTo.includes(a.id)).length;
-  const parts = [
-    projects ? `${projects} ${projects === 1 ? "project" : "projects"}` : "",
-    agents ? `${agents} ${agents === 1 ? "agent" : "agents"}` : "",
-  ].filter(Boolean);
-  return parts.length ? `Used by ${parts.join(" and ")}` : "Not used by any project or agent";
-}
-
-function ConnectionsView() {
-  const snap = useSnapshot();
-  if (!snap) return <Loading />;
-  const available = connectionKinds.filter((kind) => !snap.connections.some((c) => c.kind === kind));
-  return (
-    <Page>
-      <ClaudeAccountPanel />
-      <SectionTitle>Accounts</SectionTitle>
-      <p className="mb-4 text-[12.5px] text-ink-soft">
-        Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab. Chats with
-        no project can use any account that is on.
-      </p>
-      {snap.connections.length > 0 && <Panel>
-        {snap.connections.map((connection) => {
-          const Icon = CONNECTION_ICONS[connection.kind];
-          return (
-            <div key={connection.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
-                <Icon className="h-3.5 w-3.5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">
-                  {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
-                </span>
-                <span className="block truncate text-[11.5px] text-ink-faint">
-                  {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off. Nothing can use it."}
-                </span>
-              </span>
-              <span
-                className={cn(
-                  "w-[88px] shrink-0 rounded-full px-2 py-0.5 text-center text-[11px] font-medium",
-                  connection.status === "connected" ? "bg-good-bg text-good-ink" : "bg-warn-bg text-warn-ink",
-                )}
-              >
-                {connection.status === "connected" ? "Connected" : "Sign in again"}
-              </span>
-              <Toggle
-                on={connection.enabled}
-                label={`${connection.label} enabled`}
-                onToggle={() => backend.setConnectionEnabled(connection.id, !connection.enabled)}
-              />
-            </div>
-          );
-        })}
-      </Panel>}
-      {available.length > 0 && (
-        <>
-          <SectionTitle>Not connected</SectionTitle>
-          <Panel>
-            {available.map((kind) => {
-              const Icon = CONNECTION_ICONS[kind];
-              const { label, description } = CONNECTION_KINDS[kind];
-              return (
-                <div key={kind} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-faint">
-                    <Icon className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium text-ink-soft">{label}</span>
-                    <span className="block truncate text-[11.5px] text-ink-faint">{description}</span>
-                  </span>
-                  <button onClick={() => backend.addConnection(kind)} className={cn(btnCls, "inline-flex shrink-0 items-center gap-1.5")}>
-                    <Plus className="h-3.5 w-3.5" />
-                    Add
-                  </button>
-                </div>
-              );
-            })}
-          </Panel>
-        </>
-      )}
     </Page>
   );
 }

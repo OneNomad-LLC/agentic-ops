@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import type { Duplex } from "node:stream";
+import type { Duplex, Readable, Writable } from "node:stream";
+import { finished } from "node:stream/promises";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import type { Store } from "../types";
 import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "./driver";
@@ -16,7 +17,10 @@ export interface CommandResult {
 }
 
 export interface CommandOptions extends ExecOptions {
-  input?: string | Buffer;
+  input?: string | Buffer | Readable;
+  /** Where the output goes, in place of the result. The command is stopped if it writes more than the limit. */
+  output?: Writable;
+  outputLimit?: number;
   signal?: AbortSignal;
 }
 
@@ -115,16 +119,27 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     return spec.name;
   }
 
-  async function exec(key: string, argv: string[], { input, signal, ...options }: CommandOptions = {}): Promise<CommandResult> {
+  async function exec(key: string, argv: string[], { input, output, outputLimit = Infinity, signal, ...options }: CommandOptions = {}): Promise<CommandResult> {
     const name = await ready(key);
     signal?.throwIfAborted();
     const child = driver.spawn(name, argv, options);
     const stdout = collect();
     const stderr = collect();
-    child.stdout?.on("data", stdout.add);
+    // A stream that breaks ends the command. Without a listener it would end the server.
+    if (input && typeof input !== "string" && !Buffer.isBuffer(input)) input.on("error", () => child.kill());
+    if (output) {
+      output.on("error", () => child.kill());
+      let written = 0;
+      child.stdout?.on("data", (chunk: Buffer) => {
+        written += chunk.length;
+        if (written > outputLimit) child.kill();
+      });
+      child.stdout?.pipe(output);
+    } else child.stdout?.on("data", stdout.add);
     child.stderr?.on("data", stderr.add);
     child.stdin?.on("error", () => {});
-    child.stdin?.end(input);
+    if (input && typeof input !== "string" && !Buffer.isBuffer(input)) input.pipe(child.stdin!);
+    else child.stdin?.end(input);
     const kill = () => void child.kill();
     signal?.addEventListener("abort", kill, { once: true });
     try {
@@ -133,6 +148,7 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
         child.once("close", (exit) => resolve(exit ?? 143));
       });
       signal?.throwIfAborted();
+      if (output && !output.writableFinished) await finished(output);
       return { code, stdout: stdout.read(), stderr: stderr.read().toString() };
     } finally {
       signal?.removeEventListener("abort", kill);

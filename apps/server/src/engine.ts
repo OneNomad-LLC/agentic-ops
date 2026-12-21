@@ -8,10 +8,11 @@ import { nid, nowIso, type Ops } from "./ops";
 import type { Cards } from "./cards";
 import type { Director } from "./director";
 import type { Runtime, Store } from "./types";
+import type { Vault } from "./vault";
 
 const FREEZE_LABELS = ["Paused", "Stopped", "Archived"];
 
-export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director): OpsBackend {
+export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault): OpsBackend {
   const { snap, emit, botById, projectById, directorName, family } = ops;
   const { setState, touch, record, post, eventMessage, showCard, ruleScope, settleThread, holdReason } = ops;
 
@@ -112,18 +113,15 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       }
     },
 
-    addProjectSecret(projectId, service, label) {
-      const project = projectById(projectId);
-      if (!project) return;
-      const secret = { id: nid("sec"), service, label, addedAt: nowIso() };
-      emit({ type: "project_upsert", project: { ...project, secrets: [...project.secrets, secret] } });
-      record("safety", "You", projectId, null, `Added the ${service} secret ${label} to ${project.name}`);
+    addProjectSecret() {
+      throw new Error("A secret comes in through its own route, with its value.");
     },
 
     removeProjectSecret(projectId, secretId) {
       const project = projectById(projectId);
       const secret = project?.secrets.find((s) => s.id === secretId);
       if (!project || !secret) return;
+      vault.remove(secretId);
       emit({ type: "project_upsert", project: { ...project, secrets: project.secrets.filter((s) => s.id !== secretId) } });
       record("safety", "You", projectId, null, `Removed the ${secret.service} secret ${secret.label} from ${project.name}`);
     },
@@ -237,21 +235,10 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     },
 
     addConnection(kind) {
+      // Anything with a password or key comes in through its own route, once it has been tried.
+      if (kind !== "browser" || snap().connections.some((c) => c.kind === kind)) return;
       const { label } = CONNECTION_KINDS[kind];
-      // Real sign-in to connected accounts is a later phase, so a new one waits on it.
-      const signedIn = kind === "browser";
-      emit({
-        type: "connection_upsert",
-        connection: {
-          id: nid("cn"),
-          kind,
-          label,
-          account: signedIn ? "built in" : "Not signed in yet",
-          status: signedIn ? "connected" : "needs_sign_in",
-          enabled: true,
-          grantedTo: [],
-        },
-      });
+      emit({ type: "connection_upsert", connection: { id: nid("cn"), kind, label, account: "built in", status: "connected", enabled: true, grantedTo: [] } });
       record("safety", "You", null, null, `Added ${label}`);
     },
 

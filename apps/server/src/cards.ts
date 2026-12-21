@@ -5,7 +5,7 @@ import { nid, nowIso, type Ops } from "./ops";
 
 const DAY = 24 * 3_600_000;
 
-export type EffectKind = "create_agent" | "crossing" | "send_email" | "push";
+export type EffectKind = "create_agent" | "crossing" | "send_email" | "call_service" | "use_server_tool" | "call_with_secret";
 
 /** Does what a card asks for, on the server. Gets the text the owner approved, and says what happened, for the bot. */
 export type Effect = (approved: string, data: never, card: Exclude<Card, { kind: "info" }>) => Promise<string> | string;

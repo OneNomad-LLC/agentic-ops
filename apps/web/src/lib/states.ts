@@ -30,6 +30,7 @@ export const ACTION_LABEL: Record<CardAction, string> = {
   push: "Protected branch",
   create_agent: "New agent",
   crossing: "Crossing",
+  change: "Change",
 };
 
 export const PRIORITY_LABEL: Record<Priority, string> = { high: "High", normal: "Normal", low: "Low" };

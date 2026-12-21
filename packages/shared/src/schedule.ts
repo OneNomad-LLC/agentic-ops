@@ -42,7 +42,7 @@ export function parseSchedule(words: string): Schedule | null {
 }
 
 /** Minutes the zone is ahead of UTC at that moment. */
-function offsetAt(time: number, timeZone: string): number {
+export function offsetAt(time: number, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hourCycle: "h23",

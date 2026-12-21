@@ -20,7 +20,7 @@ function localDriver(): SandboxDriver & { status: Map<string, string> } {
     spawn(name, argv) {
       const cwd = folders.get(name) ?? "/";
       const local = argv.map((arg) => arg.replaceAll("/workspace", cwd));
-      const command = local[0] === "ops-exec" ? ["bash", "-c", local[4] ?? ""] : local[0] === "bash" || local[0] === "head" ? local : ["true"];
+      const command = local[0] === "ops-exec" ? ["bash", "-c", local[4] ?? ""] : local[0] === "bash" || local[0] === "head" || local[0] === "git" ? local : ["true"];
       return spawn(command[0] ?? "true", command.slice(1), { cwd, stdio: "pipe" });
     },
     connect: () => {
@@ -50,18 +50,25 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
   const { emptySnapshot } = await import("../src/initial");
   const { createOps } = await import("../src/ops");
   const { createComputers } = await import("../src/sandbox/computers");
+  const { openVault } = await import("../src/vault");
   const { createWork } = await import("../src/work");
 
   const driver = localDriver();
   const store = openStore(db, emptySnapshot);
   const ops = createOps(store);
   const computers = createComputers(store, driver, dataDir);
-  let work = await createWork(store, ops, db, computers);
+  const vault = openVault(db, dataDir);
+  let work = await createWork(store, ops, db, computers, vault);
 
   return {
     dataDir,
     driver,
     ops,
+    computers,
+    vault,
+    get accounts() {
+      return work.accounts;
+    },
     get engine() {
       return work.engine;
     },
@@ -77,7 +84,7 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     },
     async restart() {
       await work.close();
-      work = await createWork(store, ops, db, computers);
+      work = await createWork(store, ops, db, computers, vault);
     },
     async close() {
       await work.close();

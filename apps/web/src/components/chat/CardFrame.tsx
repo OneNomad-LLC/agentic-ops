@@ -19,9 +19,7 @@ function DecidedChip({ card }: { card: Decidable }) {
   const good = card.status === "approved";
   const label =
     card.status === "approved"
-      ? card.kind === "draft_email"
-        ? "Sent"
-        : "Approved"
+      ? "Approved"
       : card.status === "rejected"
         ? "Rejected"
         : "Expired";
@@ -82,15 +80,19 @@ function Decision({ card, approveLabel }: { card: Decidable; approveLabel: strin
           aria-label="Edit before approving"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          rows={card.kind === "draft_email" ? 7 : 2}
+          rows={Math.min(14, Math.max(2, original.split("\n").length + 1))}
           className="mb-2 block w-full resize-none rounded-lg bg-canvas px-2.5 py-2 font-mono text-[12px] leading-relaxed outline-none focus:ring-1 focus:ring-accent"
         />
       )}
       <div className="flex items-center gap-2">
-        <label className="mr-auto flex cursor-pointer items-center gap-1.5 text-[11.5px] text-ink-soft">
-          <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} className="accent-[var(--color-accent)]" />
-          Always allow this
-        </label>
+        {card.action === "crossing" ? (
+          <span className="mr-auto" />
+        ) : (
+          <label title={`From now on, "${card.title}" goes ahead without asking`} className="mr-auto flex cursor-pointer items-center gap-1.5 text-[11.5px] text-ink-soft">
+            <input type="checkbox" checked={always} onChange={(e) => setAlways(e.target.checked)} className="accent-[var(--color-accent)]" />
+            Always allow this
+          </label>
+        )}
         {mode === "idle" ? (
           <button onClick={() => setMode("edit")} title="Edit before approving" className={cn(btnCls, "px-2")}>
             <Pencil className="h-3.5 w-3.5" />
@@ -176,6 +178,7 @@ export function CardFrame({ card, bots, wide = false }: { card: Card; bots: Bot[
           {card.status !== "pending" && <DecidedChip card={card} />}
         </div>
         <div className="space-y-1 px-4 py-3 text-[12.5px]">
+          {card.summary && <p className="mb-2 text-ink-soft">{card.summary}</p>}
           {(
             [
               ["From", card.from],
@@ -188,7 +191,7 @@ export function CardFrame({ card, bots, wide = false }: { card: Card; bots: Bot[
               <span className={label === "Subject" ? "font-medium" : "text-ink-soft"}>{value}</span>
             </div>
           ))}
-          <div className="mt-2 whitespace-pre-wrap rounded-lg bg-canvas px-3 py-2 leading-relaxed text-ink-soft">{card.body}</div>
+          <div className="mt-2 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg bg-canvas px-3 py-2 leading-relaxed text-ink-soft [overflow-wrap:anywhere]">{card.body}</div>
         </div>
         <Footnote card={card} bots={bots} />
         {card.status === "pending" && <Decision card={card} approveLabel="Send" />}
@@ -212,7 +215,7 @@ export function CardFrame({ card, bots, wide = false }: { card: Card; bots: Bot[
       </div>
       <div className="px-4 py-3 text-[13px] leading-relaxed">
         <p className="text-ink-soft">{card.summary}</p>
-        <code className="mt-2 block whitespace-pre-wrap rounded-lg bg-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-ink-soft">
+        <code className="mt-2 block max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg bg-canvas px-2.5 py-1.5 font-mono text-[11.5px] text-ink-soft [overflow-wrap:anywhere]">
           {card.payload}
         </code>
       </div>

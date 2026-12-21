@@ -1,0 +1,104 @@
+import { CONNECT_FORMS, CONNECTION_KINDS, type Bot, type Connection, type ConnectionKind } from "@agentic-ops/shared";
+import { ToolError } from "../bots/tools/tool";
+import { nid, type Ops } from "../ops";
+import type { Fields, Vault } from "../vault";
+import { checkApi, SERVICES } from "./api";
+import { checkCalendar } from "./calendar";
+import { checkMail } from "./mail";
+import { checkMcp } from "./mcp";
+
+export interface Account {
+  connection: Connection;
+  fields: Fields;
+}
+
+export interface Accounts {
+  /** Tries the details, and saves them only if they work. Throws with a reason fit to show. */
+  connect(kind: ConnectionKind, given: Fields, replaceId?: string): Promise<Connection>;
+  remove(id: string): void;
+  /** What this bot may use now. */
+  usableBy(bot: Bot): Connection[];
+  /** One of those by name, with what it takes to use it. */
+  open(bot: Bot, name: string, kinds?: ConnectionKind[]): Account;
+  /** The same by id, for something the owner has just approved. It must still be granted. */
+  reopen(bot: Bot, id: string): Account;
+}
+
+/** Accounts the owner has connected. Their details are read only here, at the moment they are used. */
+export function createAccounts(ops: Ops, vault: Vault): Accounts {
+  const { snap, emit } = ops;
+
+  function check(kind: ConnectionKind, fields: Fields): Promise<string> {
+    const service = SERVICES[kind];
+    if (service) return checkApi(service, fields);
+    if (kind === "gmail" || kind === "imap") return checkMail(fields);
+    if (kind === "calendar") return checkCalendar(fields);
+    if (kind === "mcp") return checkMcp(fields);
+    throw new Error("That cannot be connected yet.");
+  }
+
+  /** Granted to the bot's project or agent and switched on. Chats in no project may use everything that is on. */
+  const allows = (connection: Connection, bot: Bot) => {
+    if (bot.kind === "director" || !connection.enabled || connection.kind === "browser") return false;
+    const holder = bot.projectId ?? (bot.kind === "agent" ? bot.id : null);
+    return holder === null || connection.grantedTo.includes(holder);
+  };
+
+  function read(connection: Connection): Account {
+    const fields = vault.get(connection.id);
+    if (!fields) throw new ToolError(`${connection.label} is not signed in. The owner has to connect it again in Settings.`);
+    return { connection, fields };
+  }
+
+  const usableBy = (bot: Bot) => snap().connections.filter((connection) => allows(connection, bot));
+
+  return {
+    async connect(kind, given, replaceId) {
+      const form = CONNECT_FORMS[kind];
+      if (!form) throw new Error("That cannot be connected yet.");
+      const fields: Fields = {};
+      for (const { name, label, optional } of form.fields) {
+        const value = given[name]?.trim();
+        if (value) fields[name] = value;
+        else if (!optional) throw new Error(`${label} is missing.`);
+      }
+      // Google shows app passwords in groups of four with spaces.
+      if (kind === "gmail" && fields.password) fields.password = fields.password.replaceAll(" ", "");
+      const account = await check(kind, fields);
+      const before = snap().connections.find((entry) => entry.id === replaceId && entry.kind === kind);
+      const connection: Connection = {
+        id: before?.id ?? nid("cn"),
+        kind,
+        label: fields.name ?? (kind === "imap" ? "Mailbox" : CONNECTION_KINDS[kind].label),
+        account,
+        status: "connected",
+        enabled: before?.enabled ?? true,
+        grantedTo: before?.grantedTo ?? [],
+      };
+      vault.put(connection.id, fields);
+      emit({ type: "connection_upsert", connection });
+      ops.record("safety", "You", null, null, `${before ? "Signed in again to" : "Connected"} ${connection.label} (${account})`);
+      return connection;
+    },
+    remove(id) {
+      const connection = snap().connections.find((entry) => entry.id === id);
+      vault.remove(id);
+      if (!connection) return;
+      emit({ type: "connection_removed", id });
+      ops.record("safety", "You", null, null, `Removed ${connection.label} (${connection.account})`);
+    },
+    usableBy,
+    open(bot, name, kinds) {
+      const mine = usableBy(bot).filter((connection) => !kinds || kinds.includes(connection.kind));
+      const wanted = name.trim().toLowerCase();
+      const found = mine.find((c) => c.id === name) ?? mine.find((c) => c.label.toLowerCase() === wanted || c.account.toLowerCase() === wanted || c.kind === wanted);
+      if (!found) throw new ToolError(`You cannot use an account called "${name}". You can use: ${mine.map((c) => `${c.label} (${c.account})`).join(", ") || "none"}.`);
+      return read(found);
+    },
+    reopen(bot, id) {
+      const found = usableBy(bot).find((connection) => connection.id === id);
+      if (!found) throw new Error("That account is no longer available here.");
+      return read(found);
+    },
+  };
+}

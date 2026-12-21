@@ -46,6 +46,7 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("file_upsert"), file: fileEntrySchema }),
   removed("file_removed"),
   z.object({ type: z.literal("connection_upsert"), connection: connectionSchema }),
+  removed("connection_removed"),
   z.object({ type: z.literal("activity"), entry: activityEntrySchema }),
   z.object({ type: z.literal("director_log"), entry: directorLogEntrySchema }),
   z.object({ type: z.literal("director_settings"), settings: directorSettingsSchema }),

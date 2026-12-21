@@ -1,0 +1,200 @@
+import { useState } from "react";
+import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { CONNECT_FORMS, CONNECTION_KINDS, connectionKinds, type Connection, type ConnectionKind, type Snapshot } from "@agentic-ops/shared";
+import { ErrorText, Form } from "../../auth/fields";
+import { useAction } from "../../auth/useAction";
+import { useSnapshot } from "../../hooks/useSnapshot";
+import { activeAgents } from "../../lib/bots";
+import { cn } from "../../lib/cn";
+import { CONNECTION_ICONS } from "../../lib/icons";
+import { send } from "../../lib/server";
+import { backend, BACKEND_MODE } from "../../state/backend";
+import { Modal } from "../common/Modal";
+import { btnCls, btnPrimaryCls, inputCls, Panel, SectionTitle, Toggle } from "../common/ui";
+import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
+
+/** Several mailboxes or tool servers are normal. One of anything else is enough. */
+const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "mcp"];
+
+function usedBy(snap: Snapshot, grantedTo: string[]): string {
+  const projects = snap.projects.filter((p) => grantedTo.includes(p.id) && p.status !== "archived").length;
+  const agents = activeAgents(snap).filter((a) => grantedTo.includes(a.id)).length;
+  const parts = [
+    projects ? `${projects} ${projects === 1 ? "project" : "projects"}` : "",
+    agents ? `${agents} ${agents === 1 ? "agent" : "agents"}` : "",
+  ].filter(Boolean);
+  return parts.length ? `Used by ${parts.join(" and ")}` : "Not used by any project or agent";
+}
+
+interface Target {
+  kind: ConnectionKind;
+  /** Signs in again to this one, keeping who may use it. */
+  replace?: Connection;
+}
+
+function ConnectForm({ target: { kind, replace }, onDone }: { target: Target; onDone: () => void }) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const { busy, error, run } = useAction();
+  const form = CONNECT_FORMS[kind];
+  if (!form) return null;
+  const submit = () => void run(() => send("/api/connections", { kind, fields: values, replaceId: replace?.id }), onDone);
+  return (
+    <Form onSubmit={submit} className="space-y-3 p-5">
+      <p className="text-[12.5px] leading-relaxed text-ink-soft">
+        {form.help}{" "}
+        {form.link && (
+          <a href={form.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
+            Open that page <ExternalLink className="h-3 w-3" />
+          </a>
+        )}
+      </p>
+      {form.fields.map((field) => (
+        <label key={field.name} className="block text-[12px] text-ink-soft">
+          <span className="mb-1 block">{field.label}</span>
+          <input
+            className={inputCls}
+            required={!field.optional}
+            type={field.secret ? "password" : "text"}
+            autoComplete={field.secret ? "new-password" : "off"}
+            placeholder={field.placeholder}
+            value={values[field.name] ?? ""}
+            onChange={(e) => setValues((prev) => ({ ...prev, [field.name]: e.target.value }))}
+          />
+        </label>
+      ))}
+      <ErrorText>{error}</ErrorText>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onDone} className={btnCls}>
+          Cancel
+        </button>
+        <button type="submit" disabled={busy} className={btnPrimaryCls}>
+          {busy ? "Checking" : "Connect"}
+        </button>
+      </div>
+    </Form>
+  );
+}
+
+function ConnectionRow({ snap, connection, onSignIn }: { snap: Snapshot; connection: Connection; onSignIn: () => void }) {
+  const [removing, setRemoving] = useState(false);
+  const { busy, error, run } = useAction();
+  const Icon = CONNECTION_ICONS[connection.kind];
+  return (
+    <div className="border-b border-line px-4 py-3 last:border-b-0">
+      <div className="flex items-center gap-3">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium">
+            {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
+          </span>
+          <span className="block truncate text-[11.5px] text-ink-faint">
+            {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off. Nothing can use it."}
+          </span>
+        </span>
+        {removing ? (
+          <>
+            <button onClick={() => setRemoving(false)} className={btnCls}>
+              Keep
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => void run(() => send(`/api/connections/${connection.id}`, undefined, "DELETE"))}
+              className="rounded-lg bg-bad-bg px-3 py-1.5 text-[12.5px] font-medium text-bad-ink hover:brightness-95"
+            >
+              Remove
+            </button>
+          </>
+        ) : (
+          <>
+            {connection.status === "connected" ? (
+              <span className="shrink-0 rounded-full bg-good-bg px-2 py-0.5 text-[11px] font-medium text-good-ink">Connected</span>
+            ) : (
+              <button onClick={onSignIn} className={btnCls}>
+                Sign in again
+              </button>
+            )}
+            {BACKEND_MODE === "remote" && (
+              <button title="Remove" onClick={() => setRemoving(true)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <Toggle
+              on={connection.enabled}
+              label={`${connection.label} enabled`}
+              onToggle={() => backend.setConnectionEnabled(connection.id, !connection.enabled)}
+            />
+          </>
+        )}
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+export function ConnectionsView() {
+  const snap = useSnapshot();
+  const [target, setTarget] = useState<Target | null>(null);
+  if (!snap) return null;
+  const live = BACKEND_MODE === "remote";
+  const available = connectionKinds.filter(
+    (kind) => (!live || CONNECT_FORMS[kind]) && ((live && MANY.includes(kind)) || !snap.connections.some((c) => c.kind === kind)),
+  );
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-6">
+      <div className="mx-auto max-w-4xl">
+        <ClaudeAccountPanel />
+        <SectionTitle>Accounts</SectionTitle>
+        <p className="mb-4 text-[12.5px] text-ink-soft">
+          Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab. Chats with
+          no project can use any account that is on.
+        </p>
+        {snap.connections.length > 0 && (
+          <Panel>
+            {snap.connections.map((connection) => (
+              <ConnectionRow key={connection.id} snap={snap} connection={connection} onSignIn={() => setTarget({ kind: connection.kind, replace: connection })} />
+            ))}
+          </Panel>
+        )}
+        {available.length > 0 && (
+          <>
+            <SectionTitle>{live ? "Add an account" : "Not connected"}</SectionTitle>
+            <Panel>
+              {available.map((kind) => {
+                const Icon = CONNECTION_ICONS[kind];
+                const { label, description } = CONNECTION_KINDS[kind];
+                return (
+                  <div key={kind} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-faint">
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-ink-soft">{label}</span>
+                      <span className="block truncate text-[11.5px] text-ink-faint">{description}</span>
+                    </span>
+                    <button
+                      onClick={() => (live ? setTarget({ kind }) : backend.addConnection(kind))}
+                      className={cn(btnCls, "inline-flex shrink-0 items-center gap-1.5")}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </button>
+                  </div>
+                );
+              })}
+            </Panel>
+          </>
+        )}
+      </div>
+      <Modal
+        open={target !== null}
+        onOpenChange={(open) => !open && setTarget(null)}
+        title={target ? CONNECTION_KINDS[target.kind].label : ""}
+        className="z-[60]"
+      >
+        {target && <ConnectForm target={target} onDone={() => setTarget(null)} />}
+      </Modal>
+    </div>
+  );
+}

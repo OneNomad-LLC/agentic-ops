@@ -7,6 +7,10 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const model = await startModel(async ({ system, last, said }) => {
   await pause(700);
+  // "use TOOL {json}" makes the bot call that tool and then say what it got.
+  const [, tool, input] = /^use (\w+) (\{.*\})$/s.exec(last.trim()) ?? [];
+  if (tool && input) return { tool, input: JSON.parse(input) };
+  if (said.some((text) => text.startsWith("use "))) return { text: `Done. I got:\n\n${last.slice(0, 1500)}` };
   if (system.includes("You are a sub-chat.")) {
     const part = /page "(\w+)"/.exec(said[0] ?? "")?.[1] ?? "home";
     const steps = [

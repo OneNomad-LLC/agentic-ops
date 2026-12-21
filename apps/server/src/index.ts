@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { auth, hasOwner } from "./auth";
 import { createClaudeRoutes } from "./claude";
 import { config } from "./config";
+import { createConnectionRoutes } from "./connections/routes";
 import { db } from "./db";
 import { addFileRoutes } from "./files";
 import { emptySnapshot } from "./initial";
@@ -15,12 +16,14 @@ import { createDockerDriver } from "./sandbox/docker";
 import { addScreenRoutes, isScreenUpgrade, upgradeScreen } from "./screens";
 import { attachSocket } from "./socket";
 import { openStore } from "./store";
+import { openVault } from "./vault";
 import { createWork } from "./work";
 
 const store = openStore(db, emptySnapshot);
 const ops = createOps(store);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir);
-const { engine, runtime, close: closeWork } = await createWork(store, ops, db, computers);
+const vault = openVault(db, config.dataDir);
+const { engine, runtime, accounts, close: closeWork } = await createWork(store, ops, db, computers, vault);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -30,6 +33,7 @@ app.get("/api/setup", (c) =>
 app.get("/api/health", (c) => c.json({ ok: true }));
 const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), runtime.retry);
 app.route("/api/claude", claude.routes);
+app.route("/api/connections", createConnectionRoutes(ops, accounts, vault));
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);
 attachSocket(app, store, engine);

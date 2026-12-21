@@ -18,7 +18,7 @@ function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text
   if (message.author === "user") {
     return (
       <div className="flex justify-end px-5 py-1">
-        <div className="max-w-[70%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-[13.5px] leading-relaxed text-white">
+        <div className="max-w-[70%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-[13.5px] leading-relaxed text-white">
           {message.text}
         </div>
       </div>
