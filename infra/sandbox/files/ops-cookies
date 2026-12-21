@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Keeps the cookies of every browser in this sandbox the same, so a sign-in on one screen counts on all of them.
+
+One runs beside each browser and ends with it. They meet in a file that says, for each cookie, its value and the change
+that last touched it.
+"""
+import fcntl, json, os, sys, time, urllib.request
+import websocket
+
+port = int(sys.argv[1])
+home = os.path.expanduser("~/.browser")
+shared, ready = f"{home}/cookies.json", f"/tmp/ops-cookies-{port}"
+COPIED = ("name", "value", "path", "secure", "httpOnly", "sameSite", "priority", "sourceScheme", "sourcePort", "partitionKey")
+
+
+def connect():
+    for _ in range(300):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as reply:
+                return websocket.create_connection(json.load(reply)["webSocketDebuggerUrl"], timeout=20, suppress_origin=True)
+        except (OSError, websocket.WebSocketException):
+            time.sleep(0.1)
+    sys.exit("The browser did not start.")
+
+
+def call(method, **params):
+    call.count += 1
+    browser.send(json.dumps({"id": call.count, "method": method, "params": params}))
+    while True:
+        reply = json.loads(browser.recv())
+        if reply.get("id") == call.count:
+            return reply
+
+
+call.count = 0
+
+
+def key(cookie):
+    return json.dumps([cookie["name"], cookie["domain"], cookie["path"], cookie.get("partitionKey")])
+
+
+def same(a, b):
+    # A site that keeps moving the end date forward should not cause a change every time.
+    return a and b and a["value"] == b["value"] and abs(a["expires"] - b["expires"]) < 3600
+
+
+def put(cookie, gone=False):
+    given = {name: cookie[name] for name in COPIED if name in cookie}
+    if cookie["domain"].startswith("."):
+        given["domain"] = cookie["domain"]
+    else:
+        # Without a domain it stays with this one host, as it was.
+        host = cookie["domain"] if ":" not in cookie["domain"] else f"[{cookie['domain'].strip('[]')}]"
+        given["url"] = f"{'https' if cookie['secure'] else 'http'}://{host}{cookie['path']}"
+    if gone:
+        given["expires"] = 1
+    elif cookie["expires"] > 0:
+        given["expires"] = cookie["expires"]
+    call("Storage.setCookies", cookies=[given])
+
+
+def read():
+    return {key(cookie): cookie for cookie in call("Storage.getCookies")["result"]["cookies"]}
+
+
+def sync(known, seen):
+    """known: what this browser had last time, or None at the start. seen: the last change it has taken in."""
+    with open(f"{shared}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(shared) as file:
+                store = json.load(file)
+        except (OSError, ValueError):
+            store = {"last": 0, "cookies": {}}
+        mine, cookies, last = read(), store["cookies"], store["last"]
+        for name in {*mine, *(known or {})}:
+            now = mine.get(name)
+            # At the start, what the others agree on wins over what this browser remembers.
+            if name in cookies if known is None else same(now, known.get(name)) or now == known.get(name):
+                continue
+            store["last"] += 1
+            cookies[name] = {"change": store["last"], "cookie": now, "was": now or known[name]}
+        for name, entry in cookies.items():
+            if seen < entry["change"] <= last and not same(entry["cookie"], mine.get(name)):
+                if entry["cookie"] or name in mine:
+                    put(entry["cookie"] or entry["was"], gone=not entry["cookie"])
+        if store["last"] != last:
+            # Signs of cookies that went long ago are of no use to anyone.
+            store["cookies"] = {n: e for n, e in cookies.items() if e["cookie"] or e["change"] > store["last"] - 2000}
+            with open(os.open(f"{shared}.new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+                json.dump(store, file)
+            os.replace(f"{shared}.new", shared)
+        return read(), store["last"]
+
+
+browser = connect()
+known, seen = None, -1
+try:
+    while True:
+        known, seen = sync(known, seen)
+        open(ready, "w").close()
+        time.sleep(2)
+except (OSError, websocket.WebSocketException):
+    pass  # The browser was closed.

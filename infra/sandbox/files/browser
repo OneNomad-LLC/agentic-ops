@@ -1,9 +1,25 @@
 #!/bin/bash
-# Chromium can only draw on one display per profile, so each screen has its own.
-profile=$HOME/.browser/${OPS_SCREEN:-default}
+# Chromium can only draw on one display per profile, so each screen has its own. ops-cookies keeps their sign-ins the same.
+home=$HOME/.browser
+profile=$home/${OPS_SCREEN:-default}
+if [[ ! -d $profile ]]; then
+  # Some sites keep a sign-in in their own storage instead, so a new screen starts with what the last one had.
+  latest=$(ls -td "$home"/*/Default 2>/dev/null | head -1)
+  mkdir -p "$profile/Default"
+  [[ -n $latest ]] && cp -r "$latest/Local Storage" "$latest/IndexedDB" "$profile/Default/" 2>/dev/null
+  rm -f "$profile/Default/Local Storage/leveldb/LOCK" "$profile"/Default/IndexedDB/*/LOCK
+fi
 flags=(--user-data-dir="$profile" --no-first-run --password-store=basic --disable-gpu --start-maximized)
 # ops-page reads and drives pages through this port. It listens inside the sandbox only.
-[[ ${DISPLAY:-} =~ ^:([0-9]+) ]] && flags+=(--remote-debugging-port=$((9000 + BASH_REMATCH[1])))
+if [[ ${DISPLAY:-} =~ ^:([0-9]+) ]]; then
+  port=$((9000 + BASH_REMATCH[1]))
+  flags+=(--remote-debugging-port=$port)
+  # When a browser is already open here, Chromium only adds a window to it.
+  if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    rm -f "/tmp/ops-cookies-$port"
+    setsid ops-cookies "$port" >"/tmp/ops-cookies-$port.log" 2>&1 </dev/null &
+  fi
+fi
 # Chromium's own sandbox needs user namespaces, which neither Docker nor gVisor gives this user.
 # The container around it is the boundary, so everything in one sandbox is trusted equally.
 unshare -U true 2>/dev/null || flags+=(--no-sandbox --test-type)

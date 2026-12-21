@@ -32,7 +32,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 COPY files/xfconf/ /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/
 COPY files/chromium-policy.json /etc/chromium/policies/managed/agentic-ops.json
 COPY files/browser.desktop /usr/share/applications/browser.desktop
-COPY --chmod=755 files/ops-screen files/ops-exec files/ops-page files/browser /usr/local/bin/
+COPY --chmod=755 files/ops-screen files/ops-exec files/ops-page files/ops-cookies files/browser /usr/local/bin/
 RUN rm -f /usr/share/applications/chromium.desktop
 
 # The desktop app passes the number of the person who runs it, so that files in a linked folder stay theirs.

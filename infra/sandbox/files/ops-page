@@ -82,16 +82,17 @@ def pages():
         return None
 
 
-def ensure_browser(url=None):
+def ensure_browser():
     if pages():
-        return False
+        return
     env = {**os.environ, "DISPLAY": f":{display}"}
-    subprocess.Popen(["browser", url or "about:blank"], env=env, start_new_session=True,
+    subprocess.Popen(["browser", "about:blank"], env=env, start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):
         time.sleep(0.1)
-        if pages():
-            return True
+        # The sign-ins from other screens come before the first page.
+        if pages() and os.path.exists(f"/tmp/ops-cookies-{port}"):
+            return
     raise Problem("The browser did not start.")
 
 
@@ -151,13 +152,12 @@ class Page:
 def handle(request):
     action = request["action"]
     url = request.get("url")
-    fresh = ensure_browser(url if action == "open" else None)
+    ensure_browser()
     page = Page()
     if action == "open":
-        if not fresh:
-            failed = page.call("Page.navigate", url=url).get("errorText")
-            if failed and failed != "net::ERR_ABORTED":
-                raise Problem(f"The page did not load: {failed}")
+        failed = page.call("Page.navigate", url=url).get("errorText")
+        if failed and failed != "net::ERR_ABORTED":
+            raise Problem(f"The page did not load: {failed}")
     elif action == "back":
         page.run("history.back()")
     elif action == "click":
