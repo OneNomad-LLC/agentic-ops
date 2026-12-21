@@ -20,7 +20,7 @@ function localDriver(): SandboxDriver & { status: Map<string, string> } {
     run: async () => Buffer.from(""),
     spawn(name, argv) {
       const cwd = folders.get(name) ?? "/";
-      const local = argv.map((arg) => arg.replaceAll("/workspace", cwd));
+      const local = argv.map((arg) => arg.replaceAll("/home/agent", `${cwd}-home`).replace(/\/workspace(?!s)/g, () => cwd));
       const command = local[0] === "ops-exec" ? ["bash", "-c", local[4] ?? ""] : ["bash", "head", "git", "ls", "mkdir", "tar"].includes(local[0] ?? "") ? local : ["true"];
       return spawn(command[0] ?? "true", command.slice(1), { cwd, stdio: "pipe" });
     },

@@ -9,6 +9,7 @@ export const CALL_METHODS = [
   "sendMessage",
   "setGoal",
   "stopTurn",
+  "undoChanges",
   "decideCard",
   "removeRule",
   "createProject",

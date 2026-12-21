@@ -254,6 +254,9 @@ export const toolCallSchema = z.object({
 });
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
+export const fileChangeSchema = z.object({ path: z.string(), how: z.enum(["added", "changed", "deleted"]) });
+export type FileChange = z.infer<typeof fileChangeSchema>;
+
 /** threadId is the id of the bot whose conversation it is. */
 export const messageSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -289,6 +292,8 @@ export const messageSchema = z.discriminatedUnion("kind", [
     text: z.string(),
     tone: z.enum(["muted", "good", "warn"]),
     createdAt: z.string(),
+    /** The files a turn changed, which the owner can put back. */
+    changes: z.object({ files: z.array(fileChangeSchema), undone: z.boolean() }).optional(),
   }),
 ]);
 export type Message = z.infer<typeof messageSchema>;

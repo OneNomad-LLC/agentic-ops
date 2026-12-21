@@ -13,6 +13,7 @@ import { openQueue, type QueuedPart } from "./queue";
 import { pastOf, recap, SUMMARIZER, type History } from "./recap";
 import { carryOn, evidence, MAX_ROUNDS, MAX_STALLS, REVIEWER, verdictFrom, type Verdict } from "./review";
 import { deleteSession } from "./sessions";
+import { createSnapshots } from "./snapshots";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
 import { folderTools } from "./tools/folders";
@@ -67,7 +68,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
 
   const crew: Crew = { startSubchats, followUp, handOver: (bot, reason) => queue.saveHandover(bot.id, reason) };
   const instructions = createInstructions(computers);
-  const onComputer = computerTools(computers, instructions);
+  const snapshots = createSnapshots(ops, db, computers);
+  const onComputer = computerTools(computers, instructions, snapshots);
   const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...folderTools(ops, computers, bot), ...workTools(ops, crew, bot), ...extraTools(bot)];
   const toolServer = await startToolServer(ops.botById, toolsFor);
 
@@ -177,7 +179,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     if (queue.unfinished(bot.id) !== undefined) return true;
     const mail = queue.mail(bot.id);
     const splitting = ops.liveSubchats(bot.id).length > 0 || queue.parts().some((part) => part.chatId === bot.id);
-    return mail.some((entry) => entry.kind === "message" || !splitting);
+    return mail.some((entry) => entry.kind === "message" || (entry.kind === "report" && !splitting));
   }
 
   const isLimited = (key: string) => (limits.get(key)?.getTime() ?? 0) > Date.now();
@@ -333,6 +335,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     } finally {
       log.close();
       pass.revoke();
+      if (bot.kind !== "director") await snapshots.finish(bot.id).catch((error) => console.error("Could not see which files changed:", error));
       if (bot.kind !== "director") await recordFiles(ops, bot, computers, since).catch((error) => console.error("Could not list files:", error));
     }
   }
@@ -362,7 +365,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     const goal = bot?.goal;
     if (!bot || goal?.status !== "active") return end;
     const splitting = ops.liveSubchats(botId).length > 0 || queue.parts().some((part) => part.chatId === botId);
-    if (splitting || queue.handover(botId) || queue.asked(botId) || ops.awaitsOwner(botId) || queue.mail(botId).length > 0) return end;
+    if (splitting || queue.handover(botId) || queue.asked(botId) || ops.awaitsOwner(botId) || queue.mail(botId).some((entry) => entry.kind !== "note")) return end;
     ops.settleThread(botId);
     ops.setState(botId, "thinking", "Checking the result");
     const prompt = evidence(ops, history, bot, goal, end.text);
@@ -542,6 +545,29 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       void halt([botId]);
       finishSubchat(sub, { ok: false, report: "The owner stopped it." });
       pump();
+    },
+    async undo(messageId) {
+      const message = ops.snap().threads.find((entry) => entry.id === messageId);
+      const owner = message ? undefined : snapshots.ownerOf(messageId);
+      if (owner) ops.eventMessage(owner, "Those changes are too long ago to put back from here.", "warn");
+      if (message?.kind !== "event" || !message.changes || message.changes.undone) return;
+      const botId = message.threadId;
+      if (running.has(botId)) return ops.eventMessage(botId, "Files can be put back once it has stopped.", "warn");
+      try {
+        const done = await snapshots.undo(messageId);
+        if (!done) return ops.eventMessage(botId, "The copies of those files are gone.", "warn");
+        const { undone, kept } = done;
+        const list = (paths: string[]) => (paths.length > 5 ? `${paths.slice(0, 5).join(", ")} and ${paths.length - 5} more` : paths.join(", "));
+        ops.post({ ...message, changes: { ...message.changes, undone: true } });
+        if (undone.length) ops.eventMessage(botId, `Put back ${undone.length === 1 ? "1 file" : `${undone.length} files`}.`, "good");
+        if (kept.length) ops.eventMessage(botId, `Left as they are, because they have changed again since: ${list(kept)}.`, "warn");
+        if (undone.length) queue.addMail(botId, "note", `The owner has undone your changes to these files, so they are as they were before: ${undone.join(", ").slice(0, 4000)}`);
+        const bot = ops.botById(botId);
+        if (bot) await recordFiles(ops, bot, computers, new Date());
+      } catch (error) {
+        console.error(`Could not undo ${messageId}:`, error);
+        ops.eventMessage(botId, "The files could not be put back.", "warn");
+      }
     },
     async forget(botId) {
       const session = queue.session(botId)?.replace(SESSION_MARK, "");

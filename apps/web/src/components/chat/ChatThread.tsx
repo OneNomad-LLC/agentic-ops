@@ -70,7 +70,7 @@ export function ChatThread({ bot, messages: latest, cards, bots }: ChatThreadPro
         const authorId =
           message.kind === "text" || message.kind === "tool" || message.kind === "card" ? message.botId : null;
         const author = authorId ? bots.find((a) => a.id === authorId) : undefined;
-        return <MessageRow key={message.id} message={message} bot={author} cards={cards} bots={bots} />;
+        return <MessageRow key={message.id} message={message} bot={message.kind === "event" ? bot : author} cards={cards} bots={bots} />;
       })}
       {showStatus && (
         <div className="flex items-center gap-2.5 px-5 py-2">

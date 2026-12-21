@@ -79,6 +79,10 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       eventMessage(botId, "Stopped by you.", "warn");
     },
 
+    undoChanges(messageId) {
+      void runtime.undo(messageId);
+    },
+
     decideCard: cards.decide,
 
     removeRule(ruleId) {

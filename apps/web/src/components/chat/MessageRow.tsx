@@ -1,11 +1,17 @@
+import { useState } from "react";
 import type { Bot, Card, Message } from "@agentic-ops/shared";
+import { linkCls } from "../../auth/fields";
 import { cn } from "../../lib/cn";
 import { fmtClock } from "../../lib/time";
 import { Markdown } from "../common/Markdown";
 import { BotTile } from "../common/BotTile";
 import { ToolCallRow } from "./ToolCallRow";
 import { CardFrame } from "./CardFrame";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, FileDiff } from "lucide-react";
+import { backend } from "../../state/backend";
+import { btnCls, btnPrimaryCls } from "../common/ui";
+
+type FileChanges = NonNullable<Extract<Message, { kind: "event" }>["changes"]>;
 
 interface MessageRowProps {
   message: Message;
@@ -61,6 +67,60 @@ function EventMessage({ message }: { message: Extract<Message, { kind: "event" }
   );
 }
 
+const HOW = {
+  added: { label: "New", cls: "text-st-done" },
+  changed: { label: "Changed", cls: "text-ink-faint" },
+  deleted: { label: "Deleted", cls: "text-bad-ink" },
+} as const;
+
+/** The files a turn changed, with a way back. */
+function ChangesMessage({ message, changes, busy }: { message: Extract<Message, { kind: "event" }>; changes: FileChanges; busy: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  return (
+    <div className="px-5 py-1 pl-[58px]">
+      <div className="max-w-[576px] rounded-lg border border-line bg-panel text-[12px]">
+        <div className="flex items-center gap-2 px-3 py-1.5">
+          <FileDiff className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
+          <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-1 text-left text-ink-soft hover:text-ink">
+            {message.text}
+            {changes.undone && <span className="text-ink-faint">· undone</span>}
+            <ChevronDown className={cn("h-3.5 w-3.5 text-ink-faint transition-transform", open && "rotate-180")} />
+          </button>
+          {!changes.undone && !asking && (
+            <button disabled={busy} title={busy ? "Once it has stopped" : "Put these files back as they were"} onClick={() => (setAsking(true), setOpen(true))} className={cn(linkCls, "disabled:opacity-40")}>
+              Undo
+            </button>
+          )}
+        </div>
+        {open && (
+          <ul className="max-h-52 overflow-y-auto border-t border-line px-3 py-1.5">
+            {changes.files.map(({ path, how }) => (
+              <li key={path} className="flex gap-2 py-0.5">
+                <span className={cn("w-14 shrink-0", HOW[how].cls)}>{HOW[how].label}</span>
+                <span className="min-w-0 truncate font-mono text-[11.5px]" title={path}>
+                  {path}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {asking && !changes.undone && (
+          <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+            <span className="flex-1 text-ink-soft">Put these back as they were? Files that have changed again since are left alone, and so is anything git ignores.</span>
+            <button onClick={() => setAsking(false)} className={btnCls}>
+              Keep
+            </button>
+            <button onClick={() => (setAsking(false), backend.undoChanges(message.id))} className={btnPrimaryCls}>
+              Put back
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function MessageRow({ message, bot, cards, bots }: MessageRowProps) {
   switch (message.kind) {
     case "text":
@@ -81,6 +141,6 @@ export function MessageRow({ message, bot, cards, bots }: MessageRowProps) {
       );
     }
     case "event":
-      return <EventMessage message={message} />;
+      return message.changes ? <ChangesMessage message={message} changes={message.changes} busy={bot?.state === "thinking" || bot?.state === "working"} /> : <EventMessage message={message} />;
   }
 }

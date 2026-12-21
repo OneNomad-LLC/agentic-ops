@@ -96,6 +96,8 @@ export interface OpsBackend {
   /** Takes up a goal again that is waiting or stopped, or drops it. */
   setGoal(botId: string, action: "resume" | "clear"): void;
   stopTurn(botId: string): void;
+  /** Puts the files back as they were before the turn that this message sums up, but for those changed again since. */
+  undoChanges(messageId: string): void;
 
   decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;
   removeRule(ruleId: string): void;

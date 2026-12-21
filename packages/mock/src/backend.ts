@@ -989,6 +989,11 @@ export function createMockBackend(): OpsBackend {
       eventMessage(botId, "Stopped by you.", "warn");
     },
 
+    undoChanges(messageId) {
+      const message = snap.threads.find((entry) => entry.id === messageId);
+      if (message?.kind === "event" && message.changes) emit({ type: "message_upsert", message: { ...message, changes: { ...message.changes, undone: true } } });
+    },
+
     decideCard(cardId, decision, options: DecideCardOptions = {}) {
       const card = snap.cards.find((c) => c.id === cardId);
       if (!card || card.kind === "info" || card.status !== "pending") return;

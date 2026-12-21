@@ -1,8 +1,8 @@
 import type { Database } from "better-sqlite3";
 import type { SubchatPart } from "./tools/work";
 
-/** Reports wait until every sub-chat has finished. Anything else starts a turn as soon as the bot is free. */
-export type MailKind = "message" | "report";
+/** Reports wait until every sub-chat has finished. Notes wait for whatever comes next. A message starts a turn as soon as the bot is free. */
+export type MailKind = "message" | "report" | "note";
 
 interface Mail {
   id: number;
