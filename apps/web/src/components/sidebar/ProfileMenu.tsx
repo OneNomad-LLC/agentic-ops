@@ -53,7 +53,7 @@ function ProfileButton({ person, onSignOut }: { person: Person; onSignOut?: () =
           sideOffset={6}
           className="z-50 w-[var(--radix-dropdown-menu-trigger-width)] rounded-xl border border-line bg-panel p-1 shadow-xl"
         >
-          <DropdownMenu.Item className={menuItem} onSelect={() => setSettingsTab("agents")}>
+          <DropdownMenu.Item className={menuItem} onSelect={() => setSettingsTab("about")}>
             <Settings className="h-3.5 w-3.5" /> Settings
           </DropdownMenu.Item>
           {onSignOut && (

@@ -65,6 +65,11 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     dataDir,
     driver,
     ops,
+    store,
+    db,
+    get backups() {
+      return work.backups;
+    },
     computers,
     vault,
     get providers() {

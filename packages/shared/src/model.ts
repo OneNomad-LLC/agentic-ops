@@ -442,6 +442,19 @@ export const profileSchema = z.object({
 });
 export type Profile = z.infer<typeof profileSchema>;
 
+/** What is also sent to the owner by email, and from which connected mailbox. */
+export const notifySchema = z.object({
+  /** A connection of kind gmail or imap. Null sends nothing. */
+  accountId: z.string().nullable(),
+  /** Null sends to the mailbox's own address. */
+  to: z.string().nullable(),
+  cards: z.boolean(),
+  brief: z.boolean(),
+  /** When the daily brief is written, by the owner's clock, as HH:MM. */
+  briefAt: z.string(),
+});
+export type Notify = z.infer<typeof notifySchema>;
+
 export const workspaceSchema = z.object({
   /** Stop everything: nothing runs while true. */
   stopped: z.boolean(),
@@ -451,6 +464,7 @@ export const workspaceSchema = z.object({
   planShareLimitPct: z.number().nullable(),
   parkAfterIdleDays: z.number(),
   cardExpiryDays: z.number(),
+  notify: notifySchema,
   profile: profileSchema,
 });
 export type Workspace = z.infer<typeof workspaceSchema>;

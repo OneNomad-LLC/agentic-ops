@@ -4,6 +4,7 @@ import { createClaudeRuntime } from "./bots/runtime";
 import { acrossTools, routineTools } from "./bots/tools/across";
 import { directorTools } from "./bots/tools/director";
 import type { BotTool } from "./bots/tools/tool";
+import { createBackups, type Backups } from "./backups";
 import { createCards } from "./cards";
 import { createAccounts, type Accounts } from "./connections/accounts";
 import { connectionEffects, connectionTools } from "./connections/tools";
@@ -11,6 +12,7 @@ import { createCrossings, type Crossings } from "./crossings";
 import { createDirector } from "./director";
 import { createEngine } from "./engine";
 import { startKeeper } from "./keeper";
+import { createNotices } from "./notices";
 import type { Ops } from "./ops";
 import type { Computers } from "./sandbox/computers";
 import { createProviders, type Providers } from "./providers";
@@ -24,6 +26,7 @@ export interface Work {
   accounts: Accounts;
   providers: Providers;
   usage: Usage;
+  backups: Backups;
   close(): Promise<void>;
 }
 
@@ -57,15 +60,19 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   runtime.begin();
   void usage.refresh();
   director.reschedule();
-  const stopKeeper = startKeeper(ops, cards, runtime);
+  const notices = createNotices(store, ops, db, vault);
+  const backups = createBackups(ops, db, vault);
+  const stopKeeper = startKeeper(ops, cards, runtime, [notices.briefWhenDue, backups.runWhenDue]);
   return {
     engine,
     runtime,
     accounts,
     providers,
     usage,
+    backups,
     async close() {
       stopKeeper();
+      notices.close();
       director.close();
       usage.close();
       await runtime.close();

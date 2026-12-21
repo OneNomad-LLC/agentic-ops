@@ -9,7 +9,7 @@ export type AgentTab = (typeof AGENT_TABS)[number];
 export const CHAT_TABS = ["chat", "subchats", "files"] as const;
 export type ChatTab = (typeof CHAT_TABS)[number];
 
-export const SETTINGS_TABS = ["agents", "connections", "security", "usage", "activity", "appearance"] as const;
+export const SETTINGS_TABS = ["about", "agents", "connections", "notifications", "usage", "security", "backups", "activity", "appearance"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type View =

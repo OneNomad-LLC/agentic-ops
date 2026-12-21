@@ -37,10 +37,15 @@ export function openStore(db: Database, initial: () => Snapshot): Store {
     events.forEach((event, i) => insertEvent.run(seq + i + 1, at, JSON.stringify(event)));
   });
 
+  /** Fills in what has been added to the snapshot since it was saved. */
+  function upgrade(saved: Snapshot): Snapshot {
+    const fresh = initial();
+    return { ...fresh, ...saved, workspace: { ...fresh.workspace, ...saved.workspace }, templates: saved.templates.length ? saved.templates : fresh.templates };
+  }
+
   function load() {
     const checkpoint = db.prepare("SELECT seq, body FROM checkpoints ORDER BY seq DESC LIMIT 1").get() as Row | undefined;
-    // A list added to the snapshot since it was saved starts out empty.
-    snapshot = checkpoint ? { ...initial(), ...(JSON.parse(checkpoint.body) as Snapshot) } : initial();
+    snapshot = checkpoint ? upgrade(JSON.parse(checkpoint.body) as Snapshot) : initial();
     seq = checkpointSeq = checkpoint?.seq ?? 0;
     if (!checkpoint) writeCheckpoint();
     const later = db.prepare("SELECT seq, body FROM events WHERE seq > ? ORDER BY seq").all(seq) as Row[];

@@ -1,4 +1,4 @@
-import { DEFAULT_PING_MESSAGE, type Bot, type DirectorState, type Snapshot, type Workspace } from "@agentic-ops/shared";
+import { DEFAULT_PING_MESSAGE, type AgentTemplate, type Bot, type DirectorState, type Snapshot, type Workspace } from "@agentic-ops/shared";
 
 export const PALETTE = [
   "#7c83f5",
@@ -74,6 +74,45 @@ function defaultDirector(): DirectorState {
   };
 }
 
+const TEMPLATES: AgentTemplate[] = [
+  {
+    id: "tpl_assistant",
+    name: "Personal assistant",
+    title: "Personal assistant",
+    icon: "calendar",
+    model: "claude-sonnet-5-5",
+    instructions:
+      "Keep my inbox and calendar in order. Tell me what needs an answer and draft it in my style. Point out clashes and things I may have forgotten. Keep what you learn about people and plans in your notes.",
+  },
+  {
+    id: "tpl_finance",
+    name: "Finance advisor",
+    title: "Finance advisor",
+    icon: "wallet",
+    model: "claude-opus-5-5",
+    instructions:
+      "Watch what comes in and goes out, from the statements I upload and the accounts you can use. Report weekly: totals, what changed and what looks odd. Show your sums. Say when something is an estimate, and never present it as professional advice.",
+  },
+  {
+    id: "tpl_researcher",
+    name: "Researcher",
+    title: "Researcher",
+    icon: "search",
+    model: "claude-opus-5-5",
+    instructions:
+      "Answer questions from primary sources. Link every claim, say how sure you are, and point out where sources disagree. Start with the answer, then the evidence. Save reports as files in your folder.",
+  },
+  {
+    id: "tpl_marketing",
+    name: "Marketing lead",
+    title: "Marketing lead",
+    icon: "megaphone",
+    model: "claude-sonnet-5-5",
+    instructions:
+      "Plan and write posts, emails and pages. Ask what a campaign is meant to achieve before writing it. Keep a calendar of what is planned and what went out in your notes. Use only claims I can back up.",
+  },
+];
+
 function defaultWorkspace(): Workspace {
   return {
     stopped: false,
@@ -83,6 +122,7 @@ function defaultWorkspace(): Workspace {
     planShareLimitPct: 90,
     parkAfterIdleDays: 7,
     cardExpiryDays: 7,
+    notify: { accountId: null, to: null, cards: true, brief: true, briefAt: "07:30" },
     profile: {
       name: "",
       timeZone: "America/New_York",
@@ -98,7 +138,7 @@ export function emptySnapshot(): Snapshot {
     director: defaultDirector(),
     projects: [],
     bots: [directorBot()],
-    templates: [],
+    templates: TEMPLATES,
     workItems: [],
     routines: [],
     cards: [],

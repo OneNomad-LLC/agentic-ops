@@ -17,6 +17,7 @@ import { NewProjectModal, NewRoutineModal } from "./components/screens/CreateMod
 import { ComputerPanel } from "./components/computer/ComputerPanel";
 import { TakeoverModal } from "./components/computer/TakeoverModal";
 import { Boot } from "./Boot";
+import { useNotifications } from "./hooks/useNotifications";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,6 +30,7 @@ const queryClient = new QueryClient({
 
 function Shell() {
   const view = useUi((state) => state.view);
+  useNotifications();
 
   useEffect(() => {
     const stopEvents = backend.subscribe((events: OpsEvent[]) => {

@@ -219,7 +219,8 @@ test("an email is found, read, answered and sent only with the owner's words", {
     up = await checkMail(details("ann")).then(() => true, () => new Promise<false>((resolve) => setTimeout(() => resolve(false), 500)));
   }
   await assert.rejects(server.accounts.connect("imap", { ...details("me"), password: "wrong" }), /did not accept/);
-  await server.accounts.connect("imap", details("me"));
+  const mailbox = await server.accounts.connect("imap", details("me"));
+  server.engine.updateWorkspace({ notify: { ...server.snap().workspace.notify, accountId: mailbox.id } });
   await sendMail(details("ann"), { to: "me@example.com", subject: "Quote for the oven", text: "Can you do Friday?" });
 
   let step = 0;
@@ -238,6 +239,9 @@ test("an email is found, read, answered and sent only with the owner's words", {
   const chat = server.engine.startChat({ projectId: null, firstMessage: "Answer Ann" }).id;
   await server.until("the draft", () => pending().length === 1 && bot(chat).state === "waiting");
   assert.equal(await searchMail(details("ann"), {}), "No email matches.", "nothing is sent before approval");
+  let copy = "";
+  for (let tries = 0; !copy.includes("Needs you: Email to ann@example.com") && tries < 20; tries++) copy = await searchMail(details("me"), {});
+  assert.match(copy, /Needs you: Email to ann@example\.com/, "the owner hears about the card by email");
   server.engine.decideCard(pending()[0]!.id, "approved", { editedPayload: "Friday at ten works." });
   await server.until("it to be sent", () => server.said(chat).at(-1)?.includes("Sent to ann@example.com"));
   const got = await readMail(details("ann"), 1);

@@ -12,6 +12,7 @@
     "typecheck": "turbo run typecheck",
     "dev:mock": "pnpm --filter @agentic-ops/web dev:mock",
     "sandbox:build": "infra/sandbox/build.sh",
+    "restore": "pnpm --filter @agentic-ops/server restore",
     "test": "turbo run test"
   },
   "devDependencies": {

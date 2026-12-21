@@ -5,7 +5,7 @@ import type { Runtime } from "./types";
 const DAY = 24 * 3_600_000;
 
 /** Jobs that run by the clock and need no model: expired cards, quiet projects and routines that are due. */
-export function startKeeper(ops: Ops, cards: Cards, runtime: Runtime): () => void {
+export function startKeeper(ops: Ops, cards: Cards, runtime: Runtime, jobs: ((now: Date) => void)[] = []): () => void {
   function parkQuietProjects(now: Date) {
     const { projects, bots, workspace } = ops.snap();
     for (const project of projects) {
@@ -47,7 +47,7 @@ export function startKeeper(ops: Ops, cards: Cards, runtime: Runtime): () => voi
 
   const tick = () => {
     const now = new Date();
-    for (const job of [cards.expire, parkQuietProjects, runDueRoutines]) {
+    for (const job of [cards.expire, parkQuietProjects, runDueRoutines, ...jobs]) {
       try {
         job(now);
       } catch (error) {
