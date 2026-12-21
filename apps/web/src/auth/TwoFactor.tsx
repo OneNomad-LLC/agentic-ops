@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toDataURL } from "qrcode";
 import { btnCls, btnPrimaryCls, Panel, SectionTitle } from "../components/common/ui";
 import { authClient } from "./client";
-import { CodeField, ErrorText, Field, Form } from "./fields";
+import { CodeField, ErrorText, Form, PasswordField } from "./fields";
 import { useAction } from "./useAction";
 
 type Pending = "enable" | "disable" | "codes";
@@ -37,7 +37,7 @@ function PasswordForm({ submitLabel, busy, error, onSubmit, onCancel }: {
   const [password, setPassword] = useState("");
   return (
     <Form onSubmit={() => onSubmit(password)}>
-      <Field label="Your password" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+      <PasswordField label="Your password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
       <ErrorText>{error}</ErrorText>
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className={btnPrimaryCls}>

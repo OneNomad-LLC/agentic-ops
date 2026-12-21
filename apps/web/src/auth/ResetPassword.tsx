@@ -3,7 +3,7 @@ import { btnPrimaryCls } from "../components/common/ui";
 import { cn } from "../lib/cn";
 import { authClient, type Setup } from "./client";
 import { AuthCard } from "./AuthCard";
-import { ErrorText, Field, Form, linkCls } from "./fields";
+import { ErrorText, Field, Form, linkCls, NewPasswordFields } from "./fields";
 import { useAction } from "./useAction";
 
 const hintCls = "text-[12.5px] leading-relaxed text-ink-soft";
@@ -64,15 +64,7 @@ export function NewPassword({ token }: { token: string }) {
       ) : (
         <>
           <Form onSubmit={() => run(save, () => setDone(true))}>
-            <Field
-              label="New password (at least 12 characters)"
-              type="password"
-              autoComplete="new-password"
-              autoFocus
-              minLength={12}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <NewPasswordFields label="New password" autoFocus value={password} onChange={setPassword} />
             <ErrorText>{error}</ErrorText>
             <button type="submit" disabled={busy} className={cn(btnPrimaryCls, "w-full py-2")}>
               Save password

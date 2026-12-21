@@ -7,7 +7,7 @@ import { authClient, redirectError, type Setup } from "./client";
 import { SocialButtons } from "./SocialButtons";
 import { AuthCard } from "./AuthCard";
 import { CodeStep } from "./CodeStep";
-import { ErrorText, Field, Form, linkCls } from "./fields";
+import { ErrorText, Field, Form, linkCls, PasswordField } from "./fields";
 import { ForgotPassword } from "./ResetPassword";
 import { useAction } from "./useAction";
 
@@ -41,7 +41,7 @@ export function SignIn({ setup }: { setup: Setup }) {
       )}
       <Form onSubmit={signInWithPassword}>
         <Field label="Email" type="email" autoComplete="username webauthn" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordField label="Password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <ErrorText>{error ?? returnedError}</ErrorText>
         <button type="submit" disabled={busy} className={cn(btnPrimaryCls, "w-full py-2")}>
           Sign in
