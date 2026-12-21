@@ -52,6 +52,7 @@ app.route("/api/codex", codex.routes);
 const connections = createConnectionRoutes(ops, accounts, vault, providers, runtime.recheck);
 app.route("/api/connections", connections.routes);
 app.route("/api/models", connections.models);
+app.route("/api/sign-in-return", connections.back);
 app.route("/api/backups", createBackupRoutes(backups));
 app.route("/api/earlier", archive.routes);
 app.route("/api/voice", createVoiceRoutes());

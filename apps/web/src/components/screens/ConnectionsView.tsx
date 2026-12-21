@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, Plus, Trash2 } from "lucide-react";
 import {
   AI_PROVIDER_FORMS,
@@ -12,7 +12,7 @@ import {
   type ConnectionKind,
   type Snapshot,
 } from "@agentic-ops/shared";
-import { ErrorText, Form } from "../../auth/fields";
+import { ErrorText, Form, linkCls } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { activeAgents } from "../../lib/bots";
@@ -27,7 +27,7 @@ import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
 import { CodexAccountPanel } from "./CodexAccountPanel";
 
 /** Several mailboxes or tool servers are normal. One of anything else is enough. */
-const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "mcp"];
+const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "digitalocean", "cloudflare", "resend", "mcp"];
 
 function usedBy(snap: Snapshot, grantedTo: string[]): string {
   const projects = snap.projects.filter((p) => grantedTo.includes(p.id) && p.status !== "archived").length;
@@ -52,7 +52,77 @@ const accountTarget = (kind: ConnectionKind, replace?: Connection): Target | nul
   return form ? { title: CONNECTION_KINDS[kind].label, form, path: "/api/connections", body: { kind, replaceId: replace?.id } } : null;
 };
 
-function DetailsForm({ target: { form, path, body }, onDone }: { target: Target; onDone: () => void }) {
+/** Has the owner sign in on the service's own page, and waits for them to come back. */
+function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Target; onDone: () => void; onToken: () => void }) {
+  const server = body.kind === "mcp" && !body.replaceId;
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [begun, setBegun] = useState<{ id: string; link: string } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
+  useEffect(() => {
+    if (!begun) return;
+    const timer = setInterval(async () => {
+      const reply = await fetch(`/api/connections/login/${begun.id}`).catch(() => null);
+      const state = reply?.ok ? ((await reply.json()) as { waiting: boolean; problem?: string | null }) : null;
+      if (!state || state.waiting) return;
+      clearInterval(timer);
+      setBegun(null);
+      if (state.problem) setProblem(state.problem);
+      else onDone();
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [begun, onDone]);
+  const stop = () => {
+    if (begun) void send(`/api/connections/login/${begun.id}`, undefined, "DELETE");
+    onDone();
+  };
+  const begin = () => {
+    setProblem(null);
+    void run(
+      () => send<{ id: string; link: string }>("/api/connections/login", { ...body, fields: values }),
+      ({ data }) => setBegun(data ?? null),
+    );
+  };
+  return (
+    <Form onSubmit={begin} className="space-y-3 p-5">
+      <p className="text-[12.5px] leading-relaxed text-ink-soft">
+        {begun ? "Carry on in your browser. This closes by itself once you are signed in." : <>You sign in on {server ? "the server's" : `${title}'s`} own page, so your password never comes here. {form.login} Whatever a bot wants to change still asks you first.</>}
+      </p>
+      {server &&
+        !begun &&
+        form.fields.filter(({ secret }) => !secret).map((field) => (
+          <label key={field.name} className="block text-[12px] text-ink-soft">
+            <span className="mb-1 block">{field.label}</span>
+            <input className={inputCls} required autoComplete="off" placeholder={field.placeholder} value={values[field.name] ?? ""} onChange={(e) => setValues((prev) => ({ ...prev, [field.name]: e.target.value }))} />
+          </label>
+        ))}
+      <ErrorText>{error ?? problem}</ErrorText>
+      <div className="flex items-center justify-end gap-2">
+        {!begun && (
+          <button type="button" onClick={onToken} className={cn(linkCls, "mr-auto")}>
+            Use a token instead
+          </button>
+        )}
+        <button type="button" onClick={stop} className={btnCls}>
+          Cancel
+        </button>
+        {begun ? (
+          <a href={begun.link} target="_blank" rel="noreferrer" className={cn(btnPrimaryCls, "inline-flex items-center gap-1.5")}>
+            Open the sign-in page <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        ) : (
+          <button type="submit" disabled={busy} className={btnPrimaryCls}>
+            {busy ? "One moment" : "Sign in"}
+          </button>
+        )}
+      </div>
+    </Form>
+  );
+}
+
+function DetailsForm({ target, onDone }: { target: Target; onDone: () => void }) {
+  const { form, path, body } = target;
+  const [byToken, setByToken] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const { busy, error, run } = useAction();
   // In the desktop app, localhost is the computer it runs on. The server gets there through the app.
@@ -65,6 +135,7 @@ function DetailsForm({ target: { form, path, body }, onDone }: { target: Target;
     return send(path, { ...body, fields: { ...values, machine } });
   }
   const submit = () => void run(connect, onDone);
+  if (form.login && !byToken) return <SignIn target={target} onDone={onDone} onToken={() => setByToken(true)} />;
   return (
     <Form onSubmit={submit} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
@@ -212,6 +283,7 @@ function ConnectionRow({ snap, connection, onSignIn }: { snap: Snapshot; connect
 export function ConnectionsView() {
   const snap = useSnapshot();
   const [target, setTarget] = useState<Target | null>(null);
+  const close = useCallback(() => setTarget(null), []);
   if (!snap) return null;
   const live = BACKEND_MODE === "remote";
   const available = connectionKinds.filter(
@@ -271,7 +343,7 @@ export function ConnectionsView() {
         title={target?.title ?? ""}
         className="z-[60]"
       >
-        {target && <DetailsForm target={target} onDone={() => setTarget(null)} />}
+        {target && <DetailsForm target={target} onDone={close} />}
       </Modal>
     </div>
   );

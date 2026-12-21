@@ -5,8 +5,9 @@ import type { Fields, Vault } from "../vault";
 import { checkApi, SERVICES } from "./api";
 import { checkBank, claimBank } from "./bank";
 import { checkCalendar } from "./calendar";
+import { createLogins, LOGINS, type Logins } from "./logins";
 import { checkMail } from "./mail";
-import { checkMcp } from "./mcp";
+import { callTool, checkMcp } from "./mcp";
 
 export interface Account {
   connection: Connection;
@@ -16,26 +17,47 @@ export interface Account {
 export interface Accounts {
   /** Tries the details, and saves them only if they work. Throws with a reason fit to show. */
   connect(kind: ConnectionKind, given: Fields, replaceId?: string): Promise<Connection>;
+  /** Has the owner sign in to it, in place of giving details. Gives the page to send them to. */
+  signIn(kind: ConnectionKind, given: Fields, replaceId?: string): Promise<{ id: string; link: string }>;
+  logins: Logins;
+  /** What it takes to use this account now. A sign-in that is about to run out is renewed first. */
+  ready(account: Account): Promise<Fields>;
   remove(id: string): void;
   /** What this bot may use now. */
   usableBy(bot: Bot): Connection[];
   /** One of those by name, with what it takes to use it. */
-  open(bot: Bot, name: string, kinds?: ConnectionKind[]): Account;
+  open(bot: Bot, name: string, which?: ConnectionKind[] | ((connection: Connection) => boolean)): Account;
   /** The same by id, for something the owner has just approved. It must still be granted. */
   reopen(bot: Bot, id: string): Account;
 }
+
+/** Whether bots use this through the tools its server offers, and not through a web API. */
+export const hasTools = ({ kind, login }: Pick<Connection, "kind" | "login">) => kind === "mcp" || kind === "basecamp" || (kind === "porkbun" && login === true);
 
 /** Accounts the owner has connected. Their details are read only here, at the moment they are used. */
 export function createAccounts(ops: Ops, vault: Vault): Accounts {
   const { snap, emit } = ops;
 
+  const logins = createLogins(vault, (id) => {
+    const connection = snap().connections.find((entry) => entry.id === id);
+    if (connection) emit({ type: "connection_upsert", connection: { ...connection, status: "needs_sign_in" } });
+  });
+
+  /** Who a Cloudflare login is for. */
+  async function cloudflareName(fields: Fields): Promise<string> {
+    const [part] = await callTool({ ...fields, url: LOGINS.cloudflare!.server! }, "whoami", {});
+    const who = JSON.parse(part?.type === "text" ? part.text : "{}") as { email?: string; name?: string };
+    return who.email ?? who.name ?? "signed in";
+  }
+
   function check(kind: ConnectionKind, fields: Fields): Promise<string> {
+    if (kind === "cloudflare" && fields.login) return cloudflareName(fields);
+    if (hasTools({ kind, login: Boolean(fields.login) })) return checkMcp(fields);
     const service = SERVICES[kind];
     if (service) return checkApi(service, fields);
     if (kind === "gmail" || kind === "imap") return checkMail(fields);
     if (kind === "calendar") return checkCalendar(fields);
     if (kind === "bank") return checkBank(fields);
-    if (kind === "mcp") return checkMcp(fields);
     throw new Error("That cannot be connected yet.");
   }
 
@@ -54,7 +76,43 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
 
   const usableBy = (bot: Bot) => snap().connections.filter((connection) => allows(connection, bot));
 
+  /** Saves an account that works, new or in place of one that is there. */
+  async function save(kind: ConnectionKind, fields: Fields, replaceId?: string): Promise<Connection> {
+    const account = await check(kind, fields);
+    const before = snap().connections.find((entry) => entry.id === replaceId && entry.kind === kind);
+    const connection: Connection = {
+      id: before?.id ?? nid("cn"),
+      kind,
+      label: fields.name ?? (kind === "imap" ? "Mailbox" : CONNECTION_KINDS[kind].label),
+      account,
+      status: "connected",
+      ...(fields.login && { login: true }),
+      enabled: before?.enabled ?? true,
+      grantedTo: before?.grantedTo ?? [],
+    };
+    if (before) void logins.revoke(vault.get(before.id));
+    vault.put(connection.id, fields);
+    emit({ type: "connection_upsert", connection });
+    ops.record("safety", "You", null, null, `${before ? "Signed in again to" : "Connected"} ${connection.label} (${account})`);
+    return connection;
+  }
+
   return {
+    logins,
+    ready: ({ connection, fields }) => logins.fresh(connection.id, fields),
+    async signIn(kind, given, replaceId) {
+      const kept = replaceId ? (vault.get(replaceId) ?? {}) : {};
+      const name = given.name?.trim() || kept.name;
+      const url = given.url?.trim() || kept.url;
+      if (kind === "mcp") {
+        if (!name) throw new Error("Name is missing.");
+        if (!url || !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url) || !URL.canParse(url)) throw new Error("The address has to start with https://.");
+      }
+      const place = kind === "mcp" ? { server: url! } : LOGINS[kind];
+      if (!place) throw new Error("There is no login for that. Give it a token instead.");
+      const fields: Fields = kind === "mcp" ? { name: name!, url: url! } : place.server ? { url: place.server } : {};
+      return logins.begin(place, fields, (all) => save(kind, all, replaceId));
+    },
     async connect(kind, given, replaceId) {
       const form = CONNECT_FORMS[kind];
       if (!form) throw new Error("That cannot be connected yet.");
@@ -70,32 +128,21 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
         Object.assign(fields, await claimBank(fields.token ?? ""));
         delete fields.token;
       }
-      const account = await check(kind, fields);
-      const before = snap().connections.find((entry) => entry.id === replaceId && entry.kind === kind);
-      const connection: Connection = {
-        id: before?.id ?? nid("cn"),
-        kind,
-        label: fields.name ?? (kind === "imap" ? "Mailbox" : CONNECTION_KINDS[kind].label),
-        account,
-        status: "connected",
-        enabled: before?.enabled ?? true,
-        grantedTo: before?.grantedTo ?? [],
-      };
-      vault.put(connection.id, fields);
-      emit({ type: "connection_upsert", connection });
-      ops.record("safety", "You", null, null, `${before ? "Signed in again to" : "Connected"} ${connection.label} (${account})`);
-      return connection;
+      // The owner gives the address they know it by. Its tools are at a path of their own.
+      if (kind === "basecamp" && URL.canParse(fields.url ?? "")) fields.url = `${new URL(fields.url!).origin}/mcp`;
+      return save(kind, fields, replaceId);
     },
     remove(id) {
       const connection = snap().connections.find((entry) => entry.id === id);
+      void logins.revoke(vault.get(id));
       vault.remove(id);
       if (!connection) return;
       emit({ type: "connection_removed", id });
       ops.record("safety", "You", null, null, `Removed ${connection.label} (${connection.account})`);
     },
     usableBy,
-    open(bot, name, kinds) {
-      const mine = usableBy(bot).filter((connection) => !kinds || kinds.includes(connection.kind));
+    open(bot, name, which) {
+      const mine = usableBy(bot).filter((connection) => !which || (typeof which === "function" ? which(connection) : which.includes(connection.kind)));
       const wanted = name.trim().toLowerCase();
       const found = mine.find((c) => c.id === name) ?? mine.find((c) => c.label.toLowerCase() === wanted || c.account.toLowerCase() === wanted || c.kind === wanted);
       if (!found) throw new ToolError(`You cannot use an account called "${name}". You can use: ${mine.map((c) => `${c.label} (${c.account})`).join(", ") || "none"}.`);

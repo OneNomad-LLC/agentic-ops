@@ -5,8 +5,8 @@ import type { Cards, Effect, EffectKind } from "../cards";
 import { short, type Ops } from "../ops";
 import type { Computers } from "../sandbox/computers";
 import type { Vault } from "../vault";
-import type { Accounts } from "./accounts";
-import { addressOf, callApi, onlyReads, SERVICES, type ApiCall } from "./api";
+import { hasTools, type Accounts } from "./accounts";
+import { addressOf, callApi, onlyReads, reach, SERVICES, type ApiCall } from "./api";
 import { inWorkspace } from "../bots/tools/computer";
 import { balances, MAX_DAYS, transactions } from "./bank";
 import { listEvents } from "./calendar";
@@ -31,6 +31,9 @@ async function save(computers: Computers, bot: Bot, path: string, content: Buffe
   if (code !== 0) throw new ToolError(`Could not save it: ${stderr.trim()}`);
   return `Saved ${content.length} bytes to ${path}.`;
 }
+
+/** Tools of a registrar that may cost the owner money. */
+const spends = (kind: ConnectionKind, tool: string) => kind === "porkbun" && /register|renew|transfer|buy|purchase|top_?up|create_(domain|hosting|mailbox)/i.test(tool);
 
 /** A web request as it is shown on a card, and read back from it once the owner has approved or changed it. */
 const writeCall = (call: ApiCall) => `${call.method} ${call.path}${call.body ? `\n\n${call.body}` : ""}`;
@@ -162,7 +165,7 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
     );
   }
 
-  const services = usable.filter((connection) => SERVICES[connection.kind]);
+  const services = usable.filter((connection) => SERVICES[connection.kind] && !hasTools(connection));
   if (services.length > 0) {
     tools.push(
       defineTool({
@@ -178,7 +181,8 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
         },
         view: ({ account: name, method, path }) => ({ name: "web", summary: `${name}: ${method} ${short(path, 90)}` }),
         async run(asker, { account: name, method, path, body, save_as, why }, signal) {
-          const { connection, fields } = accounts.open(asker, name);
+          const opened = accounts.open(asker, name, (entry) => !hasTools(entry));
+          const { connection } = opened;
           const service = SERVICES[connection.kind];
           if (!service) throw new ToolError(`${connection.label} is not used this way.`);
           try {
@@ -189,7 +193,7 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
           }
           const call: ApiCall = { method, path, ...(body ? { body } : {}) };
           if (onlyReads(service, call)) {
-            const { ok, status, text, bytes } = await callApi(service, fields, call);
+            const { ok, status, text, bytes } = await reach(connection.kind, await accounts.ready(opened), call);
             if (!ok) throw new ToolError(`${status}: ${clip(text)}`);
             return save_as ? save(computers, asker, save_as, bytes, signal) : clip(text);
           }
@@ -261,15 +265,16 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
     );
   }
 
-  if (has(["mcp"])) {
+  const servers = usable.filter(hasTools);
+  if (servers.length > 0) {
     tools.push(
       defineTool({
         name: "list_server_tools",
-        description: `See what a connected tool server can do. Servers: ${list(["mcp"])}`,
+        description: `See what a connected tool server can do. Servers: ${servers.map((c) => `${c.label} (${c.account})`).join(", ")}`,
         input: { account },
         view: ({ account: name }) => ({ name: "tools", summary: `Looked at what ${name} can do` }),
         async run(asker, { account: name }) {
-          const found = await listTools(accounts.open(asker, name, ["mcp"]).fields);
+          const found = await listTools(await accounts.ready(accounts.open(asker, name, hasTools)));
           return clip(found.map((tool) => `## ${tool.name}${tool.annotations?.readOnlyHint ? "" : " (asks the owner)"}\n${tool.description ?? ""}\nInput: ${JSON.stringify(tool.inputSchema)}`).join("\n\n")) || "It has no tools.";
         },
       }),
@@ -279,18 +284,20 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
         input: { account, tool: z.string().min(1).max(200), input: z.record(z.string(), z.unknown()).default({}), why: z.string().max(300).optional().describe("One sentence for the owner") },
         view: ({ account: name, tool }) => ({ name: "tools", summary: `${name}: ${tool}` }),
         async run(asker, { account: name, tool, input, why }): Promise<string | ToolContent[]> {
-          const { connection, fields } = accounts.open(asker, name, ["mcp"]);
+          const opened = accounts.open(asker, name, hasTools);
+          const { connection } = opened;
+          const fields = await accounts.ready(opened);
           const known = (await listTools(fields)).find((entry) => entry.name === tool);
           if (!known) throw new ToolError(`${connection.label} has no tool called ${tool}.`);
           if (known.annotations?.readOnlyHint) return callTool(fields, tool, input);
           return cards.ask({
             kind: "approval",
             asker,
-            action: known.annotations?.destructiveHint ? "delete" : "change",
+            action: spends(connection.kind, tool) ? "spend" : known.annotations?.destructiveHint ? "delete" : "change",
             title: `${connection.label} (${connection.account}): ${tool}`,
             summary: why ?? short(known.description ?? "Uses a tool on a server you connected.", 200),
             payload: JSON.stringify(input, null, 2),
-            risk: known.annotations?.destructiveHint ? "high" : "medium",
+            risk: known.annotations?.destructiveHint || spends(connection.kind, tool) ? "high" : "medium",
             effect: { kind: "use_server_tool", data: { botId: asker.id, connectionId: connection.id, tool } },
           });
         },
@@ -366,13 +373,14 @@ export function connectionEffects({ ops, vault, accounts }: ConnectionDeps): Rec
     send_email: (body, data: Data & { to: string; subject: string; inReplyTo?: string }) =>
       sendMail(open(data).fields, { to: data.to, subject: data.subject, text: body, inReplyTo: data.inReplyTo }),
     async call_service(text, data: Data) {
-      const { connection, fields } = open(data);
-      const { ok, status, text: reply } = await callApi(SERVICES[connection.kind]!, fields, readCall(text));
+      const opened = open(data);
+      const { connection } = opened;
+      const { ok, status, text: reply } = await reach(connection.kind, await accounts.ready(opened), readCall(text));
       if (!ok) throw new Error(`${connection.label} answered ${status}: ${short(reply, 1000)}`);
       return `${connection.label} answered ${status}: ${short(reply, 4000)}`;
     },
     async use_server_tool(text, data: Data & { tool: string }) {
-      const result = await callTool(open(data).fields, data.tool, JSON.parse(text) as Record<string, unknown>);
+      const result = await callTool(await accounts.ready(open(data)), data.tool, JSON.parse(text) as Record<string, unknown>);
       return short(result.map((part) => (part.type === "text" ? part.text : "[image]")).join("\n"), 8000);
     },
     async call_with_secret(text, data: { secretId: string; projectId: string; headers: Record<string, string> }) {

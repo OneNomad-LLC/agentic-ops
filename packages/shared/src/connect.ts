@@ -13,6 +13,8 @@ export interface ConnectForm {
   help: string;
   link?: string;
   fields: ConnectField[];
+  /** Set where the owner can sign in, in place of filling this in. What the sign-in page will ask of them. */
+  login?: string;
 }
 
 const token = (label: string, placeholder?: string): ConnectField => ({ name: "token", label, secret: true, placeholder });
@@ -57,6 +59,7 @@ export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
   },
   vercel: { help: "Create a token with the scope of the team bots may use.", link: "https://vercel.com/account/settings/tokens", fields: [token("Access token")] },
   cloudflare: {
+    login: "On Cloudflare's page you choose what bots may see and change.",
     help: "Create a token with only the permissions bots need.",
     link: "https://dash.cloudflare.com/profile/api-tokens",
     fields: [token("API token")],
@@ -71,8 +74,33 @@ export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
     link: "https://beta-bridge.simplefin.org/simplefin/create",
     fields: [token("SimpleFIN token")],
   },
-  digitalocean: { help: "Create a token with only the scopes bots need.", link: "https://cloud.digitalocean.com/account/api/tokens", fields: [token("API token")] },
+  digitalocean: {
+    login: "On DigitalOcean's page you choose the team, and under Manage permissions what bots may do.",
+    help: "Create a token with only the scopes bots need.",
+    link: "https://cloud.digitalocean.com/account/api/tokens",
+    fields: [token("API token")],
+  },
+  porkbun: {
+    login: "It covers your whole Porkbun account.",
+    help: "Create an API key. API access also has to be on for each domain bots may work with, under its details.",
+    link: "https://porkbun.com/account/api",
+    fields: [
+      { name: "key", label: "API key", secret: true, placeholder: "pk1_..." },
+      { name: "token", label: "Secret key", secret: true, placeholder: "sk1_..." },
+    ],
+  },
+  resend: {
+    login: "It gives full access. For sending only, use an API key instead.",
+    help: "Create an API key. One with sending access only is enough for sending.",
+    link: "https://resend.com/api-keys",
+    fields: [token("API key", "re_...")],
+  },
+  basecamp: {
+    help: "Use a token from your Basecamp. Tools that change something ask you first.",
+    fields: [{ name: "url", label: "Address of your Basecamp", placeholder: "https://basecamp.example.com" }, token("Token")],
+  },
   mcp: {
+    login: "Works with tool servers that have a sign-in page.",
     help: "Any MCP server this server can reach over HTTPS. Tools that change something ask you first.",
     fields: [
       { name: "name", label: "Name", placeholder: "Contentful" },

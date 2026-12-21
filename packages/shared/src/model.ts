@@ -338,6 +338,9 @@ export const connectionKinds = [
   "vercel",
   "cloudflare",
   "digitalocean",
+  "porkbun",
+  "resend",
+  "basecamp",
   "bank",
   "browser",
   "mcp",
@@ -356,6 +359,9 @@ export const CONNECTION_KINDS: Record<ConnectionKind, { label: string; descripti
   vercel: { label: "Vercel", description: "Deploys and previews" },
   cloudflare: { label: "Cloudflare", description: "DNS, workers and pages" },
   digitalocean: { label: "DigitalOcean", description: "Droplets and apps" },
+  porkbun: { label: "Porkbun", description: "Domains and their DNS" },
+  resend: { label: "Resend", description: "Sending email from your domains" },
+  basecamp: { label: "Nomad Basecamp", description: "Your own Basecamp, through its tools" },
   bank: { label: "Bank accounts", description: "Balances and transactions, read only" },
   browser: { label: "Web browsing and search", description: "Search and drive a browser on any site" },
   mcp: { label: "Tool server", description: "Your own MCP server" },
@@ -369,6 +375,8 @@ export const connectionSchema = z.object({
   label: z.string(),
   account: z.string(),
   status: z.enum(["connected", "needs_sign_in"]),
+  /** Whether the owner signed in to it, in place of giving a token. */
+  login: z.boolean().optional(),
   /** Off means nothing uses it. Grants are kept for when it is switched back on. */
   enabled: z.boolean(),
   /** Project ids and agent ids. Chats with no project use every enabled connection. */

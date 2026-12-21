@@ -397,3 +397,172 @@ test("bank data is claimed once, filtered, and not asked for more than the bridg
   }, /too often today/);
   assert.ok(asked <= 20);
 });
+
+/** A tool server whose owner has to sign in, with everything a login needs in one place. */
+async function signInServer() {
+  const seen = { registered: [] as Record<string, unknown>[], refreshed: 0, revoked: [] as string[], good: "", ran: [] as string[] };
+  const { createHash } = await import("node:crypto");
+  let challenge = "";
+  let count = 0;
+  let refresh = "";
+  let lasts = 3600;
+  let base = "";
+  const tokens = () => ({ access_token: (seen.good = `access-${(count += 1)}`), refresh_token: (refresh = `refresh-${count}`), token_type: "Bearer", expires_in: lasts });
+  base = await listen(async (request, response) => {
+    const url = new URL(request.url ?? "/", base);
+    const reply = (status: number, body: unknown) => void response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) return reply(200, { resource: `${base}/mcp`, authorization_servers: [base] });
+    if (url.pathname.startsWith("/.well-known/oauth-authorization-server"))
+      return reply(200, { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, registration_endpoint: `${base}/register`, revocation_endpoint: `${base}/revoke`, response_types_supported: ["code"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] });
+    if (url.pathname === "/register") {
+      const client = JSON.parse(await bodyOf(request)) as Record<string, unknown>;
+      seen.registered.push(client);
+      return reply(201, { ...client, client_id: "app-1" });
+    }
+    if (url.pathname === "/revoke") return seen.revoked.push(new URLSearchParams(await bodyOf(request)).get("token") ?? ""), reply(200, {});
+    if (url.pathname === "/token") {
+      const form = new URLSearchParams(await bodyOf(request));
+      if (form.get("grant_type") === "refresh_token") {
+        if (form.get("refresh_token") !== refresh) return reply(400, { error: "invalid_grant" });
+        seen.refreshed += 1;
+        // Long enough for two calls at once to ask for the same thing.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return reply(200, tokens());
+      }
+      const fits = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url") === challenge;
+      return form.get("code") === "code-1" && fits ? reply(200, tokens()) : reply(400, { error: "invalid_grant" });
+    }
+    if (request.headers.authorization !== `Bearer ${seen.good}`) return reply(401, {});
+    const mcp = new McpServer({ name: "test", version: "1.0.0" });
+    mcp.registerTool("read_entry", { description: "Reads", inputSchema: { id: z.string() }, annotations: { readOnlyHint: true } }, ({ id }) => (seen.ran.push(id), { content: [{ type: "text", text: `read ${id}` }] }));
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    await mcp.connect(transport as Parameters<typeof mcp.connect>[0]);
+    await transport.handleRequest(request, response);
+  });
+  return {
+    seen,
+    base,
+    /** What the owner's approval sends back. */
+    approve(link: string) {
+      const asked = new URL(link);
+      challenge = asked.searchParams.get("code_challenge") ?? "";
+      return { state: asked.searchParams.get("state") ?? "", code: "code-1" };
+    },
+    lasting: (seconds: number) => void (lasts = seconds),
+    forget: () => void (refresh = "gone"),
+  };
+}
+
+test("the owner can sign in to a service, and stays signed in", async () => {
+  const { seen, base, approve, lasting, forget } = await signInServer();
+  const { logins } = server.accounts;
+  await assert.rejects(server.accounts.signIn("mcp", { name: "Shop", url: "http://example.com/mcp" }), /has to start with https/);
+  await assert.rejects(server.accounts.signIn("github", {}), /There is no login/);
+
+  const first = await server.accounts.signIn("mcp", { name: "Shop", url: `${base}/mcp` });
+  const asked = new URL(first.link).searchParams;
+  assert.deepEqual(seen.registered[0]!.redirect_uris, ["http://localhost:5173/api/sign-in-return"]);
+  assert.equal(asked.get("code_challenge_method"), "S256");
+  assert.equal(asked.get("resource"), `${base}/mcp`);
+  assert.deepEqual(logins.state(first.id), { waiting: true });
+  assert.deepEqual(logins.state("unknown"), { waiting: false, problem: "That sign-in has ended. Start again." });
+  assert.match((await logins.finish({ state: "made-up", code: "code-1" }))!, /has ended/);
+  assert.match((await logins.finish({ state: first.id, error: "access_denied" }))!, /did not allow/);
+  assert.match((await logins.finish(approve(first.link)))!, /has ended/, "each one is good for one answer");
+
+  const wrong = await server.accounts.signIn("mcp", { name: "Shop", url: `${base}/mcp` });
+  assert.match((await logins.finish({ ...approve(wrong.link), iss: "https://elsewhere.example" }))!, /somewhere else/);
+  assert.ok(!server.snap().connections.some(({ label }) => label === "Shop"));
+
+  lasting(30);
+  const second = await server.accounts.signIn("mcp", { name: "Shop", url: `${base}/mcp` });
+  const finished = logins.finish(approve(second.link));
+  assert.deepEqual(logins.state(second.id), { waiting: true }, "not over until the account is saved");
+  assert.equal(await finished, null);
+  assert.deepEqual(logins.state(second.id), { waiting: false, problem: null });
+  const saved = () => server.snap().connections.find(({ label }) => label === "Shop")!;
+  assert.equal(saved().login, true);
+  assert.ok(!JSON.stringify(server.snap()).includes("access-") && !JSON.stringify(server.snap()).includes("refresh-"));
+
+  // It runs out within the margin, so it is renewed first, and once for both.
+  lasting(3600);
+  answer = () => ({ text: "Hi" });
+  const asker = bot(server.engine.startChat({ projectId: null, firstMessage: "Hello" }).id);
+  // Its reply has to be over, or it would take the tool call meant for the next chat.
+  await server.until("the reply", () => server.said(asker.id).includes("Hi"));
+  const opened = () => server.accounts.open(asker, "Shop");
+  const [one, two] = await Promise.all([server.accounts.ready(opened()), server.accounts.ready(opened())]);
+  assert.equal(seen.refreshed, 1);
+  assert.equal(one.token, seen.good);
+  assert.equal(two.token, seen.good);
+  assert.equal((await server.accounts.ready(opened())).token, seen.good);
+  useTool("use_server_tool", { account: "Shop", tool: "read_entry", input: { id: "9" } });
+  const chat = server.engine.startChat({ projectId: null, firstMessage: "Read 9" }).id;
+  await server.until("the read", () => server.said(chat).at(-1)?.includes("read 9"));
+
+  // Taken back on the service's side.
+  const fields = server.vault.get(saved().id)!;
+  server.vault.put(saved().id, { ...fields, login: JSON.stringify({ ...JSON.parse(fields.login!), until: 1 }) });
+  forget();
+  await assert.rejects(server.accounts.ready(opened()), /has to sign in again/);
+  assert.equal(saved().status, "needs_sign_in");
+  const { id } = saved();
+  const again = await server.accounts.signIn("mcp", {}, id);
+  assert.equal(await logins.finish(approve(again.link)), null);
+  assert.equal(saved().id, id);
+  assert.equal(saved().status, "connected");
+  server.accounts.remove(id);
+  await server.until("the service to be told", () => seen.revoked.length === 2);
+});
+
+test("a Cloudflare login goes through its tool server, with the same approvals", async () => {
+  const { reach, SERVICES } = await import("../src/connections/api");
+  const { LOGINS } = await import("../src/connections/logins");
+  const code: string[] = [];
+  const url = await listen(async (request, response) => {
+    const mcp = new McpServer({ name: "test", version: "1.0.0" });
+    mcp.registerTool("execute", { inputSchema: { code: z.string(), truncate: z.boolean() } }, async (input) => {
+      code.push(input.code);
+      const cloudflare = { request: async (call: unknown) => call };
+      return { content: [{ type: "text", text: JSON.stringify(await new Function("cloudflare", `return (${input.code})()`)(cloudflare)) }] };
+    });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    await mcp.connect(transport as Parameters<typeof mcp.connect>[0]);
+    await transport.handleRequest(request, response);
+  });
+  assert.equal(LOGINS.cloudflare!.server, "https://mcp.cloudflare.com/mcp");
+  const { callCloudflare } = await import("../src/connections/api");
+  const call = { method: "POST", path: '/zones/1/dns_records?a="`${1}', body: '{"name":"x`${process.exit()}"}' };
+  const { ok, text } = await callCloudflare({ token: "t", login: "{}" }, call, `${url}/mcp`);
+  assert.ok(ok);
+  assert.deepEqual(JSON.parse(text), { method: "POST", path: call.path, body: JSON.parse(call.body) });
+  await assert.rejects(callCloudflare({ token: "t" }, { method: "GET", path: "/../../../user" }, `${url}/mcp`), /outside the service/);
+  assert.equal(code.length, 1);
+  assert.equal(typeof reach, "function");
+  assert.ok(SERVICES.cloudflare);
+});
+
+test("Porkbun and Resend take keys, and what costs money or gives away a secret is asked first", async () => {
+  const { onlyReads, SERVICES } = await import("../src/connections/api");
+  const porkbun = SERVICES.porkbun!;
+  const resend = SERVICES.resend!;
+  porkbun.base = `${await listen((request, response) => {
+    const known = request.headers["x-api-key"] === "pk1" && request.headers["x-secret-api-key"] === "sk1" && !request.headers.authorization;
+    response.writeHead(known ? 200 : 403).end("{}");
+  })}/api/json/v3`;
+  await assert.rejects(server.accounts.connect("porkbun", { key: "pk1", token: "wrong" }), /did not accept/);
+  assert.equal((await server.accounts.connect("porkbun", { key: "pk1", token: "sk1" })).account, "API key");
+  const get = (path: string) => ({ method: "GET", path });
+  const post = (path: string) => ({ method: "POST", path });
+  assert.ok(onlyReads(porkbun, get("/dns/retrieve/example.com")) && !onlyReads(porkbun, get("/ssl/retrieve/example.com")));
+  assert.deepEqual(["/domain/create/a.com", "/domain/renew/a.com", "/account/topup", "/dns/delete/a.com/1", "/dns/create/a.com"].map((path) => porkbun.action(post(path))), ["spend", "spend", "spend", "delete", "change"]);
+
+  resend.base = await listen((request, response) => {
+    const full = request.headers.authorization === "Bearer re_full";
+    response.writeHead(full ? 200 : 401).end(JSON.stringify(full ? { data: [{ name: "example.com" }] } : { name: request.headers.authorization === "Bearer re_send" ? "restricted_api_key" : "invalid_api_key" }));
+  });
+  assert.equal((await server.accounts.connect("resend", { token: "re_full" })).account, "example.com");
+  assert.equal((await server.accounts.connect("resend", { token: "re_send" })).account, "sending only");
+  await assert.rejects(server.accounts.connect("resend", { token: "re_wrong" }), /did not accept/);
+  assert.equal(resend.action(post("/emails")), "message");
+});

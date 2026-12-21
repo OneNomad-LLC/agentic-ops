@@ -1,8 +1,13 @@
 import type { CardAction, ConnectionKind } from "@agentic-ops/shared";
+import { short } from "../ops";
 import type { Fields } from "../vault";
+import { ToolError } from "../bots/tools/tool";
 import { googleToken } from "./google";
+import { LOGINS } from "./logins";
+import { callTool } from "./mcp";
 
 const TIMEOUT_MS = 30_000;
+const CLOUDFLARE_TOOLS = LOGINS.cloudflare!.server!;
 const MAX_REPLY = 2 * 1024 * 1024;
 
 export interface ApiCall {
@@ -25,8 +30,12 @@ interface Service {
   account(reply: never): string;
   /** What a change is, for its approval card. */
   action(call: ApiCall): CardAction;
-  /** Set where a GET can change things too: whether this path only reads. */
+  /** Set where a GET can change things too, or gives away something secret: whether this path only reads. */
   reads?(path: string): boolean;
+  /** Set where the service signs calls in some other way than with one token. */
+  signs?(fields: Fields): Record<string, string>;
+  /** What to call an account that may do too little to say who it is, from the service's refusal. */
+  limited?(reply: string): string | null;
   hint: string;
 }
 
@@ -89,6 +98,25 @@ export const SERVICES: Partial<Record<ConnectionKind, Service>> = {
     action: (call) => (deletes(call) ? "delete" : /deployments/.test(call.path) ? "deploy" : /\/(droplets|databases|volumes|load_balancers|apps)$/.test(call.path) ? "spend" : "change"),
     hint: "DigitalOcean's v2 API, such as /v2/droplets and /v2/apps",
   },
+  porkbun: {
+    base: "https://api.porkbun.com/api/json/v3",
+    signs: ({ key = "", token = "" }) => ({ "X-API-Key": key, "X-Secret-API-Key": token }),
+    whoami: "/account/balance",
+    account: () => "API key",
+    reads: (path) => !/\/ssl\/|WpCredentials/.test(path),
+    action: (call) =>
+      /delete|\/cancel/i.test(call.path) ? "delete" : /\/domain\/(create|renew|transfer|startTransfer)\/|\/buy\/|topup|\/hosting\/create\/|\/(create|renew)Mailbox\//i.test(call.path) ? "spend" : /\/hosting\/(deploy|publish)/.test(call.path) ? "deploy" : "change",
+    hint: "Porkbun's v3 API. Read with GET, such as /domain/listAll, /domain/get/DOMAIN and /dns/retrieve/DOMAIN. Change with POST, such as /dns/create/DOMAIN. The body needs no keys",
+  },
+  resend: {
+    base: "https://api.resend.com",
+    whoami: "/domains",
+    account: (reply: { data: { name: string }[] }) => short(reply.data.map(({ name }) => name).join(", "), 80) || "no domains yet",
+    limited: (reply) => (reply.includes("restricted_api_key") ? "sending only" : null),
+    reads: (path) => !path.startsWith("/api-keys"),
+    action: (call) => (deletes(call) ? "delete" : /^\/(emails|broadcasts)/.test(call.path) ? "message" : "change"),
+    hint: "Resend's API, such as GET /domains, GET /emails and POST /emails",
+  },
 };
 
 /** The full address, or an error if the path tries to leave the service. */
@@ -111,7 +139,7 @@ export async function callApi(service: Service, fields: Fields, call: ApiCall): 
     method: call.method,
     headers: {
       ...service.headers,
-      Authorization: `${service.scheme ?? "Bearer"} ${token}`,
+      ...(service.signs?.(fields) ?? { Authorization: `${service.scheme ?? "Bearer"} ${token}` }),
       "User-Agent": "agentic-ops",
       ...(call.body ? { "Content-Type": "application/json" } : {}),
     },
@@ -129,6 +157,28 @@ export async function callApi(service: Service, fields: Fields, call: ApiCall): 
 
 export async function checkApi(service: Service, fields: Fields): Promise<string> {
   const { ok, status, text } = await callApi(service, fields, { method: "GET", path: service.whoami });
+  const limited = ok ? null : service.limited?.(text);
+  if (limited) return limited;
   if (!ok) throw new Error(status === 401 || status === 403 ? "The service did not accept that token." : `The service answered with an error (${status}).`);
   return service.account(JSON.parse(text) as never);
 }
+
+/**
+ * Cloudflare gives a login to its tool server only, not to its web API. That server runs code against the API, so the
+ * same calls go through it, written here and never by a bot. A login with one account needs nothing said about which.
+ */
+export async function callCloudflare(fields: Fields, { method, path, body }: ApiCall, url = CLOUDFLARE_TOOLS): Promise<{ status: number; ok: boolean; text: string; bytes: Buffer }> {
+  addressOf(SERVICES.cloudflare!, path);
+  const request = JSON.stringify({ method, path: path.startsWith("/") ? path : `/${path}`, ...(body && { body: JSON.parse(body) }) });
+  const answer = (text: string, ok: boolean) => ({ status: ok ? 200 : 400, ok, text, bytes: Buffer.from(text) });
+  try {
+    const parts = await callTool({ ...fields, url }, "execute", { code: `async () => cloudflare.request(${request})`, truncate: false });
+    return answer(parts.map((part) => (part.type === "text" ? part.text : "[image]")).join("\n"), true);
+  } catch (error) {
+    if (error instanceof ToolError) return answer(error.message, false);
+    throw error;
+  }
+}
+
+/** One call to a connected service, by whichever way its account goes. */
+export const reach = (kind: ConnectionKind, fields: Fields, call: ApiCall) => (kind === "cloudflare" && fields.login ? callCloudflare(fields, call) : callApi(SERVICES[kind]!, fields, call));

@@ -10,9 +10,12 @@ import {
   type LucideIcon,
   Mail,
   MessageSquare,
+  PiggyBank,
   Plug,
+  Send,
   Server,
   Sparkles,
+  Tent,
   Triangle,
 } from "lucide-react";
 import type { ConnectionKind } from "@agentic-ops/shared";
@@ -79,6 +82,9 @@ export const CONNECTION_ICONS: Record<ConnectionKind, LucideIcon> = {
   vercel: Triangle,
   cloudflare: Cloud,
   digitalocean: Server,
+  porkbun: PiggyBank,
+  resend: Send,
+  basecamp: Tent,
   bank: Landmark,
   browser: Globe,
   mcp: Plug,
