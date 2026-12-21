@@ -99,6 +99,8 @@ export interface OpsBackend {
   updateProject(projectId: string, patch: ProjectPatch): void;
   /** Goes back to the folder on the server. The linked folder is left as it is. */
   unlinkFolder(projectId: string): void;
+  /** Deletes an archived project for good, with its chats, notes and the folder on the server. A linked folder stays. */
+  removeProject(projectId: string): void;
   addProjectSecret(projectId: string, service: string, label: string): void;
   removeProjectSecret(projectId: string, secretId: string): void;
 
@@ -107,6 +109,8 @@ export interface OpsBackend {
   /** Chats, agents and the Director. */
   updateBot(botId: string, patch: BotPatch): void;
   setBotArchived(botId: string, archived: boolean): void;
+  /** Deletes an archived chat or agent for good, with its conversation, memory and files. */
+  removeBot(botId: string): void;
   saveAgentAsTemplate(agentId: string, name: string): void;
 
   addWorkItem(input: AddWorkItemInput): void;

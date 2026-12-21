@@ -472,6 +472,10 @@ export type Workspace = z.infer<typeof workspaceSchema>;
 
 // ---------- snapshot ----------
 
+/** Names of the two records in `earlier`, next to the ids of conversations. */
+export const ACTIVITY = "activity";
+export const DIRECTOR_LOG = "director-log";
+
 export const snapshotSchema = z.object({
   workspace: workspaceSchema,
   director: directorStateSchema,
@@ -482,7 +486,10 @@ export const snapshotSchema = z.object({
   routines: z.array(routineSchema),
   cards: z.array(cardSchema),
   rules: z.array(ruleSchema),
+  /** The latest messages of every conversation. */
   threads: z.array(messageSchema),
+  /** How many older entries the server holds that are not in here, by conversation or by the name of a record. */
+  earlier: z.record(z.string(), z.number()),
   notes: z.array(noteSchema),
   files: z.array(fileEntrySchema),
   connections: z.array(connectionSchema),

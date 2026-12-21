@@ -1,5 +1,6 @@
 import { priorities, workStatusSchema, type Bot } from "@agentic-ops/shared";
 import { z } from "zod";
+import type { Archive } from "../../archive";
 import type { Cards } from "../../cards";
 import { nid, nowIso, short, type Ops } from "../../ops";
 import type { Runtime } from "../../types";
@@ -8,7 +9,7 @@ import { defineTool, ToolError, type BotTool } from "./tool";
 const MAX_READ = 24_000;
 
 /** The Director's hands. It has no computer: it works by starting, reading and instructing chats and agents. */
-export function directorTools(ops: Ops, cards: Cards, runtime: Pick<Runtime, "deliver">): BotTool[] {
+export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver">): BotTool[] {
   const { snap, emit } = ops;
   const log = (subject: string, action: "unblocked" | "retried" | "nudged" | "escalated" | "skipped" | "checked", reason: string) =>
     emit({ type: "director_log", entry: { id: nid("dl"), at: nowIso(), subject, action, reason } });
@@ -60,7 +61,7 @@ export function directorTools(ops: Ops, cards: Cards, runtime: Pick<Runtime, "de
       view: ({ id }) => ({ name: "read_thread", summary: `Read ${ops.botById(id)?.name ?? "a conversation"}` }),
       run(_director, { id, messages }) {
         const bot = findBot(id);
-        const said = snap().threads.filter((message) => message.threadId === bot.id).slice(-messages).map((message) => {
+        const said = archive.read(bot.id, messages).map((message) => {
           if (message.kind === "text") return `${message.author === "user" ? "Owner" : message.author === "director" ? "Director" : bot.name}: ${message.text}`;
           if (message.kind === "tool") return `(${message.call.summary}: ${message.call.status}${message.call.status === "error" ? `, ${short(message.call.output ?? "", 300)}` : ""})`;
           return message.kind === "event" ? `(${message.text})` : "(an approval card)";

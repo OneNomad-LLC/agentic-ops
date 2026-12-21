@@ -4,6 +4,7 @@ import { createClaudeRuntime } from "./bots/runtime";
 import { acrossTools, routineTools } from "./bots/tools/across";
 import { directorTools } from "./bots/tools/director";
 import type { BotTool } from "./bots/tools/tool";
+import { createArchive, type Archive } from "./archive";
 import { createBackups, type Backups } from "./backups";
 import { createCards } from "./cards";
 import { createAccounts, type Accounts } from "./connections/accounts";
@@ -28,17 +29,19 @@ export interface Work {
   providers: Providers;
   usage: Usage;
   backups: Backups;
+  archive: Archive;
   close(): Promise<void>;
 }
 
 /** Everything that does work, joined up and running: bots, cards, the Director and the clock. */
 export async function createWork(store: Store, ops: Ops, db: Database, computers: Computers, vault: Vault, machines: Machines, readPlan = readClaudePlan): Promise<Work> {
   const cards = createCards(ops, db);
+  const archive = createArchive(db, ops);
   const accounts = createAccounts(ops, vault);
   const connections = { ops, cards, vault, accounts, computers };
   let crossings: Crossings;
   const tools = (bot: Bot): BotTool[] => {
-    if (bot.kind === "director") return directorTools(ops, cards, runtime);
+    if (bot.kind === "director") return directorTools(ops, cards, archive, runtime);
     return [...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
   const providers = createProviders(ops, vault, machines);
@@ -57,14 +60,14 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     runtime.deliver,
   );
   const director = createDirector(ops, db, runtime);
-  const engine = createEngine(store, ops, cards, runtime, director, vault, machines);
+  const engine = createEngine(store, ops, cards, runtime, director, vault, machines, computers);
   machines.begin(runtime);
   runtime.begin();
   void usage.refresh();
   director.reschedule();
   const notices = createNotices(store, ops, db, vault);
   const backups = createBackups(ops, db, vault);
-  const stopKeeper = startKeeper(ops, cards, runtime, [notices.briefWhenDue, backups.runWhenDue]);
+  const stopKeeper = startKeeper(ops, cards, runtime, [notices.briefWhenDue, backups.runWhenDue, archive.sweep]);
   return {
     engine,
     runtime,
@@ -72,7 +75,9 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     providers,
     usage,
     backups,
+    archive,
     async close() {
+      archive.close();
       stopKeeper();
       notices.close();
       director.close();

@@ -7,16 +7,22 @@ import { createFreezer } from "./freeze";
 import { DIRECTOR_ID } from "./initial";
 import type { Machines } from "./machines";
 import { nid, nowIso, type Ops } from "./ops";
+import type { Computers } from "./sandbox/computers";
 import type { Cards } from "./cards";
 import type { Director } from "./director";
 import type { Runtime, Store } from "./types";
 import type { Vault } from "./vault";
 
-export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault, machines: Machines): OpsBackend {
+export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault, machines: Machines, computers: Computers): OpsBackend {
   const { snap, emit, botById, projectById, directorName, family } = ops;
   const { setState, touch, record, post, eventMessage, showCard, ruleScope, settleThread, holdReason } = ops;
 
   const { freeze, thaw } = createFreezer(ops, runtime);
+
+  /** Deletes a computer and its folder once nothing works there any more. */
+  function erase(id: string, quiet: Promise<unknown>) {
+    quiet.then(() => computers.erase(id)).catch((error) => console.error(`Could not delete the computer of ${id}:`, error));
+  }
 
   /** The owner's words in a thread: queue them or run them. */
   function deliver(bot: Bot, text: string) {
@@ -97,6 +103,18 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
 
     unlinkFolder: machines.unlink,
 
+    removeProject(projectId) {
+      const project = projectById(projectId);
+      if (project?.status !== "archived") return;
+      for (const secret of project.secrets) vault.remove(secret.id);
+      const botIds = snap().bots.filter((bot) => bot.projectId === projectId).map((bot) => bot.id);
+      const quiet = Promise.all(botIds.map(runtime.forget));
+      if (project.localMachine) machines.unlink(projectId);
+      emit({ type: "project_removed", projectId, botIds });
+      record("project", "You", null, null, `Deleted the project ${project.name}`);
+      erase(projectId, quiet);
+    },
+
     addProjectSecret() {
       throw new Error("A secret comes in through its own route, with its value.");
     },
@@ -156,6 +174,16 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         }
       }
       record(kind, "You", bot.projectId, botId, `Archived ${bot.name}`);
+    },
+
+    removeBot(botId) {
+      const bot = botById(botId);
+      if (!bot?.archivedAt || (bot.kind !== "chat" && bot.kind !== "agent")) return;
+      const botIds = snap().bots.filter((entry) => entry.id === botId || entry.parentId === botId).map((entry) => entry.id);
+      const quiet = Promise.all(botIds.map(runtime.forget));
+      emit({ type: "bot_removed", botIds });
+      record(bot.kind === "agent" ? "agent" : "action", "You", bot.projectId, null, `Deleted ${bot.kind === "agent" ? "the agent" : "the chat"} ${bot.name}`);
+      if (bot.kind === "agent") erase(botId, quiet);
     },
 
     saveAgentAsTemplate(agentId, name) {
@@ -279,7 +307,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     },
 
     resetDirectorChat() {
-      runtime.forget(DIRECTOR_ID);
+      void runtime.forget(DIRECTOR_ID);
       setState(DIRECTOR_ID, "idle", null);
       emit({ type: "thread_cleared", threadId: DIRECTOR_ID });
       eventMessage(DIRECTOR_ID, "Chat reset. Memory and settings kept.");

@@ -23,8 +23,8 @@ export interface Runtime {
   stop(botId: string): void;
   /** Ends a sub-chat for good and tells the chat that started it. */
   dismiss(botId: string): void;
-  /** Stops the bot and starts its conversation over. */
-  forget(botId: string): void;
+  /** Stops the bot and forgets its conversation. */
+  forget(botId: string): Promise<void>;
   /** Halt these bots where they are, for pause and stop everything. They carry on after thaw. */
   freeze(botIds: string[]): void;
   thaw(): void;

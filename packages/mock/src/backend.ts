@@ -1177,6 +1177,16 @@ export function createMockBackend(): OpsBackend {
       startQueued();
     },
 
+    removeBot(botId) {
+      const bot = botById(botId);
+      if (bot?.archivedAt) emit({ type: "bot_removed", botIds: snap.bots.filter((entry) => entry.id === botId || entry.parentId === botId).map((entry) => entry.id) });
+    },
+
+    removeProject(projectId) {
+      if (projectById(projectId)?.status !== "archived") return;
+      emit({ type: "project_removed", projectId, botIds: snap.bots.filter((bot) => bot.projectId === projectId).map((bot) => bot.id) });
+    },
+
     saveAgentAsTemplate(agentId, name) {
       const agent = botById(agentId);
       if (!agent) return;

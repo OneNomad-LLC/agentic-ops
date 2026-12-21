@@ -63,6 +63,8 @@ test("the desktop app signs in through the browser, with a code only it can use 
   const mine = claimed.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
   const session = (await (await fetch(`${HERE}/api/auth/get-session`, { headers: { cookie: mine } })).json()) as { user: { email: string } };
   assert.equal(session.user.email, owner.email);
+  assert.equal((await fetch(`${HERE}/api/earlier/search?q=cake`)).status, 401);
+  assert.equal((await fetch(`${HERE}/api/earlier/search?q=cake`, { headers: { cookie: mine } })).status, 200);
   assert.equal((await post("/api/auth/desktop/claim", { code, verifier })).status, 403);
 });
 

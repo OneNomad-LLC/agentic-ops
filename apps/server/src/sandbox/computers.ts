@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
 import { finished } from "node:stream/promises";
@@ -50,6 +51,8 @@ export interface Computers {
   /** Resolves once the owner is not driving the bot's screen. */
   released(botId: string, signal?: AbortSignal): Promise<void>;
   onReleased(listener: (botId: string) => void): void;
+  /** Deletes the sandbox of a project or an agent, and its folder on this server. */
+  erase(id: string): Promise<void>;
 }
 
 function collect() {
@@ -251,5 +254,11 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
       });
     },
     onReleased: (listener) => void releaseListeners.add(listener),
+    async erase(id) {
+      if (!SAFE_ID.test(id)) throw new SandboxError("That is not the id of a project or an agent.");
+      const { name, workspace } = specOf(id);
+      if ((await driver.list(name)).some((entry) => entry.name === name)) await driver.remove(name);
+      await rm(workspace, { recursive: true, force: true });
+    },
   };
 }

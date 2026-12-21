@@ -1,16 +1,19 @@
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, Bot as BotIcon, Gauge, History, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, DatabaseBackup } from "lucide-react";
-import { activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type Bot, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
+import { ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type ActivityEntry, type Bot, type Message, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { activeAgents, botName, byRecent, projectName } from "../../lib/bots";
 import { ACTION_LABEL, WORK_STATUS_META } from "../../lib/states";
 import { fmtClock, fmtRel } from "../../lib/time";
+import { useEarlier } from "../../hooks/useEarlier";
 import { useSnapshot } from "../../hooks/useSnapshot";
-import { backend } from "../../state/backend";
+import { backend, remote } from "../../state/backend";
 import { SETTINGS_TABS, useUi, type SettingsTab, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { DeleteButton } from "../common/DeleteButton";
 import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
@@ -304,8 +307,8 @@ function UsageView() {
       by === "model"
         ? row.model
         : by === "agent"
-          ? (agent ?? "Chats")
-          : (projectName(snap, row.projectId) ?? (agent ? "Agents" : "Chats with no project"));
+          ? (agent ?? (bot ? "Chats" : "Deleted"))
+          : (projectName(snap, row.projectId) ?? (row.projectId ? "Deleted projects" : agent ? "Agents" : "Chats with no project"));
     const group = groups.get(key) ?? { usd: 0, pct: 0 };
     groups.set(key, { usd: group.usd + row.payPerUseUsd, pct: group.pct + row.planSharePct });
   }
@@ -401,8 +404,9 @@ function UsageView() {
 function ActivityView() {
   const snap = useSnapshot();
   const [kind, setKind] = useState<string>("all");
+  const earlier = useEarlier<ActivityEntry>(ACTIVITY);
   if (!snap) return <Loading />;
-  const entries = snap.activity.filter((e) => kind === "all" || e.kind === kind);
+  const entries = [...snap.activity, ...earlier.entries.toReversed()].filter((e) => kind === "all" || e.kind === kind);
   return (
     <Page>
       <p className="mb-4 text-[12.5px] text-ink-soft">A permanent record of what was done, approved, allowed by rule or carried between projects and agents</p>
@@ -429,6 +433,11 @@ function ActivityView() {
         ))}
         {entries.length === 0 && <Empty>Nothing of this kind yet.</Empty>}
       </Panel>
+      {earlier.left > 0 && (
+        <button disabled={earlier.loading} onClick={earlier.more} className={cn(btnCls, "mt-3")}>
+          Show earlier ({earlier.left})
+        </button>
+      )}
     </Page>
   );
 }
@@ -458,6 +467,7 @@ function AgentsView() {
             <button onClick={() => backend.setBotArchived(agent.id, false)} className={btnCls}>
               Reopen
             </button>
+            <DeleteButton name={agent.name} loses="Its conversation, memory, routines and files go with it." onDelete={() => backend.removeBot(agent.id)} />
           </div>
         ))}
         {archived.length === 0 && <Empty>No archived agents.</Empty>}
@@ -609,14 +619,22 @@ export function SearchView() {
   const snap = useSnapshot();
   const setView = useUi((s) => s.setView);
   const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  // Older messages are only on the server.
+  const wanted = useDeferredValue(q);
+  const { data: older = [] } = useQuery({
+    queryKey: ["search", wanted],
+    enabled: remote !== null && wanted.length >= 2,
+    placeholderData: keepPreviousData,
+    queryFn: async () => ((await (await fetch(`/api/earlier/search?q=${encodeURIComponent(wanted)}`)).json()) as { messages: Message[] }).messages,
+  });
   if (!snap) return <Loading />;
 
-  const q = query.trim().toLowerCase();
   const hits: Hit[] = [];
   if (q.length >= 2) {
     const has = (text: string) => text.toLowerCase().includes(q);
     const botById = new Map(snap.bots.map((b) => [b.id, b]));
-    for (const message of snap.threads) {
+    for (const message of [...snap.threads, ...older]) {
       if (message.kind !== "text" || !has(message.text)) continue;
       const bot = botById.get(message.threadId);
       const author = message.author === "user" ? "You" : (botById.get(message.botId ?? "")?.name ?? bot?.name ?? "Bot");

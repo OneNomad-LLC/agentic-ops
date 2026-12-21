@@ -1,14 +1,16 @@
 import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Pencil, Radar } from "lucide-react";
-import type { DirectorLogEntry } from "@agentic-ops/shared";
+import { DIRECTOR_LOG, type DirectorLogEntry } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { directorOf } from "../../lib/bots";
 import { fmtClock } from "../../lib/time";
+import { useEarlier } from "../../hooks/useEarlier";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { btnCls } from "../common/ui";
 import { StateBadge } from "../common/StateBadge";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
@@ -44,6 +46,7 @@ export function DirectorView() {
   const setEditBotId = useUi((s) => s.setEditBotId);
 
   const director = snap && directorOf(snap);
+  const earlier = useEarlier<DirectorLogEntry>(DIRECTOR_LOG);
   const messages = snap?.threads.filter((m) => m.threadId === director?.id) ?? [];
 
   if (!snap || !director) return <div className="grid flex-1 place-items-center text-ink-soft">Loading…</div>;
@@ -116,7 +119,7 @@ export function DirectorView() {
               </span>
             </div>
             <ul className="divide-y divide-line">
-              {snap.directorLog.map((entry) => (
+              {[...snap.directorLog, ...earlier.entries.toReversed()].map((entry) => (
                 <li key={entry.id} className="flex items-baseline gap-3 px-4 py-2.5 text-[13px]">
                   <span className="w-14 shrink-0 font-mono text-[11px] text-ink-faint">{fmtClock(entry.at)}</span>
                   <ActionBadge action={entry.action} />
@@ -130,6 +133,13 @@ export function DirectorView() {
                 </li>
               )}
             </ul>
+            {earlier.left > 0 && (
+              <div className="flex justify-center border-t border-line p-3">
+                <button disabled={earlier.loading} onClick={earlier.more} className={btnCls}>
+                  Show earlier ({earlier.left})
+                </button>
+              </div>
+            )}
           </div>
         </Tabs.Content>
 

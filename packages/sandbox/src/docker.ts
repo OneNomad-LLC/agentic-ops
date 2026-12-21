@@ -154,5 +154,9 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
     pause: async (name) => void (await docker("pause", name)),
     resume: async (name) => void (await docker("unpause", name)),
     stop: async (name) => void (await docker("stop", "-t", "5", name)),
+    async remove(name) {
+      await docker("rm", "-f", name);
+      await docker("volume", "rm", "-f", `${name}-home`);
+    },
   };
 }

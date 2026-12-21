@@ -43,6 +43,11 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message_upsert"), message: messageSchema }),
   z.object({ type: z.literal("text_delta"), messageId: z.string(), text: z.string() }),
   z.object({ type: z.literal("thread_cleared"), threadId: z.string() }),
+  /** Entries of a conversation or a record, up to and including one, are only in the server's archive now. */
+  z.object({ type: z.literal("trimmed"), list: z.string(), upTo: z.string(), count: z.number() }),
+  /** Deleted for good, with their sub-chats. */
+  z.object({ type: z.literal("bot_removed"), botIds: z.array(z.string()) }),
+  z.object({ type: z.literal("project_removed"), projectId: z.string(), botIds: z.array(z.string()) }),
   z.object({ type: z.literal("note_upsert"), note: noteSchema }),
   removed("note_removed"),
   z.object({ type: z.literal("file_upsert"), file: fileEntrySchema }),

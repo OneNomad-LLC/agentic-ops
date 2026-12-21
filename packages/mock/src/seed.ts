@@ -842,6 +842,7 @@ export function seedSnapshot(): Snapshot {
     notes,
     files,
     connections,
+    earlier: {},
     activity,
     usage,
     aiProviders: [{ id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true }],

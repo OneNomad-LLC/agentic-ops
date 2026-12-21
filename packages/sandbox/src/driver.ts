@@ -39,6 +39,8 @@ export interface SandboxDriver {
   pause(name: string): Promise<void>;
   resume(name: string): Promise<void>;
   stop(name: string): Promise<void>;
+  /** Deletes the sandbox and its home. The folder that was its workspace is left alone. */
+  remove(name: string): Promise<void>;
 }
 
 /** A connection to a port inside a sandbox, carried by a program that runs there. */

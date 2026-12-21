@@ -147,6 +147,7 @@ export function emptySnapshot(): Snapshot {
     notes: [],
     files: [],
     connections: [],
+    earlier: {},
     activity: [],
     usage: [],
     aiProviders: [],

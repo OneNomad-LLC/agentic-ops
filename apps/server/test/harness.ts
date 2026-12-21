@@ -31,6 +31,7 @@ function localDriver(): SandboxDriver & { status: Map<string, string> } {
     pause: async (name) => void status.set(name, "paused"),
     resume: async (name) => void status.set(name, "running"),
     stop: async (name) => void status.set(name, "exited"),
+    remove: async (name) => void status.delete(name),
   };
 }
 
@@ -69,6 +70,9 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     ops,
     store,
     db,
+    get archive() {
+      return work.archive;
+    },
     get backups() {
       return work.backups;
     },

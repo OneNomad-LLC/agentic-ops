@@ -8,6 +8,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { CHAT_TABS, useUi, type ChatTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { DeleteButton } from "../common/DeleteButton";
 import { FileName } from "../common/FileName";
 import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
@@ -104,6 +105,14 @@ function Conversation({ snap, chat, live }: { snap: Snapshot; chat: Bot; live: B
           <button onClick={() => backend.setBotArchived(chat.id, false)} className={btnCls}>
             Reopen
           </button>
+          <DeleteButton
+            name={chat.name}
+            loses="The conversation and its sub-chats go with it. Files stay in the project's folder."
+            onDelete={() => {
+              useUi.getState().setView(chat.projectId ? { kind: "projects", projectId: chat.projectId } : { kind: "new-chat" });
+              backend.removeBot(chat.id);
+            }}
+          />
         </div>
       ) : (
         <Composer key={`${chat.id}-composer`} bot={chat} mentionable={activeAgents(snap)} disabledReason={reason} />
@@ -172,7 +181,7 @@ function SubchatThread({ snap, sub }: { snap: Snapshot; sub: Bot }) {
           </button>
         )}
       </div>
-      <ChatThread bot={sub} messages={snap.threads.filter((m) => m.threadId === sub.id)} cards={snap.cards} bots={snap.bots} />
+      <ChatThread key={sub.id} bot={sub} messages={snap.threads.filter((m) => m.threadId === sub.id)} cards={snap.cards} bots={snap.bots} />
     </div>
   );
 }

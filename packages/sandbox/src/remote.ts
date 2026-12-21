@@ -16,6 +16,7 @@ export function createRemoteDriver(link: () => Link): SandboxDriver {
     pause: async (name) => void (await call("pause", name)),
     resume: async (name) => void (await call("resume", name)),
     stop: async (name) => void (await call("stop", name)),
+    remove: async (name) => void (await call("remove", name)),
   };
   return driver;
 }
@@ -34,7 +35,7 @@ export function serveDriver(driver: SandboxDriver, specOf: (project: string) => 
         return found.filter((entry) => entry.status);
       }
       if (op === "run" && isArgv(argv)) return (await driver.run(nameOf(project), argv)).toString("base64");
-      if (op === "pause" || op === "resume" || op === "stop") return driver[op](nameOf(project));
+      if (op === "pause" || op === "resume" || op === "stop" || op === "remove") return driver[op](nameOf(project));
       throw new Error("That cannot be asked of this computer.");
     },
     spawn([project, argv, given]) {

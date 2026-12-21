@@ -10,6 +10,7 @@ import { recordFiles } from "./files";
 import { systemPrompt } from "./prompt";
 import { openQueue, type QueuedPart } from "./queue";
 import { recap } from "./recap";
+import { deleteSession } from "./sessions";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
 import type { BotTool } from "./tools/tool";
@@ -406,10 +407,12 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       finishSubchat(sub, { ok: false, report: "The owner stopped it." });
       pump();
     },
-    forget(botId) {
+    async forget(botId) {
+      const session = queue.session(botId)?.replace(CODEX_SESSION, "");
       queue.clear(botId);
       queue.dropSession(botId);
-      void halt([botId]);
+      await halt([botId]);
+      if (session) await deleteSession(session).catch((error) => console.error("Could not delete a saved conversation:", error));
     },
     freeze(botIds) {
       void halt(botIds).then(settleComputers);

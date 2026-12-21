@@ -24,6 +24,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { PROJECT_TABS, useUi, type ProjectTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { DeleteButton } from "../common/DeleteButton";
 import { StateDot } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
 import { FolderSection } from "./FolderSection";
@@ -394,6 +395,14 @@ function ProjectPage({ snap, project, tab }: { snap: Snapshot; project: Project;
           <button onClick={() => backend.updateProject(project.id, { status: "active" })} className={cn(btnCls, "bg-panel")}>
             Reopen
           </button>
+          <DeleteButton
+            name={project.name}
+            loses={`Its chats, notes, secrets, routines and files on the server go with it.${project.localFolder ? " The linked folder on your computer stays." : ""}`}
+            onDelete={() => {
+              setView({ kind: "projects" });
+              backend.removeProject(project.id);
+            }}
+          />
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">

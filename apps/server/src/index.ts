@@ -31,7 +31,7 @@ const ops = createOps(store);
 const machines = createMachines(ops);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir, machines.driverFor);
 const vault = openVault(db, config.dataDir);
-const { engine, runtime, accounts, providers, usage, backups, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
+const { engine, runtime, accounts, providers, usage, backups, archive, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -48,6 +48,7 @@ const connections = createConnectionRoutes(ops, accounts, vault, providers, runt
 app.route("/api/connections", connections.routes);
 app.route("/api/models", connections.models);
 app.route("/api/backups", createBackupRoutes(backups));
+app.route("/api/earlier", archive.routes);
 app.route("/api/voice", createVoiceRoutes());
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);

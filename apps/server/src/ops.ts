@@ -254,6 +254,8 @@ export function createOps(store: Store) {
     addRoutine,
     snap,
     emit,
+    /** Tells of every event after it has been applied. */
+    watch: (listener: (events: OpsEvent[]) => void) => store.subscribe((events) => listener(events)),
     botById,
     projectById,
     directorName,
