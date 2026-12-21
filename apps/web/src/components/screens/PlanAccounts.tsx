@@ -81,12 +81,10 @@ export function PlanAccounts({ snap, kind, name, about, signIn, signOut, busy, e
       {several && (
         <div className="flex items-center gap-3 border-t border-line px-4 py-3">
           <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-medium">Switch accounts at a limit</span>
-            <span className="block text-[11.5px] text-ink-faint">
-              {switching ? "When an account reaches its limit, work carries on with the next one, and goes back once the limit resets." : "Off. Only the first account is used, and work waits when it reaches its limit."}
-            </span>
+            <span className="block text-[13px] font-medium">Automatic Routing</span>
+            <span className="block text-[11.5px] text-ink-faint">Reroute requests when limit is reached</span>
           </span>
-          <Toggle on={switching} onToggle={toggle} label={`Switch ${name} accounts at a limit`} />
+          <Toggle on={switching} onToggle={toggle} label={`Automatic Routing for ${name}`} />
         </div>
       )}
       {accounts.length > 0 && signIn && (
