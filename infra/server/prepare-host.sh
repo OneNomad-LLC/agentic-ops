@@ -2,15 +2,17 @@
 # Prepares a Debian or Ubuntu server to run sandboxes under gVisor. install.sh runs it. Safe to run again.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+# Debian refreshes its packages by itself each day. Wait for that, rather than fail.
+wait="-o DPkg::Lock::Timeout=900"
 
 . /etc/os-release
 case ${ID:-} in debian | ubuntu) ;; *) echo "This needs Debian or Ubuntu." >&2 && exit 1 ;; esac
 
 arch=$(dpkg --print-architecture)
 install -d -m 0755 /etc/apt/keyrings
-apt-get update -q
+apt-get $wait update -q
 # g++ and make build the SQLite package.
-apt-get install -yq ca-certificates curl g++ git gpg iptables make unattended-upgrades
+apt-get $wait install -yq ca-certificates curl g++ git gpg iptables make unattended-upgrades
 curl -fsSL "https://download.docker.com/linux/$ID/gpg" | gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
 curl -fsSL https://gvisor.dev/archive.key | gpg --dearmor --yes -o /etc/apt/keyrings/gvisor.gpg
 curl -fsSL https://deb.nodesource.com/gpgkey/nodesource.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
@@ -60,8 +62,8 @@ UNIT
 systemctl daemon-reload
 systemctl enable sandbox-firewall.service
 
-apt-get update -q
-apt-get install -yq docker-ce docker-ce-cli containerd.io docker-buildx-plugin nodejs runsc
+apt-get $wait update -q
+apt-get $wait install -yq docker-ce docker-ce-cli containerd.io docker-buildx-plugin nodejs runsc
 
 # Adds gVisor and a cap on logs to whatever Docker settings are already there.
 install -d /etc/docker

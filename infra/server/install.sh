@@ -16,6 +16,8 @@ settings=/etc/agentic-ops.env
 data=/var/lib/agentic-ops
 port=8787
 updates=/run/agentic-ops-update
+# Debian refreshes its packages by itself each day. Wait for that, rather than fail.
+wait="-o DPkg::Lock::Timeout=900"
 domain=${1:-$(sed -n "s#^PUBLIC_URL=https://##p" "$settings" 2>/dev/null || true)}
 
 fail() { echo "$*" >&2 && exit 1; }
@@ -113,7 +115,7 @@ fi
 
 if [[ -n $domain ]]; then
   step "Setting up HTTPS"
-  DEBIAN_FRONTEND=noninteractive apt-get install -yq caddy
+  DEBIAN_FRONTEND=noninteractive apt-get $wait install -yq caddy
   cat >/etc/caddy/agentic-ops.caddy <<CADDY
 $domain {
 	encode zstd gzip
