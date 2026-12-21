@@ -36,3 +36,7 @@ Sandboxes use Docker's own runtime unless `SANDBOX_RUNTIME=runsc` is set, which
 runs them under gVisor and needs Linux. `SANDBOX_MEMORY` and `SANDBOX_CPUS` set
 the limits for each one. A running sandbox keeps its old image and limits until
 it is stopped.
+
+## License
+
+Apache 2.0. See `LICENSE`.

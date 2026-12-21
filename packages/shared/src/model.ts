@@ -389,7 +389,7 @@ export const limitGuards = ["off", "auto", "80", "90"] as const;
 export type LimitGuard = (typeof limitGuards)[number];
 
 export const DEFAULT_PING_MESSAGE =
-  "Review the stopped chats and agents in your focus, pick what matters most, and unblock the obvious ones.";
+  "Look over the chats and agents that have stopped. Choose the few most worth moving and clear whatever is holding them up.";
 
 export const directorModelSchema = z.object({
   model: z.string(),
