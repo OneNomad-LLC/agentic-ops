@@ -6,7 +6,7 @@ import type { Folder, Folders } from "./machine";
 interface Saved {
   machineId: string;
   server: string | null;
-  /** Kept per server, because a project means nothing to another one. */
+  /** Kept per server, because an id means nothing to another one. */
   folders: Record<string, Folder[]>;
   modelPorts: Record<string, number[]>;
 }
@@ -38,12 +38,11 @@ export function openSettings(file: string) {
     sharePort: (server: string, port: number) => save({ modelPorts: { ...saved.modelPorts, [server]: [...new Set([...(saved.modelPorts[server] ?? []), port])] } }),
     foldersOf(server: string): Folders {
       const all = () => saved.folders[server] ?? [];
+      const without = (id: string) => all().filter((entry) => entry.id !== id);
       return {
         all,
-        set(projectId, folder) {
-          const rest = all().filter((entry) => entry.projectId !== projectId);
-          save({ folders: { ...saved.folders, [server]: folder ? [...rest, { projectId, folder }] : rest } });
-        },
+        put: (folder) => save({ folders: { ...saved.folders, [server]: [...without(folder.id), folder] } }),
+        drop: (id) => save({ folders: { ...saved.folders, [server]: without(id) } }),
       };
     },
   };

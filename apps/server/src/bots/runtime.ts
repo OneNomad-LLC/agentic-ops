@@ -13,6 +13,7 @@ import { recap } from "./recap";
 import { deleteSession } from "./sessions";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
+import { folderTools } from "./tools/folders";
 import type { BotTool } from "./tools/tool";
 import { workTools, type Crew } from "./tools/work";
 import { transcribe } from "./transcript";
@@ -60,7 +61,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
 
   const crew: Crew = { startSubchats, handOver: (bot, reason) => queue.saveHandover(bot.id, reason) };
   const onComputer = computerTools(computers);
-  const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...workTools(ops, crew, bot), ...extraTools(bot)];
+  const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...folderTools(ops, computers, bot), ...workTools(ops, crew, bot), ...extraTools(bot)];
   const toolServer = await startToolServer(ops.botById, toolsFor);
 
   // ---------- sub-chats ----------

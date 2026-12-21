@@ -832,6 +832,10 @@ export function seedSnapshot(): Snapshot {
     director,
     projects: projects.map((p) => ({ ...p, ...totals(usage.filter((row) => row.projectId === p.id)) })),
     bots: bots.map((b) => (b.kind === "agent" || b.kind === "chat" ? { ...b, ...totals(usage.filter((row) => row.botId === b.id)) } : b)),
+    agentFolders: [
+      { id: "fl_statements", agentId: "b_marcus", name: "Statements", path: "/Users/sam/Documents/Statements", readOnly: true, machine: { id: "mc_laptop", name: "MacBook" }, offline: false },
+      { id: "fl_notes", agentId: "b_jenny", name: "Notes", path: "/Users/sam/Documents/Notes", readOnly: false, machine: { id: "mc_laptop", name: "MacBook" }, offline: true },
+    ],
     templates,
     workItems,
     routines,

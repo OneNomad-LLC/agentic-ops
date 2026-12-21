@@ -75,7 +75,7 @@ async function ensureNetwork() {
 export function createDockerDriver(options: DockerOptions): SandboxDriver {
   const starting = new Map<string, Promise<void>>();
 
-  function createArgs({ name, workspace }: SandboxSpec): string[] {
+  function createArgs({ name, workspace, readOnly }: SandboxSpec): string[] {
     return [
       "--name", name,
       "--hostname", "computer",
@@ -91,7 +91,7 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
       // Emptied on every start, so screens from before a restart leave nothing behind.
       "--tmpfs", "/tmp:exec,mode=1777,size=1g",
       "--mount", `type=volume,src=${name}-home,dst=/home/agent`,
-      "--mount", bind(workspace, "/workspace"),
+      "--mount", `${bind(workspace, "/workspace")}${readOnly ? ",readonly" : ""}`,
       "--mount", `${bind(options.resolvConf, "/etc/resolv.conf")},readonly`,
     ];
   }

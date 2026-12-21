@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("desktop", {
   platform: process.platform,
   signIn: () => ipcRenderer.invoke("sign-in"),
   linkFolder: (projectId: string) => ipcRenderer.invoke("link-folder", projectId),
+  shareFolder: (agentId: string) => ipcRenderer.invoke("share-folder", agentId),
   shareModel: (port: number) => ipcRenderer.invoke("share-model", port),
   catchCallback: (provider: string, link: string) => ipcRenderer.invoke("catch-callback", { provider, link }),
   onStep(listener: (text: string | null) => void) {

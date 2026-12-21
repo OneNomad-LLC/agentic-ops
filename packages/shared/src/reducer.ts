@@ -34,6 +34,7 @@ function removeBots(s: Snapshot, botIds: string[]): Snapshot {
   return {
     ...s,
     bots: s.bots.filter((bot) => other(bot.id)),
+    agentFolders: s.agentFolders.filter((folder) => other(folder.agentId)),
     threads: s.threads.filter((message) => other(message.threadId)),
     earlier: forget(s.earlier, botIds),
     notes: s.notes.filter((note) => other(note.botId)),
@@ -80,6 +81,12 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
         break;
       case "project_upsert":
         s = { ...s, projects: upsert(s.projects, ev.project) };
+        break;
+      case "agent_folder_upsert":
+        s = { ...s, agentFolders: upsert(s.agentFolders, ev.folder) };
+        break;
+      case "agent_folder_removed":
+        s = { ...s, agentFolders: without(s.agentFolders, ev.id) };
         break;
       case "template_upsert":
         s = { ...s, templates: upsert(s.templates, ev.template) };

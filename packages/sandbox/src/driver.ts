@@ -6,6 +6,8 @@ export interface SandboxSpec {
   name: string;
   /** Folder on the machine that runs the sandbox. It appears as /workspace. */
   workspace: string;
+  /** Whether /workspace can only be read. */
+  readOnly?: boolean;
 }
 
 export interface ExecOptions {

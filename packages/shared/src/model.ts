@@ -111,6 +111,19 @@ export const projectSchema = z.object({
 });
 export type Project = z.infer<typeof projectSchema>;
 
+/** A folder on the owner's machine that a permanent agent may use, as well as its own computer on the server. */
+export const agentFolderSchema = z.object({
+  id: z.string(),
+  agentId: z.string(),
+  /** What the agent calls it: the last part of the path. No two of its folders share one. */
+  name: z.string(),
+  path: z.string(),
+  readOnly: z.boolean(),
+  machine: z.object({ id: z.string(), name: z.string() }),
+  offline: z.boolean(),
+});
+export type AgentFolder = z.infer<typeof agentFolderSchema>;
+
 // ---------- work ----------
 
 export const workStatuses = ["idea", "queued", "working", "waiting", "blocked", "done"] as const;
@@ -480,6 +493,7 @@ export const snapshotSchema = z.object({
   director: directorStateSchema,
   projects: z.array(projectSchema),
   bots: z.array(botSchema),
+  agentFolders: z.array(agentFolderSchema),
   templates: z.array(agentTemplateSchema),
   workItems: z.array(workItemSchema),
   routines: z.array(routineSchema),

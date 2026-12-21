@@ -1,12 +1,19 @@
 import { createLink, createRemoteDriver, SandboxError, type Link, type SandboxDriver, type Wire } from "@agentic-ops/sandbox";
-import type { Project } from "@agentic-ops/shared";
+import type { AgentFolder, Project } from "@agentic-ops/shared";
 import { z } from "zod";
 import { createFreezer, OFFLINE } from "./freeze";
 import type { Ops } from "./ops";
 import { createRelays, type Relays } from "./relays";
 import type { Runtime } from "./types";
 
-const folder = z.object({ projectId: z.string().max(64), folder: z.string().max(4000) });
+/** A project's folder has the project's id. One for an agent has an id of its own. */
+const folder = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  folder: z.string().min(1).max(4000),
+  agentId: z.string().max(64).optional(),
+  readOnly: z.boolean().optional(),
+});
+type Given = z.infer<typeof folder>;
 const hello = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), name: z.string().trim().min(1).max(80), folders: z.array(folder).max(500) });
 
 interface Machine {
@@ -16,23 +23,24 @@ interface Machine {
 }
 
 export interface Machines {
-  /** Runs sandboxes on the machine a project is linked to, or null for a project that lives on this server. */
-  driverFor(project: Project | undefined): SandboxDriver | null;
-  /** Marks every linked project offline, until its machine is heard from. */
+  /** Runs sandboxes on one of the owner's machines. */
+  driverFor(machine: Pick<Machine, "id" | "name">): SandboxDriver;
+  /** Marks everything linked offline, until its machine is heard from. */
   begin(runtime: Runtime): void;
   /** A desktop app has connected. Returns what hands in its messages, and what to call when it is gone. */
   attach(wire: Wire): Pick<Link, "receive" | "close">;
-  unlink(projectId: string): void;
+  /** Takes a project off its folder, or a folder from an agent. */
+  unlink(projectOrFolderId: string): void;
   /** Ways to model servers on these computers. */
   relays: Relays;
   nameOf(machineId: string): string | null;
 }
 
-/** The owner's own computers, connected through the desktop app, and the projects that work in a folder there. */
+/** The owner's own computers, connected through the desktop app, with the projects that work in a folder there and the agents that may use one. */
 export function createMachines(ops: Ops): Machines {
   const online = new Map<string, Machine>();
   const drivers = new Map<string, SandboxDriver>();
-  const { snap, emit, projectById } = ops;
+  const { snap, emit, projectById, botById } = ops;
   let freezer: ReturnType<typeof createFreezer>;
   let work: Runtime;
 
@@ -55,7 +63,36 @@ export function createMachines(ops: Ops): Machines {
     ops.record("project", "You", project.id, null, `Unlinked ${project.name} from ${project.localFolder ?? "its folder"}`);
   }
 
-  function join({ id, name }: Machine, { projectId, folder: path }: z.infer<typeof folder>) {
+  const agentFolder = (id: string) => snap().agentFolders.find((entry) => entry.id === id);
+  const foldersOn = (machineId: string) => snap().agentFolders.filter((entry) => entry.machine.id === machineId);
+
+  /** The last part of the path, with a number if the agent already has a folder of that name. */
+  function nameFor(agentId: string, path: string) {
+    const last = path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+    const taken = new Set(snap().agentFolders.filter((entry) => entry.agentId === agentId).map((entry) => entry.name));
+    let name = last;
+    for (let n = 2; taken.has(name); n++) name = `${last} ${n}`;
+    return name;
+  }
+
+  function give({ id: machineId, name: machineName }: Machine, agentId: string, { id, folder: path, readOnly = true }: Given) {
+    const agent = botById(agentId);
+    if (agent?.kind !== "agent" || agent.archivedAt) throw new SandboxError("That agent is not there, or is archived.");
+    if (agentFolder(id) || projectById(id)) throw new SandboxError("That folder is linked already.");
+    const given = { id, agentId, name: nameFor(agentId, path), path, readOnly, machine: { id: machineId, name: machineName }, offline: false };
+    emit({ type: "agent_folder_upsert", folder: given });
+    ops.record("safety", "You", null, agentId, `Let ${agent.name} ${readOnly ? "read" : "read and change"} ${path} on ${machineName}`);
+  }
+
+  function takeBack(given: AgentFolder) {
+    emit({ type: "agent_folder_removed", id: given.id });
+    ops.record("safety", "You", null, given.agentId, `Took ${given.path} on ${given.machine.name} from ${botById(given.agentId)?.name ?? "an agent"}`);
+  }
+
+  function join(machine: Machine, given: Given) {
+    if (given.agentId) return give(machine, given.agentId, given);
+    const { id, name } = machine;
+    const { id: projectId, folder: path } = given;
     const project = projectById(projectId);
     if (!project || project.status === "archived") throw new SandboxError("That project is not there, or is archived.");
     move(project, { localFolder: path, localMachine: { id, name }, localOffline: false });
@@ -66,6 +103,8 @@ export function createMachines(ops: Ops): Machines {
     if (online.get(machine.id) !== machine) return;
     online.delete(machine.id);
     for (const project of linkedTo(machine.id)) move(project, { ...project, localOffline: true });
+    // An agent has its own computer to carry on with, so it is not paused.
+    emit(...foldersOn(machine.id).map((entry) => ({ type: "agent_folder_upsert" as const, folder: { ...entry, offline: true } })));
   }
 
   /** Two sides can disagree after one was offline. A link holds only if both still have it. */
@@ -76,24 +115,27 @@ export function createMachines(ops: Ops): Machines {
     if (before) goOffline(before);
     before?.link.close(new SandboxError("This computer connected again."));
     online.set(id, machine);
-    const has = new Map(folders.map((entry) => [entry.projectId, entry.folder]));
+    const has = new Map(folders.map((entry) => [entry.id, entry]));
     for (const project of linkedTo(id)) {
-      const place = has.get(project.id);
+      const place = has.get(project.id)?.folder;
       if (place) move(project, { localFolder: place, localMachine: { id, name }, localOffline: false });
       else release(project);
     }
+    for (const entry of foldersOn(id)) {
+      const held = has.get(entry.id);
+      if (held?.agentId === entry.agentId) emit({ type: "agent_folder_upsert", folder: { ...entry, readOnly: held.readOnly ?? true, machine: { id, name }, offline: false } });
+      else takeBack(entry);
+    }
     // A model on this computer may be what some bots were waiting for.
     work.recheck();
-    return { machine, forget: folders.map((entry) => entry.projectId).filter((projectId) => projectById(projectId)?.localMachine?.id !== id) };
+    return { machine, forget: folders.map((entry) => entry.id).filter((held) => (projectById(held)?.localMachine ?? agentFolder(held)?.machine)?.id !== id) };
   }
 
   return {
     relays: createRelays((machineId) => online.get(machineId)?.link ?? null),
     nameOf: (machineId) => online.get(machineId)?.name ?? null,
 
-    driverFor(project) {
-      if (!project?.localMachine) return null;
-      const { id, name } = project.localMachine;
+    driverFor({ id, name }) {
       const driver =
         drivers.get(id) ??
         createRemoteDriver(() => {
@@ -113,6 +155,7 @@ export function createMachines(ops: Ops): Machines {
         if (!project.localMachine && (project.localMachine === undefined || project.localFolder)) emit({ type: "project_upsert", project: { ...project, localMachine: null, localFolder: null, localOffline: false } });
         if (project.localMachine && !online.has(project.localMachine.id)) emit({ type: "project_upsert", project: { ...project, localOffline: true } });
       }
+      emit(...snap().agentFolders.filter((entry) => !online.has(entry.machine.id)).map((entry) => ({ type: "agent_folder_upsert" as const, folder: { ...entry, offline: true } })));
     },
 
     attach(wire) {
@@ -128,7 +171,9 @@ export function createMachines(ops: Ops): Machines {
           if (op === "link") return join(machine, folder.parse(given));
           if (op === "unlink") {
             const project = projectById(String(given));
+            const entry = agentFolder(String(given));
             if (project?.localMachine?.id === machine.id) release(project);
+            if (entry?.machine.id === machine.id) takeBack(entry);
             return;
           }
           throw new Error("That is not something this server does.");
@@ -143,13 +188,16 @@ export function createMachines(ops: Ops): Machines {
       };
     },
 
-    unlink(projectId) {
-      const project = projectById(projectId);
-      if (!project?.localMachine) return;
-      const machine = online.get(project.localMachine.id);
-      release(project);
+    unlink(id) {
+      const project = projectById(id);
+      const entry = agentFolder(id);
+      const place = project?.localMachine ?? entry?.machine;
+      if (!place) return;
+      const machine = online.get(place.id);
+      if (project) release(project);
+      if (entry) takeBack(entry);
       // If it is offline, it is told when it next says hello.
-      machine?.link.call("forget", projectId).catch(() => {});
+      machine?.link.call("forget", id).catch(() => {});
     },
   };
 }

@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { basename, join } from "node:path";
 import { createDockerDriver } from "@agentic-ops/sandbox";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { catchCallback } from "./callback";
 import { startMachine, type Machine } from "./machine";
 import { dockerRuns, findDocker, imageName, prepareImage } from "./sandbox-image";
 import { openSettings } from "./settings";
+import { unsafe } from "./unsafe";
 
 const SCHEME = "agentic-ops";
 const DOCKER_HELP = "https://docs.docker.com/get-started/get-docker/";
@@ -76,16 +77,11 @@ function offerComputer() {
   });
 }
 
-/** Why bots should not get this folder, or null. */
-function unsafe(folder: string): string | null {
-  const holds = (inner: string) => !relative(folder, inner).startsWith("..") && relative(folder, inner) !== resolve(inner);
-  if (holds(homedir())) return "That folder holds your whole home folder. Pick the project's own folder.";
-  if (holds(app.getPath("userData"))) return "That folder holds this app's own settings. Pick the project's own folder.";
-  return null;
-}
+type Linked = { folder?: string; error?: string };
 
-async function linkFolder(projectId: unknown): Promise<{ folder?: string; error?: string }> {
-  if (!window || typeof projectId !== "string") return {};
+/** Asks for a folder, then links it. The page only says what it is for: the owner picks and allows in this app's own windows. */
+async function pickFolder(ask: { title: string; message: string }, link: (machine: Machine, folder: string) => Promise<boolean>): Promise<Linked> {
+  if (!window) return {};
   if (!(await dockerRuns())) {
     const { response } = await dialog.showMessageBox(window, {
       message: "Docker is needed to link a folder",
@@ -99,21 +95,53 @@ async function linkFolder(projectId: unknown): Promise<{ folder?: string; error?
   if (!machine || !online) return { error: "This computer is not connected yet. Try again in a moment." };
   const picked = process.env.AGENTIC_OPS_TEST_FOLDER
     ? { filePaths: [process.env.AGENTIC_OPS_TEST_FOLDER] }
-    : await dialog.showOpenDialog(window, { title: "Pick the project's folder", message: "Bots in this project will be able to read and change everything in it.", properties: ["openDirectory", "createDirectory"], buttonLabel: "Link" });
-  const [folder] = picked.filePaths;
-  if (!folder) return {};
-  const reason = unsafe(resolve(folder));
-  if (reason) return { error: reason };
+    : await dialog.showOpenDialog(window, { ...ask, properties: ["openDirectory", "createDirectory"], buttonLabel: "Link" });
+  if (!picked.filePaths[0]) return {};
   try {
-    step("Setting up its computer. The first time takes a few minutes");
-    await prepareImage(imageFolder, image, step);
-    await machine.link(projectId, resolve(folder));
-    return { folder };
+    // The real place, so that a link to a folder cannot stand in for it.
+    const folder = realpathSync(picked.filePaths[0]);
+    const reason = unsafe(folder, realpathSync(homedir()), realpathSync(app.getPath("userData")));
+    if (reason) return { error: reason };
+    return (await link(machine, folder)) ? { folder } : {};
   } catch (error) {
     return { error: (error as Error).message };
   } finally {
     step(null);
   }
+}
+
+async function prepare() {
+  step("Setting up its computer. The first time takes a few minutes");
+  await prepareImage(imageFolder, image, step);
+  step(process.platform === "darwin" ? "Opening the folder. If your Mac asks whether Docker may use it, choose Allow" : "Opening the folder");
+}
+
+async function linkFolder(projectId: unknown): Promise<Linked> {
+  if (typeof projectId !== "string") return {};
+  return pickFolder({ title: "Pick the project's folder", message: "Bots in this project will be able to read and change everything in it." }, async (computer, folder) => {
+    await prepare();
+    await computer.link(projectId, folder);
+    return true;
+  });
+}
+
+async function shareFolder(agentId: unknown): Promise<Linked> {
+  if (typeof agentId !== "string") return {};
+  return pickFolder({ title: "Pick a folder for this agent", message: "Next you choose whether the agent may change what is in it." }, async (computer, folder) => {
+    const { response } = process.env.AGENTIC_OPS_TEST_FOLDER
+      ? { response: 0 }
+      : await dialog.showMessageBox(window!, {
+          message: `What may the agent do in ${basename(folder)}?`,
+          detail: `${folder}\n\nIt sees everything in this folder and nothing else on this computer. What it changes or deletes there cannot be undone from Agentic Ops.`,
+          buttons: ["Read only", "Read and change", "Cancel"],
+          defaultId: 0,
+          cancelId: 2,
+        });
+    if (response === 2) return false;
+    await prepare();
+    await computer.share(agentId, folder, response === 0);
+    return true;
+  });
 }
 
 /** Lets bots use a model server that runs here, such as Ollama. The owner is asked by this app, not by the page. */
@@ -312,6 +340,7 @@ void app.whenReady().then(() => {
   });
   handle("sign-in", isServer, signIn);
   handle("link-folder", isServer, linkFolder);
+  handle("share-folder", isServer, shareFolder);
   handle("share-model", isServer, shareModel);
   handle("catch-callback", isServer, awaitApproval);
   handle("server", isOwnPage, () => settings.server);

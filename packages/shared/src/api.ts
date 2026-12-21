@@ -97,8 +97,8 @@ export interface OpsBackend {
 
   createProject(input: CreateProjectInput): Created;
   updateProject(projectId: string, patch: ProjectPatch): void;
-  /** Goes back to the folder on the server. The linked folder is left as it is. */
-  unlinkFolder(projectId: string): void;
+  /** Takes a project back to its folder on the server, or takes one linked folder from an agent. The folder is left as it is. */
+  unlinkFolder(projectOrFolderId: string): void;
   /** Deletes an archived project for good, with its chats, notes and the folder on the server. A linked folder stays. */
   removeProject(projectId: string): void;
   addProjectSecret(projectId: string, service: string, label: string): void;

@@ -55,7 +55,7 @@ export function AccessPanel({ snap, targetId, readOnly, children }: Props) {
         })}
         {snap.connections.length === 0 && <Empty>No accounts connected yet.</Empty>}
       </Panel>
-      {children}
+      {children && <div className="mt-7">{children}</div>}
     </Wrap>
   );
 }

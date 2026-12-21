@@ -59,8 +59,9 @@ To offer sign-in with Google, GitHub or Apple, put `GOOGLE_CLIENT_ID` and
 It shows the same interface, stays in the menu bar and gives notifications. In
 it, a project can be linked to a folder on your own computer: its bots then work
 there, in a Linux computer that Docker runs, which sees the linked folder and
-nothing else of yours. Work pauses while your computer is away. Bots can also
-use a model server that runs on your computer.
+nothing else of yours. Work pauses while your computer is away. A permanent agent
+can be given folders too, read only or open to changes, from its Access tab. Bots
+can also use a model server that runs on your computer.
 
 ```sh
 pnpm --filter @agentic-ops/desktop start      # run it from here

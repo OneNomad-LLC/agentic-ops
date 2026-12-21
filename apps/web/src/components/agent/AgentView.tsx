@@ -13,7 +13,7 @@ import { ComputerButton } from "../computer/ComputerButton";
 import { Modal } from "../common/Modal";
 import { StateBadge } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls } from "../common/ui";
-import { AccessPanel, BudgetPanel, FilesPanel, NotesPanel, RoutineList, WorkPanel } from "../panels";
+import { AccessPanel, AgentFolders, BudgetPanel, FilesPanel, NotesPanel, RoutineList, WorkPanel } from "../panels";
 import { ModelPicker } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<AgentTab, string> = {
@@ -179,7 +179,11 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
       {tab === "work" && <WorkPanel key={agent.id} {...scoped} agentId={agent.id} />}
       {tab === "memory" && <NotesPanel key={agent.id} {...scoped} botId={agent.id} noun="memory" />}
       {tab === "files" && <FilesPanel key={agent.id} {...scoped} botId={agent.id} />}
-      {tab === "access" && <AccessPanel key={agent.id} {...scoped} targetId={agent.id} />}
+      {tab === "access" && (
+        <AccessPanel key={agent.id} {...scoped} targetId={agent.id}>
+          <AgentFolders {...scoped} agent={agent} />
+        </AccessPanel>
+      )}
       {tab === "budget" && (
         <BudgetPanel key={agent.id} {...scoped} kind="agent" target={agent} onChange={(patch) => backend.updateBot(agent.id, patch)} />
       )}

@@ -1089,8 +1089,9 @@ export function createMockBackend(): OpsBackend {
       }
     },
 
-    unlinkFolder(projectId) {
-      const project = projectById(projectId);
+    unlinkFolder(id) {
+      if (snap.agentFolders.some((folder) => folder.id === id)) emit({ type: "agent_folder_removed", id });
+      const project = projectById(id);
       if (project) emit({ type: "project_upsert", project: { ...project, localFolder: null, localMachine: null, localOffline: false } });
     },
 

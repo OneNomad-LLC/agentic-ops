@@ -181,6 +181,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       if (!bot?.archivedAt || (bot.kind !== "chat" && bot.kind !== "agent")) return;
       const botIds = snap().bots.filter((entry) => entry.id === botId || entry.parentId === botId).map((entry) => entry.id);
       const quiet = Promise.all(botIds.map(runtime.forget));
+      for (const folder of snap().agentFolders.filter((entry) => entry.agentId === botId)) machines.unlink(folder.id);
       emit({ type: "bot_removed", botIds });
       record(bot.kind === "agent" ? "agent" : "action", "You", bot.projectId, null, `Deleted ${bot.kind === "agent" ? "the agent" : "the chat"} ${bot.name}`);
       if (bot.kind === "agent") erase(botId, quiet);

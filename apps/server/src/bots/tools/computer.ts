@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import type { Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import { short } from "../../ops";
-import type { Computers } from "../../sandbox/computers";
+import type { CommandResult, Computers } from "../../sandbox/computers";
 import { defineTool, ToolError, type BotTool, type ToolContent } from "./tool";
 
 const MAX_TEXT = 30_000;
@@ -12,13 +12,19 @@ const DEFAULT_LINES = 2000;
 const IMAGES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
 const text = (value: string): ToolContent => ({ type: "text", text: value });
-const oneLine = (value: string, max = 110) => short(value.replace(/\s+/g, " ").trim(), max);
+export const oneLine = (value: string, max = 110) => short(value.replace(/\s+/g, " ").trim(), max);
 
 /** Keeps the start and the end, where the useful parts of long output usually are. */
 function middleOut(value: string): string {
   if (value.length <= MAX_TEXT) return value;
   const half = MAX_TEXT / 2;
   return `${value.slice(0, half)}\n[${value.length - MAX_TEXT} characters left out]\n${value.slice(-half)}`;
+}
+
+export function shellOutput({ code, stdout }: CommandResult, seconds: number): string {
+  const output = middleOut(stdout.toString().trimEnd()) || "(no output)";
+  if (code === 0) return output;
+  throw new ToolError(`${output}\n${code === 124 ? `Stopped after ${seconds} seconds.` : `Exit code ${code}`}`);
 }
 
 export const inWorkspace = (path: string) => posix.resolve("/workspace", path.replace(/^~(?=\/|$)/, "/home/agent"));
@@ -67,10 +73,7 @@ export function computerTools(computers: Computers): BotTool[] {
       },
       view: ({ command, description }) => ({ name: "shell", summary: oneLine(description || command), input: command }),
       async run(bot, { command, timeout_seconds }, signal) {
-        const { code, stdout } = await computers.shell(bot.id, command, timeout_seconds, signal);
-        const output = middleOut(stdout.toString().trimEnd()) || "(no output)";
-        if (code === 0) return output;
-        throw new ToolError(`${output}\n${code === 124 ? `Stopped after ${timeout_seconds} seconds.` : `Exit code ${code}`}`);
+        return shellOutput(await computers.shell(bot.id, command, timeout_seconds, signal), timeout_seconds);
       },
     }),
     defineTool({

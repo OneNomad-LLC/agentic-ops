@@ -2,7 +2,7 @@ import { connectThrough, type ExecOptions, type SandboxDriver, type SandboxSpec 
 import type { Handlers, Link } from "./link";
 
 /**
- * A driver whose sandboxes are on the owner's machine. The other side knows a sandbox only by its project, and picks the
+ * A driver whose sandboxes are on the owner's machine. The other side knows a sandbox only by its id, and picks the
  * folder and every setting itself, so nothing sent from here can reach the rest of that machine.
  */
 export function createRemoteDriver(link: () => Link): SandboxDriver {
@@ -24,24 +24,24 @@ export function createRemoteDriver(link: () => Link): SandboxDriver {
 const isText = (value: unknown): value is string => typeof value === "string";
 const isArgv = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(isText);
 
-/** The owner's side of it. `specOf` gives the sandbox of a linked project and refuses any other. */
-export function serveDriver(driver: SandboxDriver, specOf: (project: string) => SandboxSpec, all: () => string[]): Handlers {
-  const nameOf = (project: unknown) => specOf(String(project)).name;
+/** The owner's side of it. `specOf` gives the sandbox of a linked folder and refuses any other. */
+export function serveDriver(driver: SandboxDriver, specOf: (id: string) => SandboxSpec, all: () => string[]): Handlers {
+  const nameOf = (id: unknown) => specOf(String(id)).name;
   return {
-    async call(op, [project, argv]) {
-      if (op === "ensure") return driver.ensure(specOf(String(project)));
+    async call(op, [id, argv]) {
+      if (op === "ensure") return driver.ensure(specOf(String(id)));
       if (op === "list") {
         const found = await Promise.all(all().map(async (id) => ({ name: id, status: (await driver.list(nameOf(id))).find((entry) => entry.name === nameOf(id))?.status })));
         return found.filter((entry) => entry.status);
       }
-      if (op === "run" && isArgv(argv)) return (await driver.run(nameOf(project), argv)).toString("base64");
-      if (op === "pause" || op === "resume" || op === "stop" || op === "remove") return driver[op](nameOf(project));
+      if (op === "run" && isArgv(argv)) return (await driver.run(nameOf(id), argv)).toString("base64");
+      if (op === "pause" || op === "resume" || op === "stop" || op === "remove") return driver[op](nameOf(id));
       throw new Error("That cannot be asked of this computer.");
     },
-    spawn([project, argv, given]) {
+    spawn([id, argv, given]) {
       if (!isArgv(argv)) throw new Error("There is nothing to run.");
       const { env, cwd } = (given ?? {}) as ExecOptions;
-      const name = nameOf(project);
+      const name = nameOf(id);
       const child = driver.spawn(name, argv, { cwd: isText(cwd) ? cwd : undefined, env: Object.fromEntries(Object.entries(env ?? {}).filter(([, value]) => isText(value))) });
       const [program, action, key] = argv;
       if (program !== "ops-exec" || action !== "run" || !key) return child;

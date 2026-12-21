@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { connect as connectTo } from "node:net";
 import { Readable } from "node:stream";
@@ -9,16 +10,23 @@ import WebSocket from "ws";
 const MODEL_SERVER = "model-server";
 const PING_MS = 10_000;
 const LONGEST_WAIT_MS = 30_000;
+const OPEN_WITHIN_MS = 120_000;
+const HOW_TO_ALLOW = process.platform === "darwin" ? " Allow Docker under System Settings, Privacy & Security, Files and Folders, then try again." : "";
 
 export interface Folder {
-  projectId: string;
+  /** The project that works in it, or an id of its own when it is for an agent. */
+  id: string;
   folder: string;
+  /** The permanent agent that may use it. */
+  agentId?: string;
+  readOnly?: boolean;
 }
 
-/** Folders the owner picked on this computer. The server can name a project, never a folder. */
+/** Folders the owner picked on this computer. The server can name an id, never a folder, and cannot make one writable. */
 export interface Folders {
   all(): Folder[];
-  set(projectId: string, folder: string | null): void;
+  put(folder: Folder): void;
+  drop(id: string): void;
 }
 
 export interface MachineOptions {
@@ -32,15 +40,17 @@ export interface MachineOptions {
   cookie(): Promise<string>;
   /** Ports of model servers here that the owner lets the server use. */
   modelPorts(): number[];
-  /** Whether linked projects could work here now. It is asked before each try, and may take its time. */
+  /** Whether linked folders could be used now. It is asked before each try, and may take its time. */
   ready(): Promise<boolean>;
   onState(online: boolean): void;
+  /** How long a folder may take to open when it is linked. */
+  openWithin?: number;
 }
 
 export const machineName = () => hostname().replace(/\.(local|lan|home)$/i, "").replaceAll("-", " ") || "This computer";
 
-/** Offers this computer to the server for the linked projects, and keeps trying while the server is out of reach. */
-export function startMachine({ server, id, name = machineName(), folders, driver, cookie, modelPorts, ready, onState }: MachineOptions) {
+/** Offers this computer to the server for the linked folders, and keeps trying while the server is out of reach. */
+export function startMachine({ server, id, name = machineName(), folders, driver, cookie, modelPorts, ready, onState, openWithin = OPEN_WITHIN_MS }: MachineOptions) {
   const install = createHash("sha256").update(server).digest("hex").slice(0, 6);
   let link: Link | null = null;
   let socket: WebSocket | null = null;
@@ -49,18 +59,69 @@ export function startMachine({ server, id, name = machineName(), folders, driver
   let resting = false;
   let trying = false;
 
-  const specOf = (projectId: string) => {
-    const entry = folders.all().find((folder) => folder.projectId === projectId);
-    if (!entry || !/^[A-Za-z0-9_-]{1,64}$/.test(projectId)) throw new SandboxError("That project is not linked to a folder on this computer.");
-    return { name: `ops-linked-${install}-${projectId}`, workspace: entry.folder };
+  const held = (id: string) => folders.all().find((entry) => entry.id === id);
+  const specOf = (id: string) => {
+    const entry = held(id);
+    if (!entry || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new SandboxError("That is not linked to a folder on this computer.");
+    return { name: `ops-linked-${install}-${id}`, workspace: entry.folder, readOnly: entry.readOnly ?? false };
   };
-  const sandboxes = serveDriver(driver, specOf, () => folders.all().map((entry) => entry.projectId));
+  // Docker would make an empty folder in place of one that was moved, or is on a drive that is not plugged in.
+  const linked: SandboxDriver = {
+    ...driver,
+    async ensure(spec) {
+      if (!existsSync(spec.workspace)) throw new SandboxError(`${spec.workspace} is not there. It may have been moved, or be on a drive that is not connected.`);
+      return driver.ensure(spec);
+    },
+  };
+  const sandboxes = serveDriver(linked, specOf, () => folders.all().map((entry) => entry.id));
 
-  async function forget(projectId: string) {
-    if (!folders.all().some((entry) => entry.projectId === projectId)) return;
-    const { name } = specOf(projectId);
-    folders.set(projectId, null);
-    if ((await driver.list(name)).some((entry) => entry.name === name && entry.status !== "exited")) await driver.stop(name);
+  async function forget(id: string) {
+    const entry = held(id);
+    if (!entry) return;
+    const { name } = specOf(id);
+    folders.drop(id);
+    const status = (await driver.list(name)).find((found) => found.name === name)?.status;
+    // A project can be linked again and find its computer as it was. An agent's folder gets a new id each time.
+    if (status && entry.agentId) await driver.remove(name);
+    else if (status && status !== "exited") await driver.stop(name);
+  }
+
+  /**
+   * Opens a folder while the owner is here. macOS asks them whether Docker may read places such as Documents, and holds
+   * Docker up until they answer, so a bot that asked first would hang with nobody there.
+   */
+  async function open(entry: Folder) {
+    const spec = specOf(entry.id);
+    let late = false;
+    let timer: NodeJS.Timeout | undefined;
+    const opened = linked.ensure(spec);
+    const tooLong = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        late = true;
+        reject(new SandboxError(`Docker did not open that folder in time.${HOW_TO_ALLOW}`));
+      }, openWithin);
+    });
+    opened.then(async () => {
+      if (late) await (entry.agentId ? driver.remove(spec.name) : driver.stop(spec.name));
+    }).catch(() => {});
+    await Promise.race([opened, tooLong]).finally(() => clearTimeout(timer));
+    await driver.run(spec.name, ["ls", "/workspace"]).catch(() => {
+      throw new SandboxError(`Docker may not read that folder.${HOW_TO_ALLOW}`);
+    });
+  }
+
+  /** Remembered here first, because the server may use it as soon as it hears of it. */
+  async function offer(entry: Folder) {
+    if (!link) throw new Error("The server is out of reach.");
+    folders.put(entry);
+    try {
+      await open(entry);
+      if (!link) throw new Error("The server is out of reach.");
+      await link.call("link", entry);
+    } catch (error) {
+      await forget(entry.id).catch(() => {});
+      throw error;
+    }
   }
 
   /** Joins the server to a model server on this computer. */
@@ -112,7 +173,7 @@ export function startMachine({ server, id, name = machineName(), folders, driver
           link = mine;
           wait = 1000;
           onState(true);
-          for (const projectId of (reply as { forget: string[] }).forget) await forget(projectId);
+          for (const stale of (reply as { forget: string[] }).forget) await forget(stale);
         },
         () => ws.terminate(),
       );
@@ -134,18 +195,13 @@ export function startMachine({ server, id, name = machineName(), folders, driver
 
   return {
     id,
+    /** Moves a project's work to a folder here. */
     async link(projectId: string, folder: string) {
-      if (!link) throw new Error("The server is out of reach.");
-      const before = folders.all().find((entry) => entry.projectId === projectId);
-      if (before) await forget(projectId);
-      folders.set(projectId, folder);
-      try {
-        await link.call("link", { projectId, folder });
-      } catch (error) {
-        folders.set(projectId, null);
-        throw error;
-      }
+      if (link) await forget(projectId);
+      await offer({ id: projectId, folder });
     },
+    /** Lets a permanent agent use a folder here, next to its own computer. */
+    share: (agentId: string, folder: string, readOnly: boolean) => offer({ id: `fl_${randomBytes(9).toString("base64url")}`, folder, agentId, readOnly }),
     /** Tries at once, such as after signing in. */
     reconnect() {
       resting = false;
@@ -160,7 +216,7 @@ export function startMachine({ server, id, name = machineName(), folders, driver
     },
     async close() {
       this.rest();
-      const names = folders.all().map((entry) => specOf(entry.projectId).name);
+      const names = folders.all().map((entry) => specOf(entry.id).name);
       const live = (await Promise.all(names.map((name) => driver.list(name)))).flat().filter((entry) => names.includes(entry.name) && entry.status !== "exited");
       await Promise.all(live.map((entry) => driver.stop(entry.name)));
     },

@@ -3,7 +3,8 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
 import { finished } from "node:stream/promises";
-import type { Bot, Project, Snapshot } from "@agentic-ops/shared";
+import type { Bot, Snapshot } from "@agentic-ops/shared";
+import type { Machines } from "../machines";
 import type { Store } from "../types";
 import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "@agentic-ops/sandbox";
 
@@ -42,6 +43,9 @@ export interface Computers {
   runIn(folder: Folder, argv: string[], options?: CommandOptions): Promise<CommandResult>;
   /** Runs a shell command there, and stops it when the signal fires. */
   shell(botId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
+  /** Runs a program in the separate computer that holds a folder the owner linked for an agent. It works in /workspace there. */
+  runInLinked(folderId: string, argv: string[], options?: CommandOptions): Promise<CommandResult>;
+  shellInLinked(folderId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
   /** Folder on this server that the bot sees as /workspace, or null when it is on the owner's machine. */
   workspaceOf(botId: string): string | null;
   /** Freezes every sandbox in which nothing may run right now, and wakes the others that were frozen. */
@@ -78,7 +82,7 @@ function collect() {
 }
 
 /** Decides which sandbox a bot works in and gives each chat its own screen there. */
-export function createComputers(store: Store, driver: SandboxDriver, dataDir: string, driverFor: (project: Project | undefined) => SandboxDriver | null = () => null): Computers {
+export function createComputers(store: Store, driver: SandboxDriver, dataDir: string, driverFor: Machines["driverFor"]): Computers {
   // Two installs on one machine must not share computers.
   const install = createHash("sha256").update(dataDir).digest("hex").slice(0, 6);
   const drivers = new Map<string, number>();
@@ -104,10 +108,12 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
 
   const projectOf = (key: string) => store.snapshot().projects.find((project) => project.id === key);
 
+  const linkedFolder = (key: string) => store.snapshot().agentFolders.find((folder) => folder.id === key);
+
   /** Which computer a sandbox is on, and what it is called there. */
   function placeOf(key: string): { driver: SandboxDriver; spec: SandboxSpec } {
-    const remote = driverFor(projectOf(key));
-    return remote ? { driver: remote, spec: { name: key, workspace: "" } } : { driver, spec: specOf(key) };
+    const machine = projectOf(key)?.localMachine ?? linkedFolder(key)?.machine;
+    return machine ? { driver: driverFor(machine), spec: { name: key, workspace: "" } } : { driver, spec: specOf(key) };
   }
 
   /** Why nothing may run in a sandbox now, or null when something may. */
@@ -117,7 +123,9 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     if (project?.paused) return "This project is paused. Resume it to use its computer.";
     if (project?.localOffline) return `${project.localMachine?.name ?? "Your computer"} is offline. This project works there.`;
     if (project?.status === "archived") return "This project is archived. Reopen it to use its computer.";
-    const agent = snap.bots.find((b) => b.id === key);
+    const folder = snap.agentFolders.find((entry) => entry.id === key);
+    if (folder?.offline) return `${folder.machine.name} is offline, and ${folder.name} is there.`;
+    const agent = snap.bots.find((b) => b.id === (folder?.agentId ?? key));
     if (agent?.paused) return `${agent.name} is paused. Resume it to use its computer.`;
     if (agent?.archivedAt) return `${agent.name} is archived. Reopen it to use its computer.`;
     return null;
@@ -170,6 +178,25 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
   const run: Computers["run"] = async (botId, argv, options = {}) =>
     exec(keyOf(findBot(botId)), argv, { ...options, env: { OPS_SCREEN: botId, ...options.env } });
 
+  /** Killing docker exec leaves the command running, so it is stopped from inside. */
+  async function shell(key: string, command: string, seconds: number, signal?: AbortSignal, env?: Record<string, string>) {
+    const id = randomUUID();
+    const { driver, spec } = placeOf(key);
+    const stop = () => void driver.run(spec.name, ["ops-exec", "stop", id]).catch(() => {});
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+      return await exec(key, ["ops-exec", "run", id, String(seconds), command], { cwd: "/workspace", signal, env });
+    } finally {
+      signal?.removeEventListener("abort", stop);
+    }
+  }
+
+  /** Without this, a folder that is gone would get a new computer on this server. */
+  function linkedKey(folderId: string) {
+    if (!linkedFolder(folderId)) throw new SandboxError("That folder is not linked any more.");
+    return folderId;
+  }
+
   async function screenPort(botId: string) {
     const { driver, name } = await ready(keyOf(findBot(botId)));
     const port = Number((await driver.run(name, ["ops-screen", "up", botId])).toString());
@@ -191,26 +218,20 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     async startScreen(botId) {
       await screenPort(botId);
     },
-    async shell(botId, command, seconds, signal) {
-      const key = randomUUID();
-      // Killing docker exec leaves the command running, so it is stopped from inside.
-      const { driver, spec } = placeOf(keyOf(findBot(botId)));
-      const stop = () => void driver.run(spec.name, ["ops-exec", "stop", key]).catch(() => {});
-      signal?.addEventListener("abort", stop, { once: true });
-      try {
-        return await run(botId, ["ops-exec", "run", key, String(seconds), command], { cwd: "/workspace", signal });
-      } finally {
-        signal?.removeEventListener("abort", stop);
-      }
-    },
+    shell: async (botId, command, seconds, signal) => shell(keyOf(findBot(botId)), command, seconds, signal, { OPS_SCREEN: botId }),
+    runInLinked: async (folderId, argv, options) => exec(linkedKey(folderId), argv, options),
+    shellInLinked: async (folderId, command, seconds, signal) => shell(linkedKey(folderId), command, seconds, signal),
     workspaceOf: (botId) => placeOf(keyOf(findBot(botId))).spec.workspace || null,
     async settle() {
       const prefix = `ops-${install}-`;
       const snap = store.snapshot();
       const here = (await driver.list(prefix)).map(({ name, status }) => ({ driver, name, status, key: name.slice(prefix.length), here: true }));
-      const linked = snap.projects.filter((project) => project.localMachine && !project.localOffline);
+      const linked = [
+        ...snap.projects.flatMap((project) => (project.localMachine && !project.localOffline ? [project.localMachine] : [])),
+        ...snap.agentFolders.flatMap((folder) => (folder.offline ? [] : [folder.machine])),
+      ];
       const there = await Promise.all(
-        [...new Set(linked.map(driverFor))].map(async (remote) => (remote ? (await remote.list("")).map(({ name, status }) => ({ driver: remote, name, status, key: name, here: false })) : [])),
+        [...new Set(linked.map(driverFor))].map(async (remote) => (await remote.list("")).map(({ name, status }) => ({ driver: remote, name, status, key: name, here: false }))),
       );
       await Promise.all(
         [...here, ...there.flat()].map(async ({ driver, name, status, key, here }) => {
