@@ -7,6 +7,7 @@ import { config } from "./config";
 import { db } from "./db";
 
 const APP_NAME = "Agentic Ops";
+const SESSION_CHECK_MS = 15_000;
 
 export function hasOwner(): boolean {
   return db.prepare('SELECT 1 FROM "user" LIMIT 1').get() !== undefined;
@@ -45,4 +46,18 @@ export const auth = betterAuth(options);
 export async function getSessionUser(headers: Headers) {
   const session = await auth.api.getSession({ headers });
   return session?.user ?? null;
+}
+
+/** Browsers always send Origin on a socket or a POST, so a missing one is refused too. */
+export const sameOrigin = (origin: string | undefined) => origin === config.publicUrl;
+
+/** Calls back once the session behind these headers has ended. Returns a function that stops checking. */
+export function onSignedOut(headers: Headers, callback: () => void): () => void {
+  const timer = setInterval(async () => {
+    const user = await getSessionUser(headers).catch(() => undefined);
+    if (user !== null) return;
+    clearInterval(timer);
+    callback();
+  }, SESSION_CHECK_MS);
+  return () => clearInterval(timer);
 }

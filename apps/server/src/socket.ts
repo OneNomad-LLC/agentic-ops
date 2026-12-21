@@ -1,8 +1,7 @@
-import { createNodeWebSocket } from "@hono/node-ws";
+import { upgradeWebSocket } from "@hono/node-server";
 import { CALL_METHODS, SOCKET_PATH, type ClientFrame, type OpsBackend, type ServerFrame } from "@agentic-ops/shared";
 import type { Hono } from "hono";
-import { getSessionUser } from "./auth";
-import { config } from "./config";
+import { getSessionUser, onSignedOut, sameOrigin } from "./auth";
 import type { Store } from "./types";
 
 function parseCall(data: unknown): ClientFrame | null {
@@ -33,32 +32,33 @@ function runCall(engine: OpsBackend, { id, method, args }: ClientFrame): ServerF
 }
 
 export function attachSocket(app: Hono, store: Store, engine: OpsBackend) {
-  const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({ app });
-
   app.get(
     SOCKET_PATH,
     async (c, next) => {
-      const origin = c.req.header("origin");
-      if (origin && origin !== config.publicUrl) return c.text("Forbidden", 403);
+      if (!sameOrigin(c.req.header("origin"))) return c.text("Forbidden", 403);
       if (!(await getSessionUser(c.req.raw.headers))) return c.text("Unauthorized", 401);
       await next();
     },
-    upgradeWebSocket(() => {
+    upgradeWebSocket((c) => {
+      const headers = new Headers(c.req.raw.headers);
       let unsubscribe = () => {};
+      let stopChecking = () => {};
       return {
         onOpen(_event, ws) {
           const send = (frame: ServerFrame) => ws.send(JSON.stringify(frame));
           send({ type: "hello", seq: store.seq(), snapshot: store.snapshot() });
+          stopChecking = onSignedOut(headers, () => ws.close(4401, "Signed out"));
           unsubscribe = store.subscribe((events, seq) => send({ type: "events", seq, events }));
         },
         onMessage(event, ws) {
           const call = parseCall(event.data);
           if (call) ws.send(JSON.stringify(runCall(engine, call)));
         },
-        onClose: () => unsubscribe(),
+        onClose() {
+          unsubscribe();
+          stopChecking();
+        },
       };
     }),
   );
-
-  return { injectWebSocket, wss };
 }

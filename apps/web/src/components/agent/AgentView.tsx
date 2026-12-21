@@ -9,6 +9,7 @@ import { AGENT_TABS, useUi, type AgentTab } from "../../state/ui";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
 import { BotTile } from "../common/BotTile";
+import { ComputerButton } from "../computer/ComputerButton";
 import { Modal } from "../common/Modal";
 import { StateBadge } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls } from "../common/ui";
@@ -145,6 +146,7 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
             <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
         )}
+        {!archived && <ComputerButton botId={agent.id} />}
         <AgentMenu key={agent.id} agent={agent} />
       </header>
 

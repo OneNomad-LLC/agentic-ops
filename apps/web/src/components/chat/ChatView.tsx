@@ -8,6 +8,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { CHAT_TABS, useUi, type ChatTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
@@ -233,6 +234,7 @@ export function ChatView({ chatId, tab = "chat" }: { chatId: string; tab?: ChatT
             {chat.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
           </button>
         )}
+        {!archived && <ComputerButton botId={chat.id} />}
         <ChatMenu chat={chat} />
       </header>
 

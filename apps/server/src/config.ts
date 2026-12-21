@@ -37,4 +37,11 @@ export const config = {
   google: googleProvider(),
   github: githubProvider(),
   apple: appleProvider(),
+  viewerDir: join(repoRoot, "infra/sandbox/viewer"),
+  sandbox: {
+    image: env.SANDBOX_IMAGE || "agentic-ops-sandbox",
+    runtime: env.SANDBOX_RUNTIME || null,
+    memory: env.SANDBOX_MEMORY || "3g",
+    cpus: env.SANDBOX_CPUS || "2",
+  },
 };

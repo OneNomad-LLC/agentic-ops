@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { useUi } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
-import { FakeScreen } from "./FakeScreen";
+import { Screen } from "./Screen";
 
 export function TakeoverModal() {
   const snap = useSnapshot();
@@ -31,7 +31,7 @@ export function TakeoverModal() {
             </Dialog.Close>
           </div>
           <div className="min-h-0 flex-1 p-4">
-            <FakeScreen bot={bot} big />
+            <Screen key={bot.id} bot={bot} mode="drive" />
           </div>
         </Dialog.Content>
       </Dialog.Portal>
