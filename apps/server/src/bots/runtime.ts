@@ -78,7 +78,6 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     };
     ops.emit({ type: "bot_upsert", bot: sub });
     if (item) ops.emit({ type: "work_item_upsert", item: { ...item, assigneeId: sub.id, status: "working", updatedAt: nowIso() } });
-    ops.eventMessage(chat.id, `Started sub-chat ${sub.name}`);
     ops.record("action", chat.name, chat.projectId, chat.id, `Started sub-chat ${sub.name}`);
     ops.post({
       id: `m_${randomUUID()}`,

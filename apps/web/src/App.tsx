@@ -47,7 +47,7 @@ function Shell() {
       <main className="flex min-w-0 flex-1 flex-col">
         {view.kind === "director" && <DirectorView />}
         {view.kind === "new-chat" && <NewChatView key={view.projectId ?? ""} projectId={view.projectId} />}
-        {view.kind === "chat" && <ChatView key={view.chatId} chatId={view.chatId} tab={view.tab} />}
+        {view.kind === "chat" && <ChatView key={view.chatId} chatId={view.chatId} tab={view.tab} subchatId={view.subchatId} />}
         {view.kind === "agent" && <AgentView key={view.agentId} agentId={view.agentId} tab={view.tab} />}
         {view.kind === "projects" && <ProjectsView projectId={view.projectId} tab={view.tab} />}
         {view.kind === "inbox" && <InboxView />}

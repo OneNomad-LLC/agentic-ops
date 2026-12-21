@@ -2,6 +2,7 @@ import type { Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { fmtRel } from "../../lib/time";
 import { Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
+import { FileName } from "../common/FileName";
 import { authorName, rowCls, Wrap } from "./shared";
 
 export function FilesPanel({ snap, projectId, botId }: { snap: Snapshot; projectId?: string; botId?: string; readOnly?: boolean }) {
@@ -23,7 +24,7 @@ export function FilesPanel({ snap, projectId, botId }: { snap: Snapshot; project
       <Panel>
         {files.map((file) => (
           <div key={file.id} className={cn(rowCls, "flex items-center gap-3 py-2 text-[12.5px]")}>
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{file.path}</span>
+            <FileName file={file} />
             <span className="w-16 shrink-0 text-right tabular-nums text-ink-faint">{fmtBytes(file.sizeBytes)}</span>
             <span className="w-28 shrink-0 truncate text-ink-soft">{authorName(snap, file.byId)}</span>
             <span className="w-16 shrink-0 text-right text-ink-faint">{fmtRel(file.updatedAt)}</span>

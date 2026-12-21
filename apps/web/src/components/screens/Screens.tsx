@@ -30,7 +30,7 @@ const Page = ({ children, wide = false }: { children: React.ReactNode; wide?: bo
 function conversationOf(bot: Bot): View {
   if (bot.kind === "director") return { kind: "director" };
   if (bot.kind === "agent") return { kind: "agent", agentId: bot.id };
-  if (bot.kind === "subchat" && bot.parentId) return { kind: "chat", chatId: bot.parentId, tab: "subchats" };
+  if (bot.kind === "subchat" && bot.parentId) return { kind: "chat", chatId: bot.parentId, tab: "subchats", subchatId: bot.id };
   return { kind: "chat", chatId: bot.id };
 }
 

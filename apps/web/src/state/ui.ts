@@ -15,7 +15,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export type View =
   | { kind: "director" }
   | { kind: "new-chat"; projectId?: string }
-  | { kind: "chat"; chatId: string; tab?: ChatTab }
+  | { kind: "chat"; chatId: string; tab?: ChatTab; subchatId?: string }
   | { kind: "agent"; agentId: string; tab?: AgentTab }
   | { kind: "projects"; projectId?: string; tab?: ProjectTab }
   | { kind: "inbox" }

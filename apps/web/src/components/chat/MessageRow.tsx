@@ -1,6 +1,7 @@
 import type { Bot, Card, Message } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { fmtClock } from "../../lib/time";
+import { Markdown } from "../common/Markdown";
 import { BotTile } from "../common/BotTile";
 import { ToolCallRow } from "./ToolCallRow";
 import { CardFrame } from "./CardFrame";
@@ -33,11 +34,11 @@ function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text
         </div>
         <div
           className={cn(
-            "whitespace-pre-wrap rounded-2xl rounded-tl-md border border-line bg-panel px-3.5 py-2 text-[13.5px] leading-relaxed",
+            "rounded-2xl rounded-tl-md border border-line bg-panel px-3.5 py-2 text-[13.5px] leading-relaxed",
             message.streaming && "stream-caret",
           )}
         >
-          {message.text || "\u200B"}
+          <Markdown>{message.text || "\u200B"}</Markdown>
         </div>
       </div>
     </div>

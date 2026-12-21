@@ -36,7 +36,7 @@ export function ToolCallRow({ call }: { call: ToolCall }) {
   const Icon = toolIcon(call.name);
 
   return (
-    <div className="ml-[38px] max-w-md rounded-lg border border-line bg-panel">
+    <div className="ml-[38px] max-w-xl rounded-lg border border-line bg-panel">
       <button
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] text-ink-soft hover:text-ink"
@@ -51,18 +51,14 @@ export function ToolCallRow({ call }: { call: ToolCall }) {
         )}
       </button>
       {open && (call.input || call.output) && (
-        <div className="space-y-1 border-t border-line px-3 py-2 font-mono text-[11.5px] text-ink-soft">
-          {call.input && (
-            <div>
-              <span className="mr-1.5 text-ink-faint">in</span>
-              {call.input}
-            </div>
-          )}
-          {call.output && (
-            <div>
-              <span className="mr-1.5 text-ink-faint">out</span>
-              {call.output}
-            </div>
+        <div className="divide-y divide-line border-t border-line font-mono text-[11.5px] leading-relaxed text-ink-soft">
+          {[call.input, call.output].map(
+            (text, i) =>
+              text && (
+                <pre key={i} className="max-h-64 overflow-auto whitespace-pre-wrap px-3 py-2 [overflow-wrap:anywhere]">
+                  {text}
+                </pre>
+              ),
           )}
         </div>
       )}

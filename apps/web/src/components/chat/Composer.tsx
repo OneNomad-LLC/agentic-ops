@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { ArrowUp, AtSign, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, AtSign, Paperclip, Square, X } from "lucide-react";
 import type { Bot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { uploadTo } from "../../lib/upload";
 import { backend } from "../../state/backend";
 
 interface ComposerProps {
@@ -13,7 +14,9 @@ interface ComposerProps {
 
 export function Composer({ bot, mentionable = [], disabledReason = null }: ComposerProps) {
   const [text, setText] = useState("");
-  const [attached, setAttached] = useState<string[]>([]);
+  const [attached, setAttached] = useState<File[]>([]);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const busy = bot.state === "thinking" || bot.state === "working";
@@ -23,11 +26,22 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   };
 
-  const send = () => {
+  const send = async () => {
     const trimmed = text.trim();
-    if (!trimmed && attached.length === 0) return;
-    const withFiles = attached.length ? `${trimmed}\n\nAttached: ${attached.join(", ")}`.trim() : trimmed;
-    backend.sendMessage(bot.id, withFiles);
+    if (sending || (!trimmed && attached.length === 0)) return;
+    setProblem(null);
+    let paths: string[] = [];
+    if (attached.length) {
+      setSending(true);
+      try {
+        paths = await Promise.all(attached.map((file) => uploadTo(bot.id, file)));
+      } catch (error) {
+        return setProblem((error as Error).message);
+      } finally {
+        setSending(false);
+      }
+    }
+    backend.sendMessage(bot.id, paths.length ? `${trimmed}\n\nAttached: ${paths.join(", ")}`.trim() : trimmed);
     setText("");
     setAttached([]);
     if (ref.current) {
@@ -41,13 +55,14 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
   return (
     <div className="px-5 py-3">
       {disabledReason && <p className="mb-2 rounded-lg bg-warn-bg px-3 py-1.5 text-[12px] text-warn-ink">{disabledReason}</p>}
+      {problem && <p className="mb-2 rounded-lg bg-bad-bg px-3 py-1.5 text-[12px] text-bad-ink">{problem}</p>}
       <div className="rounded-2xl border border-line bg-canvas/50 px-3 py-2 transition-colors focus-within:border-accent/50">
         {attached.length > 0 && (
           <div className="mb-1.5 flex flex-wrap gap-1.5">
-            {attached.map((name) => (
-              <span key={name} className="flex items-center gap-1 rounded-full bg-chip px-2 py-0.5 text-[11.5px] text-ink-soft">
-                {name}
-                <button title="Remove" onClick={() => setAttached((prev) => prev.filter((n) => n !== name))}>
+            {attached.map((file, i) => (
+              <span key={`${file.name}-${i}`} className="flex items-center gap-1 rounded-full bg-chip px-2 py-0.5 text-[11.5px] text-ink-soft">
+                {file.name}
+                <button title="Remove" onClick={() => setAttached((prev) => prev.filter((f) => f !== file))}>
                   <X className="h-3 w-3" />
                 </button>
               </span>
@@ -66,7 +81,7 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                send();
+                void send();
               }
             }}
             placeholder={busy ? `${bot.name} is busy. Your message will queue.` : `Message ${bot.name}…`}
@@ -78,17 +93,16 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
             multiple
             hidden
             onChange={(e) => {
-              const names = Array.from(e.target.files ?? []).map((f) => f.name);
-              setAttached((prev) => [...new Set([...prev, ...names])]);
+              const files = Array.from(e.target.files ?? []);
+              setAttached((prev) => [...prev, ...files]);
               e.target.value = "";
             }}
           />
-          <button title="Attach files or images" onClick={() => fileRef.current?.click()} className={iconBtn}>
-            <Paperclip className="h-4 w-4" />
-          </button>
-          <button title="Voice input isn't wired up in the sample build" disabled className={iconBtn}>
-            <Mic className="h-4 w-4" />
-          </button>
+          {bot.kind !== "director" && (
+            <button title="Attach files or images" onClick={() => fileRef.current?.click()} className={iconBtn}>
+              <Paperclip className="h-4 w-4" />
+            </button>
+          )}
           {mentionable.map((mate) => (
             <button
               key={mate.id}
@@ -111,8 +125,8 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
           )}
           <button
             title={busy ? "Queue message" : "Send"}
-            onClick={send}
-            disabled={!text.trim() && attached.length === 0}
+            onClick={() => void send()}
+            disabled={sending || (!text.trim() && attached.length === 0)}
             className={cn(
               "rounded-lg p-1.5 transition-colors",
               text.trim() || attached.length ? "bg-accent text-white hover:bg-accent-hover" : "text-ink-faint",

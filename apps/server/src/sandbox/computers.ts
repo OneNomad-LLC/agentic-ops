@@ -20,6 +20,12 @@ export interface CommandOptions extends ExecOptions {
   signal?: AbortSignal;
 }
 
+/** Whose sandbox: a project's, an agent's, or the one shared by chats in no project when both are null. */
+export interface Folder {
+  projectId: string | null;
+  botId: string | null;
+}
+
 export interface Computers {
   /** Starts the bot's sandbox and its screen if they are not up, and returns a connection to the screen. */
   openScreen(botId: string): Promise<Duplex>;
@@ -27,6 +33,8 @@ export interface Computers {
   startScreen(botId: string): Promise<void>;
   /** Runs a program in the bot's sandbox. A failing exit code is a result, not an error. */
   run(botId: string, argv: string[], options?: CommandOptions): Promise<CommandResult>;
+  /** The same, for a project, an agent or the shared personal folder, when no bot is involved. */
+  runIn(folder: Folder, argv: string[], options?: CommandOptions): Promise<CommandResult>;
   /** Runs a shell command there, and stops it when the signal fires. */
   shell(botId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
   /** Folder on this server that the bot sees as /workspace. */
@@ -99,8 +107,7 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     return null;
   }
 
-  async function ready(botId: string): Promise<string> {
-    const key = keyOf(findBot(botId));
+  async function ready(key: string): Promise<string> {
     const reason = restReason(store.snapshot(), key);
     if (reason) throw new SandboxError(reason);
     const spec = specOf(key);
@@ -108,10 +115,10 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     return spec.name;
   }
 
-  async function run(botId: string, argv: string[], { input, signal, ...options }: CommandOptions = {}): Promise<CommandResult> {
-    const name = await ready(botId);
+  async function exec(key: string, argv: string[], { input, signal, ...options }: CommandOptions = {}): Promise<CommandResult> {
+    const name = await ready(key);
     signal?.throwIfAborted();
-    const child = driver.spawn(name, argv, { ...options, env: { OPS_SCREEN: botId, ...options.env } });
+    const child = driver.spawn(name, argv, options);
     const stdout = collect();
     const stderr = collect();
     child.stdout?.on("data", stdout.add);
@@ -132,8 +139,11 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     }
   }
 
+  const run: Computers["run"] = async (botId, argv, options = {}) =>
+    exec(keyOf(findBot(botId)), argv, { ...options, env: { OPS_SCREEN: botId, ...options.env } });
+
   async function screenPort(botId: string) {
-    const name = await ready(botId);
+    const name = await ready(keyOf(findBot(botId)));
     const port = Number((await driver.run(name, ["ops-screen", "up", botId])).toString());
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("The screen did not start.");
     return { name, port };
@@ -141,6 +151,11 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
 
   return {
     run,
+    async runIn({ projectId, botId }, argv, options) {
+      const key = projectId ?? botId ?? "personal";
+      if (!SAFE_ID.test(key)) throw new SandboxError("That project has an id a sandbox cannot use.");
+      return exec(key, argv, options);
+    },
     async openScreen(botId) {
       const { name, port } = await screenPort(botId);
       return driver.connect(name, port);

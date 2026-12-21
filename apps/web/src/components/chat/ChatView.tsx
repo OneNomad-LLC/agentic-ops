@@ -1,5 +1,5 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Archive, Eye, Hand, MoreHorizontal, Pause, Pin, PinOff, Play, RotateCcw } from "lucide-react";
+import { Archive, ArrowLeft, Eye, Hand, MoreHorizontal, Pause, Pin, PinOff, Play, RotateCcw } from "lucide-react";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { activeAgents, chatRollup, subchatsOf } from "../../lib/bots";
@@ -8,6 +8,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { CHAT_TABS, useUi, type ChatTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { FileName } from "../common/FileName";
 import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
@@ -53,6 +54,9 @@ function ChatMenu({ chat }: { chat: Bot }) {
   );
 }
 
+const openSubchat = (sub: Bot) =>
+  sub.parentId && useUi.getState().setView({ kind: "chat", chatId: sub.parentId, tab: "subchats", subchatId: sub.id });
+
 function LiveStrip({ live }: { live: Bot[] }) {
   const setComputerBotId = useUi((s) => s.setComputerBotId);
   return (
@@ -60,7 +64,9 @@ function LiveStrip({ live }: { live: Bot[] }) {
       {live.map((sub) => (
         <div key={sub.id} className="flex items-center gap-2 py-1 text-[12px]">
           <BotTile bot={sub} size={20} />
-          <span className="shrink-0 font-medium">{sub.name}</span>
+          <button onClick={() => openSubchat(sub)} className="shrink-0 font-medium hover:underline">
+            {sub.name}
+          </button>
           <span className="min-w-0 flex-1 truncate text-ink-soft">{sub.currentAction ?? "Idle"}</span>
           <StateDot state={sub.state} />
           <button
@@ -116,12 +122,14 @@ function SubchatRow({ snap, sub }: { snap: Snapshot; sub: Bot }) {
       <BotTile bot={sub} size={30} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="truncate text-[13px] font-medium">{sub.name}</span>
+          <button onClick={() => openSubchat(sub)} className="truncate text-[13px] font-medium hover:underline">
+            {sub.name}
+          </button>
           {!past && <StateBadge state={sub.state} />}
         </div>
         <div className="truncate text-[12px] text-ink-soft">
           {sub.archivedAt ? `Finished ${fmtRel(sub.archivedAt)}` : (sub.currentAction ?? "Idle")}
-          {workItem && <span className="text-ink-faint"> · {workItem.title}</span>}
+          {workItem && workItem.title !== sub.name && <span className="text-ink-faint"> · {workItem.title}</span>}
         </div>
       </div>
       {!past && (
@@ -138,7 +146,40 @@ function SubchatRow({ snap, sub }: { snap: Snapshot; sub: Bot }) {
   );
 }
 
-function SubchatsTab({ snap, live, past }: { snap: Snapshot; live: Bot[]; past: Bot[] }) {
+/** A sub-chat's own conversation, to read but not to answer. */
+function SubchatThread({ snap, sub }: { snap: Snapshot; sub: Bot }) {
+  const setComputerBotId = useUi((s) => s.setComputerBotId);
+  const busy = sub.state === "thinking" || sub.state === "working";
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 border-b border-line px-5 py-2 text-[12.5px]">
+        <button
+          onClick={() => useUi.getState().setView({ kind: "chat", chatId: sub.parentId ?? "", tab: "subchats" })}
+          className="flex items-center gap-1 rounded-lg px-1.5 py-1 text-ink-soft hover:bg-hover hover:text-ink"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> All sub-chats
+        </button>
+        <span className="min-w-0 flex-1 truncate font-medium">{sub.name}</span>
+        {sub.archivedAt ? <span className="text-ink-faint">Finished {fmtRel(sub.archivedAt)}</span> : <StateBadge state={sub.state} />}
+        {!sub.archivedAt && (
+          <button onClick={() => setComputerBotId(sub.id)} className={cn(btnCls, "flex items-center gap-1.5")}>
+            <Eye className="h-3.5 w-3.5" /> Watch
+          </button>
+        )}
+        {busy && (
+          <button onClick={() => backend.stopTurn(sub.id)} className={btnCls}>
+            Stop
+          </button>
+        )}
+      </div>
+      <ChatThread bot={sub} messages={snap.threads.filter((m) => m.threadId === sub.id)} cards={snap.cards} bots={snap.bots} />
+    </div>
+  );
+}
+
+function SubchatsTab({ snap, live, past, openId }: { snap: Snapshot; live: Bot[]; past: Bot[]; openId?: string }) {
+  const open = [...live, ...past].find((sub) => sub.id === openId);
+  if (open) return <SubchatThread key={open.id} snap={snap} sub={open} />;
   return (
     <Wrap>
       <p className="mb-4 text-[12.5px] text-ink-soft">The chat starts sub-chats itself. You can watch or take over, but not message them.</p>
@@ -172,7 +213,7 @@ function FilesTab({ snap, chat }: { snap: Snapshot; chat: Bot }) {
       <Panel>
         {files.map((file) => (
           <div key={file.id} className="flex items-center gap-3 border-b border-line px-4 py-2 text-[12.5px] last:border-b-0">
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{file.path}</span>
+            <FileName file={file} />
             <span className="w-16 shrink-0 text-right tabular-nums text-ink-faint">{fmtBytes(file.sizeBytes)}</span>
             <span className="w-28 shrink-0 truncate text-ink-soft">{authors.get(file.byId ?? "")}</span>
             <span className="w-16 shrink-0 text-right text-ink-faint">{fmtRel(file.updatedAt)}</span>
@@ -184,7 +225,7 @@ function FilesTab({ snap, chat }: { snap: Snapshot; chat: Bot }) {
   );
 }
 
-export function ChatView({ chatId, tab = "chat" }: { chatId: string; tab?: ChatTab }) {
+export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; tab?: ChatTab; subchatId?: string }) {
   const snap = useSnapshot();
   const setView = useUi((s) => s.setView);
 
@@ -255,7 +296,7 @@ export function ChatView({ chatId, tab = "chat" }: { chatId: string; tab?: ChatT
       </nav>
 
       {tab === "chat" && <Conversation snap={snap} chat={chat} live={live} />}
-      {tab === "subchats" && <SubchatsTab snap={snap} live={live} past={past} />}
+      {tab === "subchats" && <SubchatsTab snap={snap} live={live} past={past} openId={subchatId} />}
       {tab === "files" && <FilesTab snap={snap} chat={chat} />}
     </div>
   );

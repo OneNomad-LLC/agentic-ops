@@ -9,6 +9,7 @@ import { createClaudeRoutes } from "./claude";
 import { config } from "./config";
 import { db } from "./db";
 import { createEngine } from "./engine";
+import { addFileRoutes } from "./files";
 import { emptySnapshot } from "./initial";
 import { createOps } from "./ops";
 import { createComputers } from "./sandbox/computers";
@@ -32,6 +33,7 @@ app.get("/api/health", (c) => c.json({ ok: true }));
 const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), runtime.retry);
 app.route("/api/claude", claude.routes);
 addScreenRoutes(app, computers);
+addFileRoutes(app, ops, computers);
 attachSocket(app, store, engine);
 
 const wss = new WebSocketServer({ noServer: true });
