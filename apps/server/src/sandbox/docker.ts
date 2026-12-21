@@ -138,6 +138,10 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
       stream.once("close", () => child.kill());
       return stream;
     },
+    async list(prefix) {
+      const rows = (await docker("ps", "-a", "-f", `name=^${prefix}`, "--format", "{{.Names}} {{.State}}")).toString().trim();
+      return rows ? rows.split("\n").map((row) => ({ name: row.split(" ")[0] ?? "", status: row.split(" ")[1] ?? "" })) : [];
+    },
     pause: async (name) => void (await docker("pause", name)),
     resume: async (name) => void (await docker("unpause", name)),
     stop: async (name) => void (await docker("stop", "-t", "5", name)),

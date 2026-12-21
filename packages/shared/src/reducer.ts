@@ -74,6 +74,9 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "file_upsert":
         s = { ...s, files: upsert(s.files, ev.file) };
         break;
+      case "file_removed":
+        s = { ...s, files: without(s.files, ev.id) };
+        break;
       case "connection_upsert":
         s = { ...s, connections: upsert(s.connections, ev.connection) };
         break;

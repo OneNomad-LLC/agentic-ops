@@ -1,0 +1,35 @@
+// Runs the real server against the scripted model, to look at bots working in the app: DATA_DIR, PORT and PUBLIC_URL as usual.
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { startModel } from "./model";
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const model = await startModel(async ({ system, last, said }) => {
+  await pause(700);
+  if (system.includes("You are a sub-chat.")) {
+    const part = /page "(\w+)"/.exec(said[0] ?? "")?.[1] ?? "home";
+    const steps = [
+      { tool: "bash", input: { command: `mkdir -p site && echo '<h1>${part}</h1><a href="https://example.com">More</a>' > site/${part}.html && ls -la site`, description: `Writing the ${part} page` } },
+      { tool: "browser", input: { action: "open", url: "https://example.com" } },
+      { tool: "browser", input: { action: "click", ref: 1 } },
+      { tool: "desktop", input: { action: "screenshot" } },
+      { tool: "bash", input: { command: "sleep 6; node -v; whoami; cat site/*.html", description: "Checking the pages" } },
+    ];
+    const step = (said.length - 1) / 2;
+    return steps[step] ?? { text: `The ${part} page is in \`/workspace/site/${part}.html\`. Last check:\n\n${last.slice(0, 400)}` };
+  }
+  if (last.startsWith("Report from")) return { text: "All three pages are written and open in a browser. They are in `/workspace/site`. I checked each one." };
+  if (said.length === 1)
+    return { tool: "start_subchats", input: { parts: ["home", "pricing", "about"].map((name) => ({ name: `${name[0]?.toUpperCase()}${name.slice(1)} page`, task: `Write the page "${name}" and check it in the browser.` })) } };
+  return { text: "I've split this into three sub-chats, one per page. I'll check their work when they are done." };
+});
+
+const dataDir = process.env.DATA_DIR;
+if (!dataDir) throw new Error("Set DATA_DIR to a scratch folder.");
+mkdirSync(dataDir, { recursive: true });
+const bin = join(dataDir, "claude-with-test-model");
+writeFileSync(bin, `#!/bin/sh\nexec env ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY=test claude "$@"\n`);
+chmodSync(bin, 0o755);
+process.env.CLAUDE_BIN = bin;
+await import("../src/index");

@@ -23,6 +23,8 @@ export interface SandboxDriver {
   spawn(name: string, argv: string[], options?: ExecOptions): ChildProcess;
   /** Opens a connection to a port that listens on the sandbox's own loopback. */
   connect(name: string, port: number): Duplex;
+  /** Every sandbox whose name starts with the prefix. */
+  list(prefix: string): Promise<{ name: string; status: string }[]>;
   /** Freezes every process where it is. */
   pause(name: string): Promise<void>;
   resume(name: string): Promise<void>;

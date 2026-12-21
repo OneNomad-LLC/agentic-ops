@@ -6,9 +6,16 @@
       "persistent": true
     },
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
     },
-    "typecheck": {}
+    "typecheck": {},
+    "test": {
+      "cache": false
+    }
   }
 }

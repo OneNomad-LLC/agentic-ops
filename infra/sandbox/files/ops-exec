@@ -1,0 +1,26 @@
+#!/bin/bash
+# Runs a bot's command so that it can be stopped from outside.
+#   ops-exec run <key> <seconds> <command>
+#   ops-exec stop <key>
+set -uo pipefail
+dir=/tmp/ops-exec
+mkdir -p "$dir"
+action=${1:?action}
+key=${2:?key}
+[[ $key =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "bad key" >&2; exit 2; }
+
+case $action in
+  run)
+    display=/tmp/ops-screens/${OPS_SCREEN:-none}/display
+    [[ -f $display ]] && export DISPLAY=":$(cat "$display")"
+    # timeout puts the command in its own process group and passes signals on to all of it.
+    timeout -k 5 "${3:?seconds}" bash -c "${4:?command}" </dev/null 2>&1 &
+    echo $! >"$dir/$key"
+    wait $!
+    code=$?
+    rm -f "$dir/$key"
+    exit $code
+    ;;
+  stop) [[ -f $dir/$key ]] && kill -TERM "$(cat "$dir/$key")" 2>/dev/null || true ;;
+  *) echo "unknown action" >&2; exit 2 ;;
+esac

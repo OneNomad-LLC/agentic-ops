@@ -88,7 +88,7 @@ export function addScreenRoutes(app: Hono, computers: Computers) {
   app.use("/api/screens/*", requireOwner);
   app.post("/api/screens/:botId", async (c) => {
     try {
-      await computers.start(c.req.param("botId"));
+      await computers.startScreen(c.req.param("botId"));
       return c.json({ ok: true });
     } catch (error) {
       if (error instanceof SandboxError) return c.json({ error: error.message }, 503);
@@ -123,14 +123,20 @@ export async function upgradeScreen(computers: Computers, request: IncomingMessa
   try {
     screen = await computers.openScreen(botId);
     const opened = screen;
+    const release = mode === "drive" ? computers.drive(botId) : () => {};
     const stopChecking = onSignedOut(headers, () => socket.destroy());
     opened.on("error", () => opened.destroy());
     opened.once("close", () => socket.destroy());
     socket.once("close", () => {
+      release();
       stopChecking();
       opened.destroy();
     });
-    if (socket.destroyed) return void opened.destroy();
+    if (socket.destroyed) {
+      release();
+      stopChecking();
+      return void opened.destroy();
+    }
     await relay(request, socket, head, opened, LOGIN[mode]);
   } catch (error) {
     if (!(error instanceof SandboxError)) console.error("Could not open a screen:", error);

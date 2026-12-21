@@ -11,13 +11,22 @@ export interface Store {
   close(): void;
 }
 
-/** Runs bot turns. Unit 1 ships a runtime that only says no bot is connected yet. */
+/** Runs bot turns. */
 export interface Runtime {
-  /** A message from the owner is already in botId's thread; run a turn on it. */
+  /** Picks up whatever was unfinished when the server last stopped. */
+  begin(): void;
+  /** Gives the bot a message. It waits if the bot is busy, paused or out of slots. */
   deliver(botId: string, text: string): void;
-  /** Stop botId's running turn, if any. */
+  /** Ends the bot's turn and drops whatever it still had to do. */
   stop(botId: string): void;
-  /** Halt these bots where they are, for pause and stop everything. */
+  /** Ends a sub-chat for good and tells the chat that started it. */
+  dismiss(botId: string): void;
+  /** Stops the bot and starts its conversation over. */
+  forget(botId: string): void;
+  /** Halt these bots where they are, for pause and stop everything. They carry on after thaw. */
   freeze(botIds: string[]): void;
-  thaw(botIds: string[]): void;
+  thaw(): void;
+  /** Something that was in the way, such as a missing sign-in, may be solved. */
+  retry(): void;
+  close(): Promise<void>;
 }

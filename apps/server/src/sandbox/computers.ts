@@ -1,23 +1,73 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
-import type { Bot } from "@agentic-ops/shared";
+import type { Bot, Snapshot } from "@agentic-ops/shared";
 import type { Store } from "../types";
-import { SandboxError, type SandboxDriver, type SandboxSpec } from "./driver";
+import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "./driver";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Kept from each end of a long output, so one command cannot fill the server's memory. */
+const KEEP_BYTES = 4 * 1024 * 1024;
+
+export interface CommandResult {
+  code: number;
+  stdout: Buffer;
+  stderr: string;
+}
+
+export interface CommandOptions extends ExecOptions {
+  input?: string | Buffer;
+  signal?: AbortSignal;
+}
 
 export interface Computers {
   /** Starts the bot's sandbox and its screen if they are not up, and returns a connection to the screen. */
   openScreen(botId: string): Promise<Duplex>;
   /** Starts them without connecting. */
-  start(botId: string): Promise<void>;
+  startScreen(botId: string): Promise<void>;
+  /** Runs a program in the bot's sandbox. A failing exit code is a result, not an error. */
+  run(botId: string, argv: string[], options?: CommandOptions): Promise<CommandResult>;
+  /** Runs a shell command there, and stops it when the signal fires. */
+  shell(botId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
+  /** Folder on this server that the bot sees as /workspace. */
+  workspaceOf(botId: string): string;
+  /** Freezes every sandbox in which nothing may run right now, and wakes the others that were frozen. */
+  settle(): Promise<void>;
+  /** The owner has taken over a bot's screen. Call the result when they give it back. */
+  drive(botId: string): () => void;
+  /** Resolves once the owner is not driving the bot's screen. */
+  released(botId: string, signal?: AbortSignal): Promise<void>;
+  onReleased(listener: (botId: string) => void): void;
+}
+
+function collect() {
+  const head: Buffer[] = [];
+  let headSize = 0;
+  let tail = Buffer.alloc(0);
+  let dropped = false;
+  return {
+    add(chunk: Buffer) {
+      if (headSize < KEEP_BYTES) {
+        head.push(chunk);
+        headSize += chunk.length;
+        return;
+      }
+      tail = Buffer.concat([tail, chunk]);
+      if (tail.length > 2 * KEEP_BYTES) {
+        tail = tail.subarray(tail.length - KEEP_BYTES);
+        dropped = true;
+      }
+    },
+    read: () => Buffer.concat([...head, ...(dropped ? [Buffer.from("\n[output cut here]\n")] : []), tail]),
+  };
 }
 
 /** Decides which sandbox a bot works in and gives each chat its own screen there. */
 export function createComputers(store: Store, driver: SandboxDriver, dataDir: string): Computers {
   // Two installs on one machine must not share computers.
   const install = createHash("sha256").update(dataDir).digest("hex").slice(0, 6);
+  const drivers = new Map<string, number>();
+  const releaseListeners = new Set<(botId: string) => void>();
 
   function findBot(botId: string): Bot {
     const bot = store.snapshot().bots.find((b) => b.id === botId);
@@ -27,29 +77,133 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
   }
 
   /** One sandbox per project and per agent. Chats with no project share one. */
-  function sandboxOf(bot: Bot): SandboxSpec {
+  function keyOf(bot: Bot): string {
     const parent = bot.parentId ? store.snapshot().bots.find((b) => b.id === bot.parentId) : undefined;
     const owner = parent ?? bot;
     const key = owner.projectId ?? (owner.kind === "agent" ? owner.id : "personal");
     if (!SAFE_ID.test(key)) throw new SandboxError("That project has an id a sandbox cannot use.");
-    return { name: `ops-${install}-${key}`, workspace: join(dataDir, "workspaces", key) };
+    return key;
+  }
+
+  const specOf = (key: string): SandboxSpec => ({ name: `ops-${install}-${key}`, workspace: join(dataDir, "workspaces", key) });
+
+  /** Why nothing may run in a sandbox now, or null when something may. */
+  function restReason(snap: Snapshot, key: string): string | null {
+    if (snap.workspace.stopped) return "Everything is stopped. Resume it to use this computer.";
+    const project = snap.projects.find((p) => p.id === key);
+    if (project?.paused) return "This project is paused. Resume it to use its computer.";
+    if (project?.status === "archived") return "This project is archived. Reopen it to use its computer.";
+    const agent = snap.bots.find((b) => b.id === key);
+    if (agent?.paused) return `${agent.name} is paused. Resume it to use its computer.`;
+    if (agent?.archivedAt) return `${agent.name} is archived. Reopen it to use its computer.`;
+    return null;
+  }
+
+  async function ready(botId: string): Promise<string> {
+    const key = keyOf(findBot(botId));
+    const reason = restReason(store.snapshot(), key);
+    if (reason) throw new SandboxError(reason);
+    const spec = specOf(key);
+    await driver.ensure(spec);
+    return spec.name;
+  }
+
+  async function run(botId: string, argv: string[], { input, signal, ...options }: CommandOptions = {}): Promise<CommandResult> {
+    const name = await ready(botId);
+    signal?.throwIfAborted();
+    const child = driver.spawn(name, argv, { ...options, env: { OPS_SCREEN: botId, ...options.env } });
+    const stdout = collect();
+    const stderr = collect();
+    child.stdout?.on("data", stdout.add);
+    child.stderr?.on("data", stderr.add);
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(input);
+    const kill = () => void child.kill();
+    signal?.addEventListener("abort", kill, { once: true });
+    try {
+      const code = await new Promise<number>((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", (exit) => resolve(exit ?? 143));
+      });
+      signal?.throwIfAborted();
+      return { code, stdout: stdout.read(), stderr: stderr.read().toString() };
+    } finally {
+      signal?.removeEventListener("abort", kill);
+    }
   }
 
   async function screenPort(botId: string) {
-    const spec = sandboxOf(findBot(botId));
-    await driver.ensure(spec);
-    const port = Number((await driver.run(spec.name, ["ops-screen", "up", botId])).toString());
+    const name = await ready(botId);
+    const port = Number((await driver.run(name, ["ops-screen", "up", botId])).toString());
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("The screen did not start.");
-    return { name: spec.name, port };
+    return { name, port };
   }
 
   return {
+    run,
     async openScreen(botId) {
       const { name, port } = await screenPort(botId);
       return driver.connect(name, port);
     },
-    async start(botId) {
+    async startScreen(botId) {
       await screenPort(botId);
     },
+    async shell(botId, command, seconds, signal) {
+      const key = randomUUID();
+      // Killing docker exec leaves the command running, so it is stopped from inside.
+      const { name } = specOf(keyOf(findBot(botId)));
+      const stop = () => void driver.run(name, ["ops-exec", "stop", key]).catch(() => {});
+      signal?.addEventListener("abort", stop, { once: true });
+      try {
+        return await run(botId, ["ops-exec", "run", key, String(seconds), command], { cwd: "/workspace", signal });
+      } finally {
+        signal?.removeEventListener("abort", stop);
+      }
+    },
+    workspaceOf: (botId) => specOf(keyOf(findBot(botId))).workspace,
+    async settle() {
+      const prefix = `ops-${install}-`;
+      const snap = store.snapshot();
+      await Promise.all(
+        (await driver.list(prefix)).map(async ({ name, status }) => {
+          const rest = restReason(snap, name.slice(prefix.length));
+          if (rest && status === "running") await driver.pause(name);
+          if (!rest && status === "paused") await driver.resume(name);
+        }),
+      );
+    },
+    drive(botId) {
+      drivers.set(botId, (drivers.get(botId) ?? 0) + 1);
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        const left = (drivers.get(botId) ?? 1) - 1;
+        if (left > 0) return void drivers.set(botId, left);
+        drivers.delete(botId);
+        for (const listener of releaseListeners) listener(botId);
+      };
+    },
+    released(botId, signal) {
+      if (!drivers.has(botId)) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const finish = () => {
+          releaseListeners.delete(onRelease);
+          signal?.removeEventListener("abort", onAbort);
+        };
+        const onRelease = (id: string) => {
+          if (id !== botId) return;
+          finish();
+          resolve();
+        };
+        const onAbort = () => {
+          finish();
+          reject(signal?.reason);
+        };
+        releaseListeners.add(onRelease);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    },
+    onReleased: (listener) => void releaseListeners.add(listener),
   };
 }

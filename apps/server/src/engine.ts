@@ -1,156 +1,23 @@
-import { randomUUID } from "node:crypto";
 import {
   CONNECTION_KINDS,
-  type ActivityEntry,
   type Bot,
-  type BotIcon,
-  type BotState,
   type Card,
   type CreateProjectInput,
-  type Message,
   type OpsBackend,
-  type OpsEvent,
   type Project,
   type StartChatInput,
 } from "@agentic-ops/shared";
-import { DIRECTOR_ID, PALETTE } from "./initial";
+import { DIRECTOR_ID } from "./initial";
+import { claimId, colorAt, iconFor, newBot, nid, nowIso, short, titleFrom, type Ops } from "./ops";
 import type { Runtime, Store } from "./types";
 
 const DAY = 24 * 3_600_000;
 const CHAT_MODEL = "claude-opus-5-5";
 const FREEZE_LABELS = ["Paused", "Stopped", "Archived"];
 
-const nid = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
-const claimId = (prefix: string, wanted: string | undefined, taken: { id: string }[]) =>
-  wanted && !taken.some((entry) => entry.id === wanted) ? wanted : nid(prefix);
-const nowIso = () => new Date().toISOString();
-
-const colorAt = (index: number) => PALETTE[index % PALETTE.length] ?? "#7c83f5";
-
-const TRAILING = new Set(["a", "an", "the", "for", "with", "to", "of", "and", "in", "on", "at", "my", "our", "that", "from"]);
-
-function titleFrom(message: string): string {
-  const words = message
-    .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 5);
-  // Don't end a name on a dangling "for" or "the".
-  while (words.length > 1 && TRAILING.has((words[words.length - 1] ?? "").toLowerCase())) words.pop();
-  const joined = words.join(" ");
-  return joined ? joined.charAt(0).toUpperCase() + joined.slice(1) : "New chat";
-}
-
-const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-
-function iconFor(role: string): BotIcon {
-  const r = role.toLowerCase();
-  if (/financ|money|book|tax/.test(r)) return "wallet";
-  if (/assist|calendar|schedul/.test(r)) return "calendar";
-  if (/writ|editor|newsletter|design/.test(r)) return "pen";
-  if (/market|campaign|social/.test(r)) return "megaphone";
-  if (/research|scien/.test(r)) return "search";
-  if (/travel|trip/.test(r)) return "plane";
-  if (/engineer|develop|code/.test(r)) return "code-xml";
-  if (/secur/.test(r)) return "shield-check";
-  return "sparkles";
-}
-
-function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "projectId" | "color" | "icon" | "model" | "instructions">): Bot {
-  return {
-    ...base,
-    parentId: null,
-    workItemId: null,
-    state: "idle",
-    currentAction: null,
-    pinned: false,
-    paused: false,
-    priority: "normal",
-    budgetMonthlyUsd: null,
-    planShareLimitPct: null,
-    spentMonthUsd: 0,
-    planShareUsedPct: 0,
-    lastActivityAt: nowIso(),
-    createdAt: nowIso(),
-    archivedAt: null,
-  };
-}
-
-export function createEngine(store: Store, runtime: Runtime): OpsBackend {
-  /** Messages held while a bot can't run. */
-  const queued = new Map<string, string[]>();
-  /** What each bot was doing when it was paused or stopped, so resuming puts it back. */
-  const frozen = new Map<string, { state: BotState; currentAction: string | null }>();
-
-  const snap = () => store.snapshot();
-  const emit = (...events: OpsEvent[]) => store.emit(...events);
-
-  const botById = (id: string | null | undefined) => (id ? snap().bots.find((b) => b.id === id) : undefined);
-  const projectById = (id: string | null | undefined) => (id ? snap().projects.find((p) => p.id === id) : undefined);
-  const directorName = () => botById(DIRECTOR_ID)?.name ?? "Director";
-  const liveSubchats = (chatId: string) =>
-    snap().bots.filter((b) => b.kind === "subchat" && !b.archivedAt && b.parentId === chatId);
-  const pendingOwn = (botId: string) =>
-    snap().cards.some((c) => c.status === "pending" && c.botId === botId && !c.raisedById);
-  /** A chat and its live sub-chats, or just the bot. */
-  const family = (bot: Bot) => [bot, ...(bot.kind === "chat" ? liveSubchats(bot.id) : [])];
-
-  function setState(botId: string, state: BotState, currentAction: string | null) {
-    emit({ type: "bot_state", botId, state, currentAction });
-  }
-
-  function touch(botId: string | null, projectId: string | null = botById(botId)?.projectId ?? null) {
-    const at = nowIso();
-    const bot = botById(botId);
-    if (bot) emit({ type: "bot_upsert", bot: { ...bot, lastActivityAt: at } });
-    const parent = botById(bot?.parentId);
-    if (parent) emit({ type: "bot_upsert", bot: { ...parent, lastActivityAt: at } });
-    const project = projectById(projectId);
-    if (project) emit({ type: "project_upsert", project: { ...project, lastActivityAt: at } });
-  }
-
-  function record(kind: ActivityEntry["kind"], actor: string, projectId: string | null, botId: string | null, text: string) {
-    emit({ type: "activity", entry: { id: nid("ac"), at: nowIso(), kind, actor, projectId, botId, text } });
-  }
-
-  function post(message: Message) {
-    emit({ type: "message_upsert", message });
-  }
-
-  function eventMessage(threadId: string, text: string, tone: "muted" | "good" | "warn" = "muted") {
-    post({ id: nid("m"), kind: "event", threadId, text, tone, createdAt: nowIso() });
-  }
-
-  function showCard(card: Card) {
-    emit({ type: "card_upsert", card });
-    post({ id: nid("m"), kind: "card", threadId: card.botId, botId: card.botId, cardId: card.id, createdAt: nowIso() });
-  }
-
-  /** An agent's card belongs to the agent; anything else belongs to its project. */
-  function ruleScope(botId: string, projectId: string | null) {
-    return botById(botId)?.kind === "agent" ? { projectId: null, agentId: botId } : { projectId, agentId: null };
-  }
-
-  /** Close off whatever a cut-off turn left half done. */
-  function settleThread(botId: string) {
-    for (const message of snap().threads.filter((m) => m.threadId === botId)) {
-      if (message.kind === "text" && message.streaming) post({ ...message, streaming: false });
-      if (message.kind === "tool" && message.call.status === "running") {
-        post({ ...message, call: { ...message.call, status: "error", output: "Cut off" } });
-      }
-    }
-  }
-
-  /** Why a bot can't run right now, or null when it can. */
-  function holdReason(bot: Bot): string | null {
-    const project = projectById(bot.projectId);
-    if (bot.archivedAt || project?.status === "archived") return "This is archived and read-only. Reopen it to carry on.";
-    if (snap().workspace.stopped) return "Everything is stopped. This will be picked up when you resume.";
-    if (bot.paused) return "This is paused. It will pick this up when you resume it.";
-    if (project?.paused) return "This project is paused. It will pick this up when you resume it.";
-    if (project?.localOffline) return "Your machine is offline. This waits until it is back.";
-    return null;
-  }
+export function createEngine(store: Store, ops: Ops, runtime: Runtime): OpsBackend {
+  const { snap, emit, botById, projectById, directorName, pendingOwn, family } = ops;
+  const { setState, touch, record, post, eventMessage, showCard, ruleScope, settleThread, holdReason } = ops;
 
   function freeze(bots: Bot[], label: string) {
     runtime.freeze(bots.map((b) => b.id));
@@ -158,7 +25,6 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
       const bot = botById(id);
       if (!bot || (bot.state !== "thinking" && bot.state !== "working")) continue;
       settleThread(id);
-      if (!frozen.has(id)) frozen.set(id, { state: bot.state, currentAction: bot.currentAction });
       setState(id, "idle", label);
     }
   }
@@ -169,20 +35,9 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
       return bot && !holdReason(bot) ? [bot] : [];
     });
     for (const bot of free) {
-      const before = frozen.get(bot.id);
-      frozen.delete(bot.id);
-      // A turn was cut off, so only a sub-chat goes back to what it was doing.
-      if (before && bot.kind === "subchat") setState(bot.id, before.state, before.currentAction);
-      else if (before || (bot.state === "idle" && FREEZE_LABELS.includes(bot.currentAction ?? ""))) setState(bot.id, "idle", null);
+      if (bot.state === "idle" && FREEZE_LABELS.includes(bot.currentAction ?? "")) setState(bot.id, "idle", null);
     }
-    runtime.thaw(free.map((b) => b.id));
-    for (const { id } of free) drain(id);
-  }
-
-  function drain(botId: string) {
-    const texts = queued.get(botId) ?? [];
-    queued.delete(botId);
-    for (const text of texts) runtime.deliver(botId, text);
+    runtime.thaw();
   }
 
   /** The owner's words in a thread: queue them or run them. */
@@ -199,12 +54,9 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
     });
     touch(bot.id);
     const hold = holdReason(bot);
-    if (!hold) {
-      runtime.deliver(bot.id, text);
-      return;
-    }
-    if (!bot.archivedAt) queued.set(bot.id, [...(queued.get(bot.id) ?? []), text]);
-    eventMessage(bot.id, hold, "warn");
+    if (hold) eventMessage(bot.id, hold, "warn");
+    // The runtime holds on to it until the bot can run.
+    if (!bot.archivedAt) runtime.deliver(bot.id, text);
   }
 
   function makeProject(input: CreateProjectInput): Project {
@@ -282,10 +134,10 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
     },
 
     stopTurn(botId) {
-      if (!botById(botId)) return;
+      const bot = botById(botId);
+      if (!bot) return;
+      if (bot.kind === "subchat") return runtime.dismiss(botId);
       runtime.stop(botId);
-      queued.delete(botId);
-      frozen.delete(botId);
       settleThread(botId);
       setState(botId, "idle", null);
       eventMessage(botId, "Stopped by you.", "warn");
@@ -421,8 +273,6 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
       const members = family(bot);
       for (const member of members) {
         runtime.stop(member.id);
-        queued.delete(member.id);
-        frozen.delete(member.id);
         settleThread(member.id);
         const current = botById(member.id);
         if (current) emit({ type: "bot_upsert", bot: { ...current, state: "idle", currentAction: null, archivedAt: nowIso() } });
@@ -445,19 +295,7 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
     },
 
     addWorkItem({ projectId, assigneeId, title }) {
-      emit({
-        type: "work_item_upsert",
-        item: {
-          id: nid("w"),
-          title,
-          projectId,
-          assigneeId,
-          addedBy: "owner",
-          status: "queued",
-          createdAt: nowIso(),
-          updatedAt: nowIso(),
-        },
-      });
+      ops.addWorkItem({ title, projectId, assigneeId, addedBy: "owner" });
       touch(assigneeId, projectId);
     },
 
@@ -592,9 +430,7 @@ export function createEngine(store: Store, runtime: Runtime): OpsBackend {
     },
 
     resetDirectorChat() {
-      runtime.stop(DIRECTOR_ID);
-      queued.delete(DIRECTOR_ID);
-      frozen.delete(DIRECTOR_ID);
+      runtime.forget(DIRECTOR_ID);
       setState(DIRECTOR_ID, "idle", null);
       emit({ type: "thread_cleared", threadId: DIRECTOR_ID });
       eventMessage(DIRECTOR_ID, "Chat reset. Memory and settings kept.");

@@ -87,7 +87,7 @@ function beginSignIn(): SignIn {
   return { child, link, finished };
 }
 
-export function createClaudeRoutes(record: (text: string) => void) {
+export function createClaudeRoutes(record: (text: string) => void, onSignedIn: () => void) {
   const routes = new Hono();
   let current: SignIn | null = null;
   const cancel = () => {
@@ -109,7 +109,10 @@ export function createClaudeRoutes(record: (text: string) => void) {
     cancel();
     const attempt = (current = beginSignIn());
     void attempt.finished.then((problem) => {
-      if (problem === null) record("Signed in to Claude");
+      if (problem === null) {
+        record("Signed in to Claude");
+        onSignedIn();
+      }
       if (current === attempt) current = null;
     });
     try {

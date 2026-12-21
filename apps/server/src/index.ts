@@ -1,16 +1,16 @@
-import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { auth, hasOwner } from "./auth";
+import { createClaudeRuntime } from "./bots/runtime";
 import { createClaudeRoutes } from "./claude";
 import { config } from "./config";
 import { db } from "./db";
 import { createEngine } from "./engine";
 import { emptySnapshot } from "./initial";
-import { createNullRuntime } from "./runtime";
+import { createOps } from "./ops";
 import { createComputers } from "./sandbox/computers";
 import { createDockerDriver } from "./sandbox/docker";
 import { addScreenRoutes, isScreenUpgrade, upgradeScreen } from "./screens";
@@ -18,9 +18,10 @@ import { attachSocket } from "./socket";
 import { openStore } from "./store";
 
 const store = openStore(db, emptySnapshot);
-const engine = createEngine(store, createNullRuntime(store));
-
+const ops = createOps(store);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir);
+const runtime = await createClaudeRuntime(ops, db, computers);
+const engine = createEngine(store, ops, runtime);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -28,12 +29,7 @@ app.get("/api/setup", (c) =>
   c.json({ needsOwner: !hasOwner(), providers: { google: config.google !== null, github: config.github !== null, apple: config.apple !== null } }),
 );
 app.get("/api/health", (c) => c.json({ ok: true }));
-const claude = createClaudeRoutes((text) =>
-  store.emit({
-    type: "activity",
-    entry: { id: `ac_${randomUUID()}`, at: new Date().toISOString(), kind: "safety", actor: "You", projectId: null, botId: null, text },
-  }),
-);
+const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), runtime.retry);
 app.route("/api/claude", claude.routes);
 addScreenRoutes(app, computers);
 attachSocket(app, store, engine);
@@ -51,13 +47,19 @@ server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
   else upgradeHono.call(server, request, socket, head);
 });
 
-function shutdown() {
+runtime.begin();
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
   claude.close();
+  await runtime.close();
   for (const client of wss.clients) client.terminate();
   server.close();
   store.close();
   db.close();
   process.exit(0);
 }
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());

@@ -3,6 +3,7 @@
 #   ops-screen up <id>     start it if needed, print its port
 #   ops-screen down <id>
 #   ops-screen shot <id>   JPEG on stdout
+#   ops-screen do <id> ... mouse and keyboard, as xdotool arguments
 set -euo pipefail
 
 root=/tmp/ops-screens
@@ -72,5 +73,6 @@ case $action in
   up) up ;;
   down) down ;;
   shot) DISPLAY=:$(display) scrot --silent --pointer --quality 70 --format jpg - ;;
+  do) DISPLAY=:$(display) exec xdotool "${@:3}" ;;
   *) echo "unknown action" >&2; exit 2 ;;
 esac

@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Drives the Chromium window on one screen. Reads one JSON request on stdin, prints one JSON reply."""
+import json, os, subprocess, sys, time, urllib.request
+import websocket
+
+screen = os.environ["OPS_SCREEN"]
+with open(f"/tmp/ops-screens/{screen}/display") as file:
+    display = file.read().strip()
+port = 9000 + int(display)
+
+READ = r"""
+(() => {
+  const refs = (window.__opsRefs = []);
+  const out = [];
+  const BLOCK = /^(P|DIV|SECTION|ARTICLE|MAIN|HEADER|FOOTER|NAV|ASIDE|UL|OL|LI|TR|TABLE|FORM|FIELDSET|H[1-6]|PRE|BLOCKQUOTE|DL|DT|DD|BR|HR|DETAILS|SUMMARY|DIALOG)$/;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const shown = (el) => {
+    const style = el.ownerDocument.defaultView.getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden" && el.getAttribute("aria-hidden") !== "true";
+  };
+  const label = (el) => clean(el.getAttribute("aria-label") || (el.labels && el.labels[0] && el.labels[0].innerText) || el.placeholder || el.name || el.title || el.id);
+  const add = (el) => refs.push(el);
+  const walk = (node) => {
+    if (node.nodeType === 3) { const t = node.data.replace(/\s+/g, " "); if (t.trim()) out.push(t); return; }
+    if (node.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|HEAD)$/.test(node.tagName) || !shown(node)) return;
+    const tag = node.tagName, block = BLOCK.test(tag);
+    if (block) out.push("\n");
+    if (/^H[1-6]$/.test(tag)) out.push("#".repeat(+tag[1]) + " ");
+    if (tag === "LI") out.push("- ");
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+      if (node.type !== "hidden") {
+        const n = add(node), kind = tag === "INPUT" ? node.type : tag.toLowerCase();
+        const value = kind === "password" ? (node.value ? "filled" : "") : kind === "checkbox" || kind === "radio" ? (node.checked ? "checked" : "unchecked")
+          : tag === "SELECT" ? clean(node.selectedOptions[0] && node.selectedOptions[0].text) + " of " + [...node.options].slice(0, 30).map((o) => clean(o.text)).join(" | ") : clean(node.value).slice(0, 200);
+        out.push(` [${n} ${kind} "${label(node)}"${value ? ` = ${value}` : ""}] `);
+      }
+    } else if (tag === "IFRAME") {
+      try { if (node.contentDocument && node.contentDocument.body) walk(node.contentDocument.body); } catch { }
+    } else if (tag === "IMG") { if (clean(node.alt)) out.push(` (image: ${clean(node.alt)}) `); }
+    else {
+      const role = node.getAttribute("role") || "";
+      const acts = (tag === "A" && node.href) || tag === "BUTTON" || tag === "SUMMARY" || node.isContentEditable && !(node.parentElement && node.parentElement.isContentEditable) || /^(button|link|tab|menuitem|option|checkbox|switch|combobox|textbox)$/.test(role);
+      if (acts) {
+        const n = add(node), kind = tag === "A" ? "link" : node.isContentEditable ? "textbox" : role || tag.toLowerCase();
+        const text = clean(node.innerText) || label(node) || clean(node.querySelector("img") && node.querySelector("img").alt);
+        out.push(` [${n} ${kind} "${text.slice(0, 160)}"${node.disabled ? " disabled" : ""}] `);
+      } else {
+        for (const child of (node.shadowRoot || node).childNodes) walk(child);
+      }
+    }
+    if (tag === "TD" || tag === "TH") out.push(" | ");
+    if (block) out.push("\n");
+  };
+  if (document.body) walk(document.body);
+  return { title: document.title, url: location.href, text: out.join("").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim() };
+})()
+"""
+
+FIND = """
+(() => {
+  const el = (window.__opsRefs || [])[%d - 1];
+  if (!el || !el.isConnected) return null;
+  el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  let { left, top, width, height } = el.getBoundingClientRect();
+  for (let frame = el.ownerDocument.defaultView.frameElement; frame; frame = frame.ownerDocument.defaultView.frameElement) {
+    const box = frame.getBoundingClientRect(); left += box.left; top += box.top;
+  }
+  return { x: left + width / 2, y: top + height / 2, tag: el.tagName, type: el.type || "", visible: width > 0 && height > 0 };
+})()
+"""
+
+
+class Problem(Exception):
+    pass
+
+
+def pages():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5) as reply:
+            return [t for t in json.load(reply) if t["type"] == "page" and not t["url"].startswith("devtools:")]
+    except OSError:
+        return None
+
+
+def ensure_browser(url=None):
+    if pages():
+        return False
+    env = {**os.environ, "DISPLAY": f":{display}"}
+    subprocess.Popen(["browser", url or "about:blank"], env=env, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(300):
+        time.sleep(0.1)
+        if pages():
+            return True
+    raise Problem("The browser did not start.")
+
+
+class Page:
+    def __init__(self):
+        self.socket = websocket.create_connection(pages()[0]["webSocketDebuggerUrl"], timeout=30, suppress_origin=True)
+        self.count = 0
+
+    def call(self, method, **params):
+        self.count += 1
+        self.socket.send(json.dumps({"id": self.count, "method": method, "params": params}))
+        while True:
+            reply = json.loads(self.socket.recv())
+            if reply.get("id") == self.count:
+                if "error" in reply:
+                    raise Problem(reply["error"]["message"])
+                return reply["result"]
+
+    def run(self, script, by_value=True):
+        reply = self.call("Runtime.evaluate", expression=script, returnByValue=by_value)
+        if "exceptionDetails" in reply:
+            raise Problem("The page could not be read.")
+        return reply["result"].get("value") if by_value else reply["result"]
+
+    def settle(self, seconds=15):
+        time.sleep(0.4)
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                if self.run("document.readyState") == "complete":
+                    break
+            except Problem:
+                pass
+            time.sleep(0.2)
+        time.sleep(0.4)
+
+    def find(self, ref):
+        spot = self.run(FIND % int(ref))
+        if not spot:
+            raise Problem(f"There is no element {ref} on the page now. Read the page again for current numbers.")
+        return spot
+
+    def click(self, spot):
+        if not spot["visible"]:
+            raise Problem("That element is not visible. Read the page again, or use the desktop tool.")
+        at = {"x": spot["x"], "y": spot["y"]}
+        self.call("Input.dispatchMouseEvent", type="mouseMoved", **at)
+        for kind in ("mousePressed", "mouseReleased"):
+            self.call("Input.dispatchMouseEvent", type=kind, button="left", clickCount=1, **at)
+
+    def key(self, key, code):
+        for kind in ("keyDown", "keyUp"):
+            extra = {"text": "\r"} if key == "Enter" and kind == "keyDown" else {}
+            self.call("Input.dispatchKeyEvent", type=kind, key=key, code=key, windowsVirtualKeyCode=code, **extra)
+
+
+def handle(request):
+    action = request["action"]
+    url = request.get("url")
+    fresh = ensure_browser(url if action == "open" else None)
+    page = Page()
+    if action == "open":
+        if not fresh:
+            failed = page.call("Page.navigate", url=url).get("errorText")
+            if failed and failed != "net::ERR_ABORTED":
+                raise Problem(f"The page did not load: {failed}")
+    elif action == "back":
+        page.run("history.back()")
+    elif action == "click":
+        page.click(page.find(request["ref"]))
+    elif action == "type":
+        spot = page.find(request["ref"])
+        if spot["tag"] == "SELECT":
+            chosen = page.run("""((el, want) => {
+              const option = [...el.options].find((o) => o.text.trim() === want || o.value === want);
+              if (!option) return false;
+              el.value = option.value; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+              return true; })(window.__opsRefs[%d - 1], %s)""" % (int(request["ref"]), json.dumps(request["text"])))
+            if not chosen:
+                raise Problem("That option is not in the list.")
+        else:
+            page.click(spot)
+            page.run("""((el) => { el.focus(); if (el.select) el.select(); else el.ownerDocument.getSelection().selectAllChildren(el); })(window.__opsRefs[%d - 1])""" % int(request["ref"]))
+            if request["text"]:
+                page.call("Input.insertText", text=request["text"])
+            else:
+                page.key("Delete", 46)
+        if request.get("submit"):
+            page.key("Enter", 13)
+    elif action == "upload":
+        page.find(request["ref"])
+        element = page.run("window.__opsRefs[%d - 1]" % int(request["ref"]), by_value=False)
+        if not os.path.isfile(request["path"]):
+            raise Problem("There is no such file.")
+        page.call("DOM.setFileInputFiles", files=[request["path"]], objectId=element["objectId"])
+    page.settle()
+    # A click can open a tab, so look again at which one is in front.
+    page = Page()
+    return page.run(READ)
+
+
+try:
+    print(json.dumps({"ok": True, "page": handle(json.load(sys.stdin))}))
+except Problem as problem:
+    print(json.dumps({"ok": False, "error": str(problem)}))
+except (OSError, websocket.WebSocketException) as error:
+    print(json.dumps({"ok": False, "error": f"The browser stopped answering ({type(error).__name__}). Try again."}))
