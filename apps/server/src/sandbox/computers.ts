@@ -46,6 +46,8 @@ export interface Computers {
   /** Runs a program in the separate computer that holds a folder the owner linked for an agent. It works in /workspace there. */
   runInLinked(folderId: string, argv: string[], options?: CommandOptions): Promise<CommandResult>;
   shellInLinked(folderId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
+  /** Runs work on a file once nothing else is working on it, whichever bot of the same computer that is. */
+  exclusive<T>(botId: string, path: string, work: () => Promise<T>): Promise<T>;
   /** Folder on this server that the bot sees as /workspace, or null when it is on the owner's machine. */
   workspaceOf(botId: string): string | null;
   /** Freezes every sandbox in which nothing may run right now, and wakes the others that were frozen. */
@@ -87,6 +89,8 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
   const install = createHash("sha256").update(dataDir).digest("hex").slice(0, 6);
   const drivers = new Map<string, number>();
   const releaseListeners = new Set<(botId: string) => void>();
+  /** The last in line for each file. */
+  const busy = new Map<string, Promise<unknown>>();
 
   function findBot(botId: string): Bot {
     const bot = store.snapshot().bots.find((b) => b.id === botId);
@@ -221,6 +225,15 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     shell: async (botId, command, seconds, signal) => shell(keyOf(findBot(botId)), command, seconds, signal, { OPS_SCREEN: botId }),
     runInLinked: async (folderId, argv, options) => exec(linkedKey(folderId), argv, options),
     shellInLinked: async (folderId, command, seconds, signal) => shell(linkedKey(folderId), command, seconds, signal),
+    async exclusive(botId, path, work) {
+      const file = `${keyOf(findBot(botId))}:${path}`;
+      const mine = (busy.get(file) ?? Promise.resolve()).then(work, work);
+      const settled = mine.catch(() => {}).then(() => {
+        if (busy.get(file) === settled) busy.delete(file);
+      });
+      busy.set(file, settled);
+      return mine;
+    },
     workspaceOf: (botId) => placeOf(keyOf(findBot(botId))).spec.workspace || null,
     async settle() {
       const prefix = `ops-${install}-`;

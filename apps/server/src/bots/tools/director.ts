@@ -33,6 +33,7 @@ export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "re
   return [
     defineTool({
       name: "overview",
+      readOnly: true,
       description: "See every project, chat and agent with its id, state and open work.",
       input: { include_parked: z.boolean().default(false) },
       view: () => ({ name: "read_projects", summary: "Read the state of every project" }),
@@ -56,6 +57,7 @@ export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "re
     }),
     defineTool({
       name: "read_conversation",
+      readOnly: true,
       description: "Read the end of a chat's, sub-chat's or agent's conversation.",
       input: { id: z.string().max(100), messages: z.number().int().min(1).max(100).default(20) },
       view: ({ id }) => ({ name: "read_thread", summary: `Read ${ops.botById(id)?.name ?? "a conversation"}` }),

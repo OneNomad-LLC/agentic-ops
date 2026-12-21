@@ -10,6 +10,8 @@ export interface BotTool<Shape extends z.ZodRawShape = z.ZodRawShape> {
   name: string;
   description: string;
   input: Shape;
+  /** It only looks, so a model may make several of these calls at once. */
+  readOnly?: boolean;
   view(input: z.infer<z.ZodObject<Shape>>): ToolView;
   run(bot: Bot, input: z.infer<z.ZodObject<Shape>>, signal: AbortSignal): Promise<string | ToolContent[]> | string | ToolContent[];
 }

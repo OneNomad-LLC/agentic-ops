@@ -1,28 +1,41 @@
+import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import type { Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import { short } from "../../ops";
 import type { CommandResult, Computers } from "../../sandbox/computers";
+import type { Instructions } from "../instructions";
+import { replaceText } from "./replace";
 import { defineTool, ToolError, type BotTool, type ToolContent } from "./tool";
 
-const MAX_TEXT = 30_000;
+const MAX_TEXT = 48_000;
+const MAX_LINE = 2000;
 const MAX_FILE = 5 * 1024 * 1024;
 const MAX_PAGE = 16_000;
 const DEFAULT_LINES = 2000;
+/** Where output that is too long to show is kept, on the bot's own computer. Not in /workspace, so it stays out of the owner's files. */
+const OUTPUT_FOLDER = "/tmp/tool-output";
 const IMAGES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
 const text = (value: string): ToolContent => ({ type: "text", text: value });
 export const oneLine = (value: string, max = 110) => short(value.replace(/\s+/g, " ").trim(), max);
 
-/** Keeps the start and the end, where the useful parts of long output usually are. */
-function middleOut(value: string): string {
+/** Shows the start and the end, where the useful parts of long output usually are, and says where to find the rest. */
+async function fit(value: string, computers: Computers, bot: Bot): Promise<string> {
   if (value.length <= MAX_TEXT) return value;
+  const file = `${OUTPUT_FOLDER}/${randomUUID().slice(0, 8)}.txt`;
+  const script = 'mkdir -p -- "$2" && find "$2" -type f -mtime +7 -delete && cat > "$1"';
+  const saved = await computers.run(bot.id, ["bash", "-c", script, "save", file, OUTPUT_FOLDER], { input: value }).then(
+    ({ code }) => code === 0,
+    () => false,
+  );
   const half = MAX_TEXT / 2;
-  return `${value.slice(0, half)}\n[${value.length - MAX_TEXT} characters left out]\n${value.slice(-half)}`;
+  const where = saved ? `The full output is in ${file} on your computer. Search it with rg or read part of it with read_file.` : "It could not be saved. Run it again with less output.";
+  return `${value.slice(0, half)}\n\n[${value.length - MAX_TEXT} characters left out here. ${where}]\n\n${value.slice(-half)}`;
 }
 
-export function shellOutput({ code, stdout }: CommandResult, seconds: number): string {
-  const output = middleOut(stdout.toString().trimEnd()) || "(no output)";
+export async function shellOutput({ code, stdout }: CommandResult, seconds: number, computers: Computers, bot: Bot): Promise<string> {
+  const output = (await fit(stdout.toString().trimEnd(), computers, bot)) || "(no output)";
   if (code === 0) return output;
   throw new ToolError(`${output}\n${code === 124 ? `Stopped after ${seconds} seconds.` : `Exit code ${code}`}`);
 }
@@ -34,7 +47,13 @@ const pathInput = z.string().min(1).max(4000).describe("Absolute, or relative to
 const desktopActions = ["screenshot", "click", "double_click", "right_click", "move", "drag", "type", "key", "scroll"] as const;
 const pageActions = ["open", "read", "click", "type", "upload", "back"] as const;
 
-export function computerTools(computers: Computers): BotTool[] {
+export function computerTools(computers: Computers, instructions: Instructions): BotTool[] {
+  /** Adds the project's own rules for this place, the first time a bot comes across them. */
+  async function withRules(bot: Bot, result: string, path: string | null, signal: AbortSignal): Promise<string> {
+    const rules = await instructions.unseen(bot, path, signal).catch(() => "");
+    return rules ? `${result}\n\n${rules}` : result;
+  }
+
   async function readBytes(bot: Bot, path: string, signal: AbortSignal): Promise<Buffer> {
     const full = inWorkspace(path);
     const { code, stdout, stderr } = await computers.run(bot.id, ["head", "-c", String(MAX_FILE + 1), "--", full], { signal });
@@ -65,7 +84,7 @@ export function computerTools(computers: Computers): BotTool[] {
     defineTool({
       name: "bash",
       description:
-        "Run a bash command on your computer. It starts in /workspace each time, so nothing carries over but files. stdout and stderr come back together. To leave a server running, start it with nohup, send its output to a file and end with &.",
+        "Run a bash command on your computer. It starts in /workspace each time, so nothing carries over but files. stdout and stderr come back together. Search with rg. Read and change files with read_file and edit_file, not with cat and sed. To leave a server running, start it with nohup, send its output to a file and end with &.",
       input: {
         command: z.string().min(1).max(100_000),
         description: z.string().max(200).describe("What it does, in a few plain words the owner will see"),
@@ -73,12 +92,14 @@ export function computerTools(computers: Computers): BotTool[] {
       },
       view: ({ command, description }) => ({ name: "shell", summary: oneLine(description || command), input: command }),
       async run(bot, { command, timeout_seconds }, signal) {
-        return shellOutput(await computers.shell(bot.id, command, timeout_seconds, signal), timeout_seconds);
+        const output = await shellOutput(await computers.shell(bot.id, command, timeout_seconds, signal), timeout_seconds, computers, bot);
+        return withRules(bot, output, null, signal);
       },
     }),
     defineTool({
       name: "read_file",
-      description: "Read a file on your computer. Lines come back numbered. Images come back as images.",
+      description: "Read a file on your computer. Lines come back numbered. Images come back as images. Read several files at once by making the calls together.",
+      readOnly: true,
       input: {
         path: pathInput,
         offset: z.number().int().min(1).optional().describe("First line to read"),
@@ -90,11 +111,22 @@ export function computerTools(computers: Computers): BotTool[] {
         const mimeType = IMAGES[posix.extname(path).toLowerCase()];
         if (mimeType) return [{ type: "image", data: bytes.toString("base64"), mimeType }];
         if (bytes.subarray(0, 8000).includes(0)) throw new ToolError("That is not a text file.");
-        const lines = bytes.toString().split("\n");
-        const part = lines.slice(offset - 1, offset - 1 + limit).map((line, i) => `${offset + i}: ${line}`);
+        const lines = bytes.toString().replaceAll("\r\n", "\n").split("\n");
+        if (lines.at(-1) === "") lines.pop();
+        if (lines.length === 0) return "(empty file)";
+        if (offset > lines.length) throw new ToolError(`The file has ${lines.length} lines.`);
+        const part: string[] = [];
+        let size = 0;
+        for (const [i, line] of lines.slice(offset - 1, offset - 1 + limit).entries()) {
+          const shown = line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)} [line cut, ${line.length} characters in all]` : line;
+          const numbered = `${offset + i}: ${shown}`;
+          if (size + numbered.length > MAX_TEXT) break;
+          size += numbered.length + 1;
+          part.push(numbered);
+        }
         const end = offset - 1 + part.length;
-        const more = end < lines.length ? `\n[lines ${offset} to ${end} of ${lines.length}]` : "";
-        return middleOut(part.join("\n") + more) || "(empty file)";
+        const more = end < lines.length ? `\n[lines ${offset} to ${end} of ${lines.length}. Read on with offset ${end + 1}.]` : "";
+        return withRules(bot, part.join("\n") + more, inWorkspace(path), signal);
       },
     }),
     defineTool({
@@ -103,22 +135,24 @@ export function computerTools(computers: Computers): BotTool[] {
       input: { path: pathInput, content: z.string().max(2_000_000) },
       view: ({ path, content }) => ({ name: "write_file", summary: `Wrote ${path}`, input: content }),
       async run(bot, { path, content }, signal) {
-        await writeBytes(bot, path, content, signal);
-        return `Wrote ${inWorkspace(path)}.`;
+        const full = inWorkspace(path);
+        await computers.exclusive(bot.id, full, () => writeBytes(bot, path, content, signal));
+        return withRules(bot, `Wrote ${full}.`, full, signal);
       },
     }),
     defineTool({
       name: "edit_file",
-      description: "Replace exact text in a file. old_text must appear exactly once unless replace_all is set. Leave out the line numbers read_file adds.",
+      description: "Replace text in a file. Copy old_text exactly, with its indentation and without the line numbers read_file adds. It must appear exactly once unless replace_all is set, so add a line or two around it when it could match elsewhere.",
       input: { path: pathInput, old_text: z.string().min(1), new_text: z.string(), replace_all: z.boolean().default(false) },
       view: ({ path, old_text, new_text }) => ({ name: "edit_file", summary: `Edited ${path}`, input: `- ${old_text}\n+ ${new_text}` }),
       async run(bot, { path, old_text, new_text, replace_all }, signal) {
-        const parts = (await readBytes(bot, path, signal)).toString().split(old_text);
-        const count = parts.length - 1;
-        if (count === 0) throw new ToolError("old_text is not in the file. Read it again and copy the text exactly.");
-        if (count > 1 && !replace_all) throw new ToolError(`old_text appears ${count} times. Add more around it, or set replace_all.`);
-        await writeBytes(bot, path, parts.join(new_text), signal);
-        return `Replaced ${count === 1 ? "it" : `${count} places`} in ${inWorkspace(path)}.`;
+        const full = inWorkspace(path);
+        const count = await computers.exclusive(bot.id, full, async () => {
+          const { text: changed, count } = replaceText((await readBytes(bot, path, signal)).toString(), old_text, new_text, replace_all);
+          await writeBytes(bot, path, changed, signal);
+          return count;
+        });
+        return withRules(bot, `Replaced ${count === 1 ? "it" : `${count} places`} in ${full}.`, full, signal);
       },
     }),
     defineTool({

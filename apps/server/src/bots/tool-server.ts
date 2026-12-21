@@ -6,7 +6,11 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { Bot } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { SandboxError } from "@agentic-ops/sandbox";
+import { repairInput } from "./tools/repair";
 import { ToolError, type BotTool } from "./tools/tool";
+
+/** The tools cut long output themselves. Claude Code would otherwise put it in a file on the server, where the bot cannot read it. */
+const KEEP_WHOLE = { "anthropic/alwaysLoad": true, "anthropic/maxResultSizeChars": 200_000 };
 
 interface Pass {
   botId: string;
@@ -23,10 +27,10 @@ export interface ToolServer {
 export async function startToolServer(findBot: (id: string) => Bot | undefined, toolsFor: (bot: Bot) => BotTool[]): Promise<ToolServer> {
   const passes = new Map<string, Pass>();
 
-  function serverFor({ botId, signal }: Pass, bot: Bot) {
+  function serverFor({ botId, signal }: Pass, tools: BotTool[]) {
     const server = new McpServer({ name: "ops", version: "1.0.0" });
-    for (const tool of toolsFor(bot)) {
-      server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input }, async (input: Record<string, unknown>) => {
+    for (const tool of tools) {
+      server.registerTool(tool.name, { description: tool.description, inputSchema: tool.input, annotations: { readOnlyHint: tool.readOnly === true }, _meta: KEEP_WHOLE }, async (input: Record<string, unknown>) => {
         try {
           signal.throwIfAborted();
           const current = findBot(botId);
@@ -51,8 +55,14 @@ export async function startToolServer(findBot: (id: string) => Bot | undefined, 
     if (!pass || !bot) return c.text("Unauthorized", 401);
     // Each request stands alone, so there is no session to keep.
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    await serverFor(pass, bot).connect(transport);
-    return transport.handleRequest(c.req.raw);
+    const tools = toolsFor(bot);
+    const parsedBody = (await c.req.raw.clone().json().catch(() => undefined)) as { method?: string; params?: { name?: string; arguments?: unknown } } | undefined;
+    if (parsedBody?.method === "tools/call" && parsedBody.params) {
+      const tool = tools.find(({ name }) => name === parsedBody.params?.name);
+      if (tool) parsedBody.params.arguments = repairInput(tool.input, parsedBody.params.arguments ?? {});
+    }
+    await serverFor(pass, tools).connect(transport);
+    return transport.handleRequest(c.req.raw, { parsedBody });
   });
   app.all("/mcp", (c) => c.text("Method not allowed", 405));
 

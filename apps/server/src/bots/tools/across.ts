@@ -37,6 +37,7 @@ export function routineTools(ops: Ops): BotTool[] {
   return [
     defineTool({
       name: "list_routines",
+      readOnly: true,
       description: "See your scheduled routines.",
       input: {},
       view: () => ({ name: "calendar", summary: "Looked at its routines" }),

@@ -15,6 +15,8 @@ export interface TurnInput {
   /** How full the conversation may get, in percent, before it is summed up. The program decides when this is not set. */
   compactAtPct?: number;
   systemPrompt: string;
+  /** Set to add it to what Claude Code tells its model already, in place of replacing that. */
+  ontoOwnPrompt?: boolean;
   prompt: string;
   sessionId: string;
   /** False for the first turn of a conversation. */
@@ -26,6 +28,8 @@ export interface TurnInput {
 export interface TurnEvents {
   /** With what the conversation is called, for coming back to it. */
   started(sessionId: string): void;
+  /** The start of the conversation has been summed up, so what was in it is only partly known now. */
+  compacted(): void;
   thinking(): void;
   textDelta(text: string): void;
   text(full: string): void;
@@ -98,7 +102,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     "--strict-mcp-config",
     "--setting-sources", "",
     "--disable-slash-commands",
-    "--system-prompt", input.systemPrompt,
+    input.ontoOwnPrompt ? "--append-system-prompt" : "--system-prompt", input.systemPrompt,
     "--system-prompt-snapshot", "off",
     ...(input.resume ? ["--resume", input.sessionId, "--allow-account-switch"] : ["--session-id", input.sessionId]),
   ];
@@ -110,6 +114,8 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
       ENABLE_TOOL_SEARCH: "false",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       DISABLE_AUTOUPDATER: "1",
+      // The tools keep their output within bounds themselves.
+      MAX_MCP_OUTPUT_TOKENS: "200000",
       ...(input.compactAtPct ? { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(input.compactAtPct) } : {}),
       // A command may run for 10 minutes, and a bot may wait for the owner to let go of its screen.
       MCP_TOOL_TIMEOUT: String(60 * 60_000),
@@ -125,6 +131,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
 
   function read(line: Line) {
     if (line.type === "system" && line.subtype === "init") on.started(input.sessionId);
+    if (line.type === "system" && line.subtype === "compact_boundary") on.compacted();
     if (line.type === "stream_event") {
       if (line.event?.type === "message_start") on.thinking();
       if (line.event?.delta?.type === "text_delta" && line.event.delta.text) on.textDelta(line.event.delta.text);

@@ -66,7 +66,7 @@ export function folderTools(ops: Ops, computers: Computers, bot: Bot): BotTool[]
         timeout_seconds: z.number().int().min(1).max(600).default(120),
       },
       view: ({ folder: name, command, description }) => ({ name: "shell", summary: `${name}: ${oneLine(description || command)}`, input: command }),
-      run: async (_bot, { folder: name, command, timeout_seconds }, signal) => shellOutput(await computers.shellInLinked(find(name).id, command, timeout_seconds, signal), timeout_seconds),
+      run: async (_bot, { folder: name, command, timeout_seconds }, signal) => shellOutput(await computers.shellInLinked(find(name).id, command, timeout_seconds, signal), timeout_seconds, computers, bot),
     }),
     defineTool({
       name: "linked_folder_copy",

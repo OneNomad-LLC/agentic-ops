@@ -33,6 +33,7 @@ export function workTools(ops: Ops, crew: Crew, bot: Bot): BotTool[] {
   const notes = [
     defineTool({
       name: "read_notes",
+      readOnly: true,
       description: "Read the saved notes: the project's, or your own memory if you are an agent or the Director. Give words to search for, or leave query out for all of them.",
       input: { query: z.string().max(200).optional() },
       view: ({ query }) => ({ name: "search_notes", summary: query ? `Searched the notes for "${short(query, 60)}"` : "Read the notes" }),
@@ -73,6 +74,7 @@ export function workTools(ops: Ops, crew: Crew, bot: Bot): BotTool[] {
   const board = [
     defineTool({
       name: "list_work",
+      readOnly: true,
       description: "See the work board: what is planned, moving, stuck and done here.",
       input: {},
       view: () => ({ name: "board", summary: "Looked at the board" }),

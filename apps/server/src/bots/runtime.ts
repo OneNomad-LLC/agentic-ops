@@ -7,6 +7,7 @@ import type { Computers } from "../sandbox/computers";
 import type { Runtime } from "../types";
 import { runCodexTurn } from "./codex-turn";
 import { recordFiles } from "./files";
+import { createInstructions } from "./instructions";
 import { systemPrompt } from "./prompt";
 import { openQueue, type QueuedPart } from "./queue";
 import { recap } from "./recap";
@@ -64,7 +65,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   let closing = false;
 
   const crew: Crew = { startSubchats, handOver: (bot, reason) => queue.saveHandover(bot.id, reason) };
-  const onComputer = computerTools(computers);
+  const instructions = createInstructions(computers);
+  const onComputer = computerTools(computers, instructions);
   const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...folderTools(ops, computers, bot), ...workTools(ops, crew, bot), ...extraTools(bot)];
   const toolServer = await startToolServer(ops.botById, toolsFor);
 
@@ -271,6 +273,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         let sessionId = known?.replace(SESSION_MARK, "") ?? randomUUID();
         const run = access.login === "codex" ? runCodexTurn : runTurn;
         const { settings } = ops.snap().director;
+        if (known === undefined) instructions.forget(bot.id);
         return run(
           {
             botId: bot.id,
@@ -278,7 +281,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
             effort,
             maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null,
             compactAtPct: bot.kind === "director" && settings.autoCompact ? settings.autoCompactPct : undefined,
-            systemPrompt: systemPrompt(ops, bot),
+            systemPrompt: systemPrompt(ops, bot, access.anthropic),
+            ontoOwnPrompt: access.anthropic && bot.kind !== "director",
             prompt: known === undefined ? recap(ops, bot.id) + prompt : prompt,
             sessionId,
             resume: known !== undefined,
@@ -287,6 +291,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
           },
           {
             ...log,
+            compacted: () => instructions.forget(bot.id),
             started(id) {
               sessionId = id;
               queue.saveSession(bot.id, mark + id);
@@ -443,6 +448,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       const session = queue.session(botId)?.replace(SESSION_MARK, "");
       queue.clear(botId);
       queue.dropSession(botId);
+      instructions.forget(botId);
       await halt([botId]);
       if (session) await deleteSession(session).catch((error) => console.error("Could not delete a saved conversation:", error));
     },

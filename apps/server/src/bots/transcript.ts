@@ -22,7 +22,7 @@ function viewOf(tools: BotTool[], fullName: string, input: unknown): ToolView {
 }
 
 /** Writes a turn into the bot's conversation as it happens. */
-export function transcribe(ops: Ops, botId: string, tools: BotTool[]): Omit<TurnEvents, "usage"> & { close(): void } {
+export function transcribe(ops: Ops, botId: string, tools: BotTool[]): Omit<TurnEvents, "usage" | "compacted"> & { close(): void } {
   const calls = new Map<string, ToolMessage>();
   let message: TextMessage | null = null;
   let buffer = "";
