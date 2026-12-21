@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { chown, mkdir } from "node:fs/promises";
 import { Duplex } from "node:stream";
 import type { ReadableWritablePair } from "node:stream/web";
 import { promisify } from "node:util";
@@ -12,10 +12,14 @@ export interface DockerOptions {
   runtime: string | null;
   memory: string;
   cpus: string;
+  /** Used as /etc/resolv.conf, because Docker's own name server does not answer under gVisor. */
+  resolvConf: string;
 }
 
 const NETWORK = "agentic-ops";
 const SPEC_LABEL = "agentic-ops.spec";
+/** The user bots run as, from infra/sandbox/Dockerfile. */
+const AGENT_UID = 1000;
 const MAX_OUTPUT = 32 * 1024 * 1024;
 
 const execFileAsync = promisify(execFile);
@@ -51,8 +55,9 @@ async function inspect(name: string) {
 async function ensureNetwork() {
   const exists = await docker("network", "ls", "-q", "-f", `name=^${NETWORK}$`);
   if (exists.length > 0) return;
-  // icc=false keeps sandboxes from reaching each other.
-  await docker("network", "create", "-o", "com.docker.network.bridge.enable_icc=false", NETWORK).catch((error: Error) => {
+  // icc=false keeps sandboxes from reaching each other. The firewall in infra/droplet/setup.sh matches the bridge name.
+  const settings = ["-o", "com.docker.network.bridge.enable_icc=false", "-o", `com.docker.network.bridge.name=${NETWORK}0`];
+  await docker("network", "create", ...settings, NETWORK).catch((error: Error) => {
     if (!/already exists/i.test(error.message)) throw error;
   });
 }
@@ -77,6 +82,7 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
       "--tmpfs", "/tmp:exec,mode=1777,size=1g",
       "--mount", `type=volume,src=${name}-home,dst=/home/agent`,
       "--mount", `type=bind,src=${workspace},dst=/workspace`,
+      "--mount", `type=bind,src=${options.resolvConf},dst=/etc/resolv.conf,readonly`,
     ];
   }
 
@@ -95,6 +101,8 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
     }
     if (!current) {
       await mkdir(spec.workspace, { recursive: true });
+      // A folder made by root is read-only to the bot. Docker Desktop hides this, Linux does not.
+      if (process.getuid?.() === 0) await chown(spec.workspace, AGENT_UID, AGENT_UID);
       await ensureNetwork();
       await docker("create", ...args, "--label", `${SPEC_LABEL}=${fingerprint}`, options.image);
     }

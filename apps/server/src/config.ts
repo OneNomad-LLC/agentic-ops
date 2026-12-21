@@ -43,5 +43,6 @@ export const config = {
     runtime: env.SANDBOX_RUNTIME || null,
     memory: env.SANDBOX_MEMORY || "3g",
     cpus: env.SANDBOX_CPUS || "2",
+    resolvConf: join(repoRoot, "infra/sandbox/resolv.conf"),
   },
 };

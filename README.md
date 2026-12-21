@@ -16,6 +16,8 @@ bots that work in them come next.
 - `packages/mock`: sample data and a scripted backend, so the UI runs with no
   server
 - `infra/sandbox`: the sandbox image, a Linux desktop with one screen per chat
+- `infra/droplet`: sets up a Debian 13 Droplet with Docker, gVisor and the
+  firewall that fences sandboxes in
 
 ## Develop
 
