@@ -12,6 +12,8 @@ export interface TurnInput {
   effort?: string;
   /** Dollars the turn may cost, when it is paid by use. */
   maxUsd?: number | null;
+  /** How full the conversation may get, in percent, before it is summed up. The program decides when this is not set. */
+  compactAtPct?: number;
   systemPrompt: string;
   prompt: string;
   sessionId: string;
@@ -108,6 +110,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
       ENABLE_TOOL_SEARCH: "false",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       DISABLE_AUTOUPDATER: "1",
+      ...(input.compactAtPct ? { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(input.compactAtPct) } : {}),
       // A command may run for 10 minutes, and a bot may wait for the owner to let go of its screen.
       MCP_TOOL_TIMEOUT: String(60 * 60_000),
     },

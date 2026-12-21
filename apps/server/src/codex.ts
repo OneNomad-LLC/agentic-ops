@@ -48,6 +48,7 @@ export const codexLimits = [
 interface Model {
   slug: string;
   visibility: string;
+  context_window: number;
   supported_reasoning_levels?: { effort: string }[];
 }
 
@@ -73,10 +74,14 @@ async function readModels(): Promise<Model[]> {
   return models;
 }
 
+const savedModel = (slug: string) => (JSON.parse(readFileSync(catalogFile, "utf8")) as { models: Model[] }).models.find((model) => model.slug === slug);
+
+/** How many tokens a conversation with a model can hold. */
+export const codexContext = (model: string): number => savedModel(model)?.context_window ?? 272_000;
+
 /** Whether a model can be told to think this hard. */
 export function codexThinks(model: string, effort: string): boolean {
-  const { models } = JSON.parse(readFileSync(catalogFile, "utf8")) as { models: Model[] };
-  return models.find((entry) => entry.slug === model)?.supported_reasoning_levels?.some((level) => level.effort === effort) ?? false;
+  return savedModel(model)?.supported_reasoning_levels?.some((level) => level.effort === effort) ?? false;
 }
 
 export function createCodex(ops: Ops, onSignedIn: () => void) {

@@ -63,7 +63,8 @@ const openai = createServer(async (request, response) => {
       : { type: "message", id: `m_${id}`, role: "assistant", content: [{ type: "output_text", text: "text" in reply ? reply.text : "" }] };
   send("response.created", { response: { id } });
   send("response.output_item.done", { output_index: 0, item });
-  send("response.completed", { response: { id, usage: { input_tokens: 10, input_tokens_details: { cached_tokens: 0 }, output_tokens: 1, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 11 } } });
+  const size = "text" in reply ? (reply.tokens ?? 10) : 10;
+  send("response.completed", { response: { id, usage: { input_tokens: size, input_tokens_details: { cached_tokens: 0 }, output_tokens: 1, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: size + 1 } } });
   response.end();
 });
 
@@ -147,6 +148,29 @@ test("a chat works through Codex, comes back to its conversation, and takes it a
   await ends(chat, "Back.");
   const recap = asked.at(-1)!.said.at(-1)!;
   assert.match(recap, /<earlier>[\s\S]*Owner: Remember the word plum[\s\S]*You: Claude here\.[\s\S]*<\/earlier>[\s\S]*And back/);
+});
+
+test("Codex sums up the Director's conversation at the point the owner chose", async () => {
+  const model = `codex/${models()[0]}`;
+  const { models: chain } = server.snap().director.settings;
+  server.engine.updateDirectorSettings({ models: [{ model, effort: "low" }], autoCompact: true, autoCompactPct: 85 });
+  const first = asked.length;
+  answer = ({ said }) => {
+    const word = said.at(-1)!.match(/^Ask \w+$/m)?.[0];
+    return word ? { text: `Reply to ${word}`, tokens: 150_000 } : { text: "Summed up: the walnut oven." };
+  };
+  const ask = async (word: string) => {
+    server.engine.sendMessage("b_director", `Ask ${word}`);
+    await ends("b_director", `Reply to Ask ${word}`);
+  };
+  const summed = () => asked.slice(first).some(({ said }) => said.some((text) => text.includes("walnut oven")));
+  await ask("one");
+  await ask("two");
+  assert.ok(!summed());
+  server.engine.updateDirectorSettings({ autoCompactPct: 30 });
+  await ask("three");
+  assert.ok(summed());
+  server.engine.updateDirectorSettings({ models: chain });
 });
 
 test("work moves on when the ChatGPT plan runs out", async () => {

@@ -444,20 +444,6 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
                 </div>
               )}
             </section>
-
-            <section className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-[13px] font-medium">Offer to handle the thread I have open</div>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-ink-soft">
-                  Shows a quiet delegate offer when its memory covers what a chat is asking.
-                </p>
-              </div>
-              <Toggle
-                on={settings.offerOpenThread}
-                onToggle={() => update({ offerOpenThread: !settings.offerOpenThread })}
-                label="Offer to handle the thread I have open"
-              />
-            </section>
           </div>
 
           <div className="flex min-w-0 flex-col gap-8">
@@ -530,7 +516,9 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
                 </label>
               </div>
               <Hint>
-                Compacts {director.name}'s chat when context hits {settings.autoCompactPct}% (30% to 95%).
+                {settings.autoCompact
+                  ? `Sums up the earlier part of ${director.name}'s chat once the model's memory is ${settings.autoCompactPct}% full. It never waits past the model's own limit.`
+                  : `Off. ${director.name}'s chat is summed up only when the model's memory is full.`}
               </Hint>
             </section>
 

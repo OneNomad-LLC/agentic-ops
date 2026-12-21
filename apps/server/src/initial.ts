@@ -64,7 +64,6 @@ function defaultDirector(): DirectorState {
       ],
       scope: "all",
       scopeProjectIds: [],
-      offerOpenThread: true,
       pingMessage: DEFAULT_PING_MESSAGE,
       autoCompact: true,
       autoCompactPct: 70,

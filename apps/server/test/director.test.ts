@@ -115,3 +115,25 @@ test("an agent's routine runs when it is due", async () => {
   await server.until("the routine to run", () => server.said(agent).at(-1) === "Swept.");
   assert.ok(new Date(server.snap().routines.find((r) => r.id === routine.id)!.nextRunAt!) > new Date());
 });
+
+test("the Director's conversation is summed up at the point the owner chose, and no other", async () => {
+  const requests: Request[] = [];
+  answer = (request) => {
+    requests.push(request);
+    if (/summary/i.test(request.last) && !request.last.includes("Ask ")) return { text: "<summary>We talked about the walnut oven.</summary>" };
+    return { text: `Reply to ${request.last.match(/Ask \w+/)?.[0]}`, tokens: 450_000 };
+  };
+  const ask = async (word: string) => {
+    server.engine.sendMessage(DIRECTOR, `Ask ${word}`);
+    await server.until(`the reply to ${word}`, () => server.said(DIRECTOR).at(-1) === `Reply to Ask ${word}` && bot(DIRECTOR).state === "idle");
+  };
+  const summed = () => requests.some((request) => request.said.some((text) => text.includes("walnut oven")));
+  server.engine.updateDirectorSettings({ autoCompact: true, autoCompactPct: 85 });
+  await ask("one");
+  await ask("two");
+  assert.ok(!summed());
+  server.engine.updateDirectorSettings({ autoCompactPct: 30 });
+  await ask("three");
+  assert.ok(summed());
+  assert.ok(!server.said(DIRECTOR).some((text) => text.includes("walnut")), "the summary is not said in the chat");
+});

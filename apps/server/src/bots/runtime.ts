@@ -248,12 +248,14 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         const known = saved?.startsWith(CODEX_SESSION) === Boolean(access.codex) ? saved : undefined;
         let sessionId = known?.replace(CODEX_SESSION, "") ?? randomUUID();
         const run = access.codex ? runCodexTurn : runTurn;
+        const { settings } = ops.snap().director;
         return run(
           {
             botId: bot.id,
             access,
             effort,
             maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null,
+            compactAtPct: bot.kind === "director" && settings.autoCompact ? settings.autoCompactPct : undefined,
             systemPrompt: systemPrompt(ops, bot),
             prompt: known === undefined ? recap(ops, bot.id) + prompt : prompt,
             sessionId,

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { codexCommand, codexLimits, codexThinks } from "../codex";
+import { codexCommand, codexLimits, codexContext, codexThinks } from "../codex";
 import { config } from "../config";
 import type { TurnEnd, TurnEvents, TurnInput } from "./turn";
 
@@ -46,6 +46,7 @@ export function runCodexTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd>
     ...set("model_instructions_file", instructions),
     ...set("web_search", "live"),
     ...(input.effort && codexThinks(input.access.model, input.effort) ? set("model_reasoning_effort", input.effort) : []),
+    ...(input.compactAtPct ? set("model_auto_compact_token_limit", Math.floor((codexContext(input.access.model) * input.compactAtPct) / 100)) : []),
     ...set("mcp_servers.ops.url", input.toolServer.url),
     ...set("mcp_servers.ops.bearer_token_env_var", "OPS_TOOLS_TOKEN"),
     ...set("mcp_servers.ops.default_tools_approval_mode", "approve"),

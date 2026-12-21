@@ -410,7 +410,6 @@ export const directorSettingsSchema = z.object({
   scope: z.enum(directorScopes),
   /** Only read when scope is "custom". */
   scopeProjectIds: z.array(z.string()),
-  offerOpenThread: z.boolean(),
   pingMessage: z.string(),
   autoCompact: z.boolean(),
   autoCompactPct: z.number(),
