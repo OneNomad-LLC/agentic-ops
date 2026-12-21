@@ -10,7 +10,7 @@ export const Wrap = ({ children }: { children: ReactNode }) => (
 
 export const authorName = (snap: Snapshot, botId: string | null) => (botId ? botName(snap, botId) || "Unknown" : "You");
 
-export const rowCls = "border-b border-line px-4 last:border-b-0";
+export const rowCls = "border-b border-line px-4 last:border-b-0 data-[state=open]:bg-hover";
 
 export const iconBtnCls = "rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink";
 

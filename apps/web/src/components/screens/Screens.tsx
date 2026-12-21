@@ -6,6 +6,7 @@ import { accountsInUse, ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKin
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { activeAgents, botName, byRecent, projectName } from "../../lib/bots";
+import { agentMenu, conversationOf, ruleMenu, workMenu } from "../../lib/menus";
 import { ACTION_LABEL, WORK_STATUS_META } from "../../lib/states";
 import { fmtClock, fmtRel } from "../../lib/time";
 import { useEarlier } from "../../hooks/useEarlier";
@@ -14,6 +15,7 @@ import { backend, remote } from "../../state/backend";
 import { SETTINGS_TABS, useUi, type SettingsTab, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { DeleteButton } from "../common/DeleteButton";
+import { RightClick } from "../common/Menu";
 import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
@@ -32,14 +34,6 @@ const Page = ({ children, wide = false }: { children: React.ReactNode; wide?: bo
     <div className={cn("mx-auto", wide ? "max-w-5xl" : "max-w-3xl")}>{children}</div>
   </div>
 );
-
-/** Where a bot's conversation lives. A sub-chat is watched from its chat. */
-function conversationOf(bot: Bot): View {
-  if (bot.kind === "director") return { kind: "director" };
-  if (bot.kind === "agent") return { kind: "agent", agentId: bot.id };
-  if (bot.kind === "subchat" && bot.parentId) return { kind: "chat", chatId: bot.parentId, tab: "subchats", subchatId: bot.id };
-  return { kind: "chat", chatId: bot.id };
-}
 
 /** Project and bot names, whichever apply. */
 const originOf = (snap: Snapshot, projectId: string | null, botId: string | null) =>
@@ -101,18 +95,20 @@ export function InboxView() {
             </p>
             <Panel>
               {snap.rules.map((rule) => (
-                <div key={rule.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium">{rule.label}</span>
-                    <span className="block text-[11.5px] text-ink-faint">
-                      {ACTION_LABEL[rule.action]} · {projectName(snap, rule.projectId) ?? (botName(snap, rule.agentId) || "Chats with no project")} · used {rule.uses} {rule.uses === 1 ? "time" : "times"} · set{" "}
-                      {fmtRel(rule.createdAt)}
+                <RightClick key={rule.id} menu={() => ruleMenu(rule)}>
+                  <div className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 data-[state=open]:bg-hover">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium">{rule.label}</span>
+                      <span className="block text-[11.5px] text-ink-faint">
+                        {ACTION_LABEL[rule.action]} · {projectName(snap, rule.projectId) ?? (botName(snap, rule.agentId) || "Chats with no project")} · used {rule.uses} {rule.uses === 1 ? "time" : "times"} · set{" "}
+                        {fmtRel(rule.createdAt)}
+                      </span>
                     </span>
-                  </span>
-                  <button title="Remove this rule" onClick={() => backend.removeRule(rule.id)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                    <button title="Remove this rule" onClick={() => backend.removeRule(rule.id)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </RightClick>
               ))}
               {snap.rules.length === 0 && <Empty>No standing rules. Tick "Always allow this" on a card to make one.</Empty>}
             </Panel>
@@ -132,30 +128,32 @@ function WorkCard({ snap, item }: { snap: Snapshot; item: WorkItem }) {
   const agent = !item.projectId && assignee?.kind === "agent" ? assignee : undefined;
   const origin = projectName(snap, item.projectId) ?? agent?.name;
   return (
-    <div
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData("text/plain", item.id);
-        e.dataTransfer.effectAllowed = "move";
-      }}
-      className="cursor-grab rounded-lg border border-line bg-panel p-2.5 active:cursor-grabbing"
-    >
-      <div className="text-[12.5px] font-medium leading-snug">{item.title}</div>
-      <div className="mt-2 flex items-center gap-1.5">
-        {assignee && <BotTile bot={assignee} size={16} />}
-        <span className="max-w-[60%] shrink-0 truncate text-[11px] text-ink-soft">{assignee?.name ?? "Unassigned"}</span>
-        {origin && (
-          <button
-            onClick={() =>
-              setView(item.projectId ? { kind: "projects", projectId: item.projectId, tab: "work" } : { kind: "agent", agentId: agent!.id, tab: "work" })
-            }
-            className="min-w-0 flex-1 truncate text-right text-[10.5px] text-ink-faint hover:text-ink"
-          >
-            {origin}
-          </button>
-        )}
+    <RightClick menu={() => workMenu(snap, item)}>
+      <div
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", item.id);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        className="cursor-grab rounded-lg border border-line bg-panel p-2.5 active:cursor-grabbing data-[state=open]:border-accent/50"
+      >
+        <div className="text-[12.5px] font-medium leading-snug">{item.title}</div>
+        <div className="mt-2 flex items-center gap-1.5">
+          {assignee && <BotTile bot={assignee} size={16} />}
+          <span className="max-w-[60%] shrink-0 truncate text-[11px] text-ink-soft">{assignee?.name ?? "Unassigned"}</span>
+          {origin && (
+            <button
+              onClick={() =>
+                setView(item.projectId ? { kind: "projects", projectId: item.projectId, tab: "work" } : { kind: "agent", agentId: agent!.id, tab: "work" })
+              }
+              className="min-w-0 flex-1 truncate text-right text-[10.5px] text-ink-faint hover:text-ink"
+            >
+              {origin}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+    </RightClick>
   );
 }
 
@@ -456,21 +454,23 @@ function AgentsView() {
       <SectionTitle>Archived agents</SectionTitle>
       <Panel>
         {archived.map((agent) => (
-          <div key={agent.id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-            <button onClick={() => setView({ kind: "agent", agentId: agent.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              <BotTile bot={agent} size={28} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium">{agent.name}</span>
-                <span className="block truncate text-[11.5px] text-ink-faint">
-                  {agent.title} · archived {fmtRel(agent.archivedAt!)}
+          <RightClick key={agent.id} menu={() => agentMenu(agent)}>
+            <div className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0 data-[state=open]:bg-hover">
+              <button onClick={() => setView({ kind: "agent", agentId: agent.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                <BotTile bot={agent} size={28} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium">{agent.name}</span>
+                  <span className="block truncate text-[11.5px] text-ink-faint">
+                    {agent.title} · archived {fmtRel(agent.archivedAt!)}
+                  </span>
                 </span>
-              </span>
-            </button>
-            <button onClick={() => backend.setBotArchived(agent.id, false)} className={btnCls}>
-              Reopen
-            </button>
-            <DeleteButton name={agent.name} loses="Its conversation, memory, routines and files go with it." onDelete={() => backend.removeBot(agent.id)} />
-          </div>
+              </button>
+              <button onClick={() => backend.setBotArchived(agent.id, false)} className={btnCls}>
+                Reopen
+              </button>
+              <DeleteButton name={agent.name} loses="Its conversation, memory, routines and files go with it." onDelete={() => backend.removeBot(agent.id)} />
+            </div>
+          </RightClick>
         ))}
         {archived.length === 0 && <Empty>No archived agents.</Empty>}
       </Panel>

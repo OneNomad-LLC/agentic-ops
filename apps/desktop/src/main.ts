@@ -3,7 +3,7 @@ import { copyFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { createDockerDriver } from "@agentic-ops/sandbox";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell, Tray, type IpcMainInvokeEvent } from "electron";
 import { catchCallback } from "./callback";
 import { startMachine, type Machine } from "./machine";
 import { dockerRuns, findDocker, imageName, prepareImage } from "./sandbox-image";
@@ -248,6 +248,34 @@ function openWindow() {
     if (isOurs(url)) return;
     event.preventDefault();
     openOutside(url);
+  });
+  // Only where the page has no menu of its own. A browser would show its own there, but this app has to bring one.
+  webContents.on("context-menu", (_event, at) => {
+    const { isEditable, editFlags, misspelledWord, dictionarySuggestions, selectionText, linkURL } = at;
+    const line = { type: "separator" as const };
+    const word = misspelledWord
+      ? [
+          ...dictionarySuggestions.map((label) => ({ label, click: () => webContents.replaceMisspelling(label) })),
+          { label: "Add to Dictionary", click: () => webContents.session.addWordToSpellCheckerDictionary(misspelledWord) },
+          line,
+        ]
+      : [];
+    const items = isEditable
+      ? [
+          ...word,
+          { role: "undo" as const, enabled: editFlags.canUndo },
+          { role: "redo" as const, enabled: editFlags.canRedo },
+          line,
+          { role: "cut" as const, enabled: editFlags.canCut },
+          { role: "copy" as const, enabled: editFlags.canCopy },
+          { role: "paste" as const, enabled: editFlags.canPaste },
+          { role: "selectAll" as const },
+        ]
+      : [
+          ...(/^https?:/i.test(linkURL) ? [{ label: "Open Link", click: () => openOutside(linkURL) }, { label: "Copy Link", click: () => clipboard.writeText(linkURL) }] : []),
+          ...(selectionText.trim() ? [{ role: "copy" as const }] : []),
+        ];
+    if (items.length > 0 && window) Menu.buildFromTemplate(items).popup({ window });
   });
   webContents.on("did-fail-load", (_event, code, _text, _url, isMain) => {
     // -3 is a load that another one replaced.

@@ -1,3 +1,4 @@
+import type { Bot } from "@agentic-ops/shared";
 import { create } from "zustand";
 
 export const PROJECT_TABS = ["chats", "work", "files", "notes", "access", "budget", "routines"] as const;
@@ -28,6 +29,12 @@ export interface RoutineScope {
   projectId?: string;
   agentId?: string;
 }
+
+/** What a menu asks before it goes on. */
+export type Question =
+  | { kind: "delete"; name: string; /** What goes with it, as a sentence. */ loses: string; run: () => void }
+  | { kind: "rename"; name: string; save: (name: string) => void }
+  | { kind: "template"; agent: Bot };
 
 export type Theme = "light" | "dark";
 
@@ -68,6 +75,8 @@ interface UiState {
   /** The agent or the Director whose name, icon and instructions are being edited. */
   editBotId: string | null;
   setEditBotId: (botId: string | null) => void;
+  question: Question | null;
+  ask: (question: Question | null) => void;
   collapsed: Record<string, boolean>;
   toggleCollapsed: (id: string) => void;
   /** Pinned projects opened or closed by hand. Unset follows whether the project is the one open. */
@@ -112,6 +121,8 @@ export const useUi = create<UiState>((set) => ({
   setNewRoutineOpen: (newRoutineOpen, scope = {}) => set({ newRoutineOpen, newRoutineScope: newRoutineOpen ? scope : {} }),
   editBotId: null,
   setEditBotId: (editBotId) => set({ editBotId }),
+  question: null,
+  ask: (question) => set({ question }),
   collapsed: {},
   toggleCollapsed: (id) => set((state) => ({ collapsed: { ...state.collapsed, [id]: !state.collapsed[id] } })),
   projectOpen: {},

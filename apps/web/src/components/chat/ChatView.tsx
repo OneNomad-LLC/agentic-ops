@@ -1,8 +1,8 @@
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Archive, ArrowLeft, Eye, Hand, MoreHorizontal, Pause, Pin, PinOff, Play, RotateCcw } from "lucide-react";
+import { ArrowLeft, Eye, Hand, Pin, PinOff } from "lucide-react";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { activeAgents, chatRollup, subchatsOf } from "../../lib/bots";
+import { chatMenu, fileMenu, subchatMenu } from "../../lib/menus";
 import { fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
@@ -10,51 +10,22 @@ import { CHAT_TABS, useUi, type ChatTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { DeleteButton } from "../common/DeleteButton";
 import { FileName } from "../common/FileName";
+import { MoreMenu, RightClick } from "../common/Menu";
 import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { GoalStrip } from "./GoalStrip";
-import { ModelPicker } from "../common/ModelPicker";
+import { ModelPicker, pickerCls } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<ChatTab, string> = { chat: "Chat", subchats: "Sub-chats", files: "Files" };
-
-const menuItem =
-  "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] text-ink-soft outline-none data-[highlighted]:bg-hover data-[highlighted]:text-ink";
 
 const Wrap = ({ children }: { children: React.ReactNode }) => (
   <div className="@container min-h-0 flex-1 overflow-y-auto p-6">
     <div className="mx-auto max-w-3xl">{children}</div>
   </div>
 );
-
-function ChatMenu({ chat }: { chat: Bot }) {
-  const archived = Boolean(chat.archivedAt);
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button title="More" className="rounded-lg p-1.5 text-ink-soft hover:bg-hover hover:text-ink">
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[170px] rounded-xl border border-line bg-panel p-1 shadow-xl">
-          {!archived && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => backend.updateBot(chat.id, { paused: !chat.paused })}>
-              {chat.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-              {chat.paused ? "Resume" : "Pause"}
-            </DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item className={menuItem} onSelect={() => backend.setBotArchived(chat.id, !archived)}>
-            {archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
-            {archived ? "Reopen" : "Archive"}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
-}
 
 const openSubchat = (sub: Bot) =>
   sub.parentId && useUi.getState().setView({ kind: "chat", chatId: sub.parentId, tab: "subchats", subchatId: sub.id });
@@ -64,20 +35,22 @@ function LiveStrip({ live }: { live: Bot[] }) {
   return (
     <div className="max-h-32 shrink-0 overflow-y-auto border-t border-line bg-panel px-5 py-1.5">
       {live.map((sub) => (
-        <div key={sub.id} className="flex items-center gap-2 py-1 text-[12px]">
-          <BotTile bot={sub} size={20} />
-          <button onClick={() => openSubchat(sub)} className="shrink-0 font-medium hover:underline">
-            {sub.name}
-          </button>
-          <span className="min-w-0 flex-1 truncate text-ink-soft">{sub.currentAction ?? "Idle"}</span>
-          <StateDot state={sub.state} />
-          <button
-            onClick={() => setComputerBotId(sub.id)}
-            className="flex items-center gap-1 rounded-lg px-2 py-0.5 text-ink-soft hover:bg-hover hover:text-ink"
-          >
-            <Eye className="h-3.5 w-3.5" /> Watch
-          </button>
-        </div>
+        <RightClick key={sub.id} menu={() => subchatMenu(sub)}>
+          <div className="-mx-2 flex items-center gap-2 rounded-lg px-2 py-1 text-[12px] data-[state=open]:bg-hover">
+            <BotTile bot={sub} size={20} />
+            <button onClick={() => openSubchat(sub)} className="shrink-0 font-medium hover:underline">
+              {sub.name}
+            </button>
+            <span className="min-w-0 flex-1 truncate text-ink-soft">{sub.currentAction ?? "Idle"}</span>
+            <StateDot state={sub.state} />
+            <button
+              onClick={() => setComputerBotId(sub.id)}
+              className="flex items-center gap-1 rounded-lg px-2 py-0.5 text-ink-soft hover:bg-hover hover:text-ink"
+            >
+              <Eye className="h-3.5 w-3.5" /> Watch
+            </button>
+          </div>
+        </RightClick>
       ))}
     </div>
   );
@@ -129,31 +102,33 @@ function SubchatRow({ snap, sub }: { snap: Snapshot; sub: Bot }) {
   const workItem = snap.workItems.find((w) => w.id === sub.workItemId);
   const past = Boolean(sub.archivedAt);
   return (
-    <div className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
-      <BotTile bot={sub} size={30} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <button onClick={() => openSubchat(sub)} className="truncate text-[13px] font-medium hover:underline">
-            {sub.name}
-          </button>
-          {!past && <StateBadge state={sub.state} />}
+    <RightClick menu={() => subchatMenu(sub)}>
+      <div className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 data-[state=open]:bg-hover">
+        <BotTile bot={sub} size={30} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <button onClick={() => openSubchat(sub)} className="truncate text-[13px] font-medium hover:underline">
+              {sub.name}
+            </button>
+            {!past && <StateBadge state={sub.state} />}
+          </div>
+          <div className="truncate text-[12px] text-ink-soft">
+            {sub.archivedAt ? `Finished ${fmtRel(sub.archivedAt)}` : (sub.currentAction ?? "Idle")}
+            {workItem && workItem.title !== sub.name && <span className="text-ink-faint"> · {workItem.title}</span>}
+          </div>
         </div>
-        <div className="truncate text-[12px] text-ink-soft">
-          {sub.archivedAt ? `Finished ${fmtRel(sub.archivedAt)}` : (sub.currentAction ?? "Idle")}
-          {workItem && workItem.title !== sub.name && <span className="text-ink-faint"> · {workItem.title}</span>}
-        </div>
+        {!past && (
+          <>
+            <button onClick={() => setComputerBotId(sub.id)} title="Watch" className={cn(btnCls, "flex items-center gap-1.5")}>
+              <Eye className="h-3.5 w-3.5" /> <span className="hidden @xl:inline">Watch</span>
+            </button>
+            <button onClick={() => setTakeoverBotId(sub.id)} title="Take over" className={cn(btnCls, "flex items-center gap-1.5")}>
+              <Hand className="h-3.5 w-3.5" /> <span className="hidden @xl:inline">Take over</span>
+            </button>
+          </>
+        )}
       </div>
-      {!past && (
-        <>
-          <button onClick={() => setComputerBotId(sub.id)} title="Watch" className={cn(btnCls, "flex items-center gap-1.5")}>
-            <Eye className="h-3.5 w-3.5" /> <span className="hidden @xl:inline">Watch</span>
-          </button>
-          <button onClick={() => setTakeoverBotId(sub.id)} title="Take over" className={cn(btnCls, "flex items-center gap-1.5")}>
-            <Hand className="h-3.5 w-3.5" /> <span className="hidden @xl:inline">Take over</span>
-          </button>
-        </>
-      )}
-    </div>
+    </RightClick>
   );
 }
 
@@ -223,12 +198,14 @@ function FilesTab({ snap, chat }: { snap: Snapshot; chat: Bot }) {
       <SectionTitle>Files changed</SectionTitle>
       <Panel>
         {files.map((file) => (
-          <div key={file.id} className="flex items-center gap-3 border-b border-line px-4 py-2 text-[12.5px] last:border-b-0">
-            <FileName file={file} />
-            <span className="w-16 shrink-0 text-right tabular-nums text-ink-faint">{fmtBytes(file.sizeBytes)}</span>
-            <span className="w-28 shrink-0 truncate text-ink-soft">{authors.get(file.byId ?? "")}</span>
-            <span className="w-16 shrink-0 text-right text-ink-faint">{fmtRel(file.updatedAt)}</span>
-          </div>
+          <RightClick key={file.id} menu={() => fileMenu(snap, file)}>
+            <div className="flex items-center gap-3 border-b border-line px-4 py-2 text-[12.5px] last:border-b-0 data-[state=open]:bg-hover">
+              <FileName file={file} />
+              <span className="w-16 shrink-0 text-right tabular-nums text-ink-faint">{fmtBytes(file.sizeBytes)}</span>
+              <span className="w-28 shrink-0 truncate text-ink-soft">{authors.get(file.byId ?? "")}</span>
+              <span className="w-16 shrink-0 text-right text-ink-faint">{fmtRel(file.updatedAt)}</span>
+            </div>
+          </RightClick>
         ))}
         {files.length === 0 && <Empty>No files yet.</Empty>}
       </Panel>
@@ -273,6 +250,7 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
         <ModelPicker
           size="compact"
           align="end"
+          className={pickerCls}
           value={chat.model}
           disabled={archived}
           onChange={(model) => backend.updateBot(chat.id, { model })}
@@ -287,7 +265,7 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
           </button>
         )}
         {!archived && <ComputerButton botId={chat.id} />}
-        <ChatMenu chat={chat} />
+        <MoreMenu menu={() => chatMenu(chat, { here: true })} />
       </header>
 
       <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-panel px-5">

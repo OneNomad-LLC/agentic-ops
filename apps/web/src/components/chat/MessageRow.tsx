@@ -2,8 +2,10 @@ import { useState } from "react";
 import type { Bot, Card, Message } from "@agentic-ops/shared";
 import { linkCls } from "../../auth/fields";
 import { cn } from "../../lib/cn";
+import { messageMenu } from "../../lib/menus";
 import { fmtClock } from "../../lib/time";
 import { Markdown } from "../common/Markdown";
+import { RightClick } from "../common/Menu";
 import { BotTile } from "../common/BotTile";
 import { ToolCallRow } from "./ToolCallRow";
 import { CardFrame } from "./CardFrame";
@@ -121,7 +123,20 @@ function ChangesMessage({ message, changes, busy }: { message: Extract<Message, 
   );
 }
 
-export function MessageRow({ message, bot, cards, bots }: MessageRowProps) {
+/** A card has its own buttons, and nothing more to offer in a menu. */
+export function MessageRow(props: MessageRowProps) {
+  const { message } = props;
+  if (message.kind === "card") return <Content {...props} />;
+  return (
+    <RightClick menu={(spot) => messageMenu(message, spot)}>
+      <div>
+        <Content {...props} />
+      </div>
+    </RightClick>
+  );
+}
+
+function Content({ message, bot, cards, bots }: MessageRowProps) {
   switch (message.kind) {
     case "text":
       return <TextMessage message={message} bot={bot} />;

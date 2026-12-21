@@ -1,8 +1,7 @@
-import { useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Archive, BookmarkPlus, MoreHorizontal, Pause, Pencil, Play, RotateCcw } from "lucide-react";
+import { Pencil } from "lucide-react";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { agentMenu } from "../../lib/menus";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { AGENT_TABS, useUi, type AgentTab } from "../../state/ui";
@@ -11,11 +10,11 @@ import { Composer } from "../chat/Composer";
 import { GoalStrip } from "../chat/GoalStrip";
 import { BotTile } from "../common/BotTile";
 import { ComputerButton } from "../computer/ComputerButton";
-import { Modal } from "../common/Modal";
+import { MoreMenu } from "../common/Menu";
 import { StateBadge } from "../common/StateBadge";
-import { btnCls, btnPrimaryCls, Empty, inputCls } from "../common/ui";
+import { btnCls, Empty } from "../common/ui";
 import { AccessPanel, AgentFolders, BudgetPanel, FilesPanel, NotesPanel, RoutineList, WorkPanel } from "../panels";
-import { ModelPicker } from "../common/ModelPicker";
+import { ModelPicker, pickerCls } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<AgentTab, string> = {
   chat: "Chat",
@@ -26,73 +25,6 @@ const TAB_LABEL: Record<AgentTab, string> = {
   budget: "Budget",
   routines: "Routines",
 };
-
-const menuItem =
-  "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] text-ink-soft outline-none data-[highlighted]:bg-hover data-[highlighted]:text-ink";
-
-function TemplateForm({ agent, onDone }: { agent: Bot; onDone: () => void }) {
-  const [name, setName] = useState(agent.title || agent.name);
-  return (
-    <form
-      className="space-y-4 p-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        backend.saveAgentAsTemplate(agent.id, name.trim());
-        onDone();
-      }}
-    >
-      <label className="block text-[12px] font-medium text-ink-soft">
-        Template name
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={cn(inputCls, "mt-1.5 font-normal")} />
-      </label>
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className={btnCls}>
-          Cancel
-        </button>
-        <button type="submit" disabled={!name.trim()} className={btnPrimaryCls}>
-          Save template
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function AgentMenu({ agent }: { agent: Bot }) {
-  const [naming, setNaming] = useState(false);
-  const archived = Boolean(agent.archivedAt);
-  return (
-    <>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild>
-          <button title="More" className="rounded-lg p-1.5 text-ink-soft hover:bg-hover hover:text-ink">
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[190px] rounded-xl border border-line bg-panel p-1 shadow-xl">
-            {!archived && (
-              <DropdownMenu.Item className={menuItem} onSelect={() => backend.updateBot(agent.id, { paused: !agent.paused })}>
-                {agent.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                {agent.paused ? "Resume" : "Pause"}
-              </DropdownMenu.Item>
-            )}
-            <DropdownMenu.Item className={menuItem} onSelect={() => setNaming(true)}>
-              <BookmarkPlus className="h-3.5 w-3.5" /> Save as template
-            </DropdownMenu.Item>
-            <DropdownMenu.Item className={menuItem} onSelect={() => backend.setBotArchived(agent.id, !archived)}>
-              {archived ? <RotateCcw className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
-              {archived ? "Reopen" : "Archive"}
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-      <Modal open={naming} onOpenChange={setNaming} title="Save as template">
-        {naming && <TemplateForm agent={agent} onDone={() => setNaming(false)} />}
-      </Modal>
-    </>
-  );
-}
 
 function Conversation({ snap, agent }: { snap: Snapshot; agent: Bot }) {
   const messages = snap.threads.filter((m) => m.threadId === agent.id);
@@ -139,6 +71,7 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
         <ModelPicker
           size="compact"
           align="end"
+          className={pickerCls}
           value={agent.model}
           disabled={archived}
           onChange={(model) => backend.updateBot(agent.id, { model })}
@@ -149,7 +82,7 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
           </button>
         )}
         {!archived && <ComputerButton botId={agent.id} />}
-        <AgentMenu key={agent.id} agent={agent} />
+        <MoreMenu menu={() => agentMenu(agent, { here: true })} />
       </header>
 
       <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-panel px-5">

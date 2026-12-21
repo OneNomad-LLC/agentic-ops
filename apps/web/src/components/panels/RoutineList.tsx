@@ -2,9 +2,11 @@ import { Pause, Play, Plus, Trash2 } from "lucide-react";
 import type { Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { botName, projectName } from "../../lib/bots";
+import { routineMenu } from "../../lib/menus";
 import { fmtUntil } from "../../lib/time";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
+import { RightClick } from "../common/Menu";
 import { Empty, Panel, SectionTitle } from "../common/ui";
 import { iconBtnCls, linkCls, rowCls, Wrap } from "./shared";
 
@@ -25,33 +27,35 @@ export function RoutineList({ snap, projectId, agentId, readOnly }: Props) {
   const list = (
     <Panel>
       {routines.map((routine) => (
-        <div key={routine.id} className={cn(rowCls, "flex items-center gap-3 py-3")}>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{routine.name}</span>
-            <span className="block truncate text-[11.5px] text-ink-faint">
-              {routine.schedule}
-              {!scoped &&
-                (routine.projectId
-                  ? ` · Project: ${projectName(snap, routine.projectId) ?? "removed"}`
-                  : ` · Agent: ${botName(snap, routine.agentId) || "removed"}`)}
-              {routine.paused ? " · paused" : routine.nextRunAt ? ` · next ${fmtUntil(routine.nextRunAt)}` : ""}
+        <RightClick key={routine.id} menu={() => routineMenu(routine, { here: scoped, readOnly })}>
+          <div className={cn(rowCls, "flex items-center gap-3 py-3")}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium">{routine.name}</span>
+              <span className="block truncate text-[11.5px] text-ink-faint">
+                {routine.schedule}
+                {!scoped &&
+                  (routine.projectId
+                    ? ` · Project: ${projectName(snap, routine.projectId) ?? "removed"}`
+                    : ` · Agent: ${botName(snap, routine.agentId) || "removed"}`)}
+                {routine.paused ? " · paused" : routine.nextRunAt ? ` · next ${fmtUntil(routine.nextRunAt)}` : ""}
+              </span>
             </span>
-          </span>
-          {!readOnly && (
-            <>
-              <button
-                title={routine.paused ? "Resume" : "Pause"}
-                onClick={() => backend.setRoutinePaused(routine.id, !routine.paused)}
-                className={iconBtnCls}
-              >
-                {routine.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-              </button>
-              <button title="Remove" onClick={() => backend.removeRoutine(routine.id)} className={iconBtnCls}>
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
-        </div>
+            {!readOnly && (
+              <>
+                <button
+                  title={routine.paused ? "Resume" : "Pause"}
+                  onClick={() => backend.setRoutinePaused(routine.id, !routine.paused)}
+                  className={iconBtnCls}
+                >
+                  {routine.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                </button>
+                <button title="Remove" onClick={() => backend.removeRoutine(routine.id)} className={iconBtnCls}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+        </RightClick>
       ))}
       {routines.length === 0 && <Empty>No routines yet.</Empty>}
     </Panel>

@@ -19,6 +19,9 @@ interface ModelPickerProps {
   className?: string;
 }
 
+/** Outside a form every model dropdown is this wide, whatever model it shows. */
+export const pickerCls = "w-60";
+
 const groupCls =
   "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-ink-faint";
 
@@ -58,6 +61,7 @@ export function ModelPicker({
           type="button"
           role="combobox"
           aria-label={ariaLabel}
+          title={value}
           aria-expanded={open}
           data-state={open ? "open" : "closed"}
           className={triggerCls(size, true, className)}

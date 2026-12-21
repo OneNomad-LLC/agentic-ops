@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { Note, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { noteMenu } from "../../lib/menus";
 import { fmtRel } from "../../lib/time";
 import { backend } from "../../state/backend";
+import { RightClick } from "../common/Menu";
 import { btnCls, btnPrimaryCls, Empty, inputCls, Panel, SectionTitle } from "../common/ui";
 import { authorName, iconBtnCls, linkCls, rowCls, Wrap } from "./shared";
 
@@ -79,25 +81,27 @@ export function NotesPanel({ snap, projectId, botId, readOnly, noun }: Props) {
           editing === note.id && !readOnly ? (
             <NoteEditor key={note.id} scope={scope} note={note} onDone={() => setEditing(null)} />
           ) : (
-            <div key={note.id} className={cn(rowCls, "flex items-start gap-3 py-3")}>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-medium">{note.title}</span>
-                <span className="mt-0.5 block whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-soft">{note.body}</span>
-                <span className="mt-1 block text-[11.5px] text-ink-faint">
-                  {authorName(snap, note.authorId)} · {fmtRel(note.updatedAt)}
+            <RightClick key={note.id} menu={() => noteMenu(note, () => setEditing(note.id), readOnly)}>
+              <div className={cn(rowCls, "flex items-start gap-3 py-3")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium">{note.title}</span>
+                  <span className="mt-0.5 block whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-soft">{note.body}</span>
+                  <span className="mt-1 block text-[11.5px] text-ink-faint">
+                    {authorName(snap, note.authorId)} · {fmtRel(note.updatedAt)}
+                  </span>
                 </span>
-              </span>
-              {!readOnly && (
-                <>
-                  <button title="Edit" onClick={() => setEditing(note.id)} className={iconBtnCls}>
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button title="Delete" onClick={() => backend.removeNote(note.id)} className={iconBtnCls}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
+                {!readOnly && (
+                  <>
+                    <button title="Edit" onClick={() => setEditing(note.id)} className={iconBtnCls}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button title="Delete" onClick={() => backend.removeNote(note.id)} className={iconBtnCls}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+            </RightClick>
           ),
         )}
         {notes.length === 0 && editing !== "new" && <Empty>Nothing written down yet.</Empty>}

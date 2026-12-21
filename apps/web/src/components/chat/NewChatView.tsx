@@ -65,13 +65,13 @@ export function NewChatView({ projectId }: { projectId?: string }) {
               size="compact"
               value={project?.id ?? ""}
               onChange={setPicked}
-              className="max-w-[260px]"
+              className="w-52"
               options={[
                 { value: "", label: "No project" },
                 ...projects.map((p) => ({ value: p.id, label: p.name, icon: <Dot color={p.color} /> })),
               ]}
             />
-            <ModelPicker size="compact" value={model} onChange={setModel} />
+            <ModelPicker size="compact" value={model} onChange={setModel} className="w-52" />
             <div className="ml-auto">
               <GoalToggle on={untilDone} onToggle={() => setUntilDone(!untilDone)} />
             </div>

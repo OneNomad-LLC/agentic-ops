@@ -25,11 +25,13 @@ import {
   projectRollup,
   recentChats,
 } from "../../lib/bots";
+import { agentMenu, chatMenu, directorMenu, projectMenu, subchatMenu } from "../../lib/menus";
 import { tint } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi, type SidebarSection, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
+import { RightClick, type Menu } from "../common/Menu";
 import { StateDot } from "../common/StateBadge";
 import { ProfileMenu } from "./ProfileMenu";
 import { UpdateNotice } from "./UpdateNotice";
@@ -123,6 +125,7 @@ interface RowProps {
   onToggle?: () => void;
   /** What the expand button shows, such as "sub-chats" or "chats". */
   childLabel?: string;
+  menu: () => Menu;
 }
 
 function Row({
@@ -136,34 +139,37 @@ function Row({
   open,
   onToggle,
   childLabel = "sub-chats",
+  menu,
 }: RowProps) {
   return (
-    <div className={cn("flex items-center rounded-lg pr-1.5", active ? "bg-accent-soft" : "hover:bg-hover")}>
-      <button onClick={onClick} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left">
-        {tile}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium leading-tight">{name}</span>
-          {line && <span className="block truncate text-[11.5px] leading-tight text-ink-faint">{line}</span>}
-        </span>
-      </button>
-      {pending > 0 && (
-        <span className="mr-1 rounded-full bg-warn-bg px-1.5 text-[10.5px] font-medium tabular-nums text-warn-ink">
-          {pending}
-        </span>
-      )}
-      {onToggle && (
-        <button
-          title={`${open ? "Hide" : "Show"} ${childLabel}`}
-          aria-label={`${open ? "Hide" : "Show"} ${childLabel}`}
-          aria-expanded={open}
-          onClick={onToggle}
-          className="rounded-md p-1 text-ink-faint hover:text-ink"
-        >
-          <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
+    <RightClick menu={menu}>
+      <div className={cn("flex items-center rounded-lg pr-1.5", active ? "bg-accent-soft" : "hover:bg-hover data-[state=open]:bg-hover")}>
+        <button onClick={onClick} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left">
+          {tile}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium leading-tight">{name}</span>
+            {line && <span className="block truncate text-[11.5px] leading-tight text-ink-faint">{line}</span>}
+          </span>
         </button>
-      )}
-      <StateDot state={state} className="mx-1" />
-    </div>
+        {pending > 0 && (
+          <span className="mr-1 rounded-full bg-warn-bg px-1.5 text-[10.5px] font-medium tabular-nums text-warn-ink">
+            {pending}
+          </span>
+        )}
+        {onToggle && (
+          <button
+            title={`${open ? "Hide" : "Show"} ${childLabel}`}
+            aria-label={`${open ? "Hide" : "Show"} ${childLabel}`}
+            aria-expanded={open}
+            onClick={onToggle}
+            className="rounded-md p-1 text-ink-faint hover:text-ink"
+          >
+            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
+          </button>
+        )}
+        <StateDot state={state} className="mx-1" />
+      </div>
+    </RightClick>
   );
 }
 
@@ -205,6 +211,7 @@ function ProjectRow({ snap, project }: { snap: Snapshot; project: Project }) {
         open={open}
         onToggle={chats.length > 0 ? () => setProjectOpen(project.id, !open) : undefined}
         childLabel="chats"
+        menu={() => projectMenu(project)}
       />
       {open && (
         <div className="scroll-slim ml-4 max-h-[236px] overflow-y-auto">
@@ -246,29 +253,31 @@ function ChatRow({ snap, chat, nested = false }: { snap: Snapshot; chat: Bot; ne
         onClick={() => setView({ kind: "chat", chatId: chat.id })}
         open={open}
         onToggle={expandable ? () => toggleCollapsed(chat.id) : undefined}
+        menu={() => chatMenu(chat)}
       />
       {open &&
         rollup.live.map((sub) => (
-          <button
-            key={sub.id}
-            onClick={() => {
-              setView({ kind: "chat", chatId: chat.id, tab: "subchats" });
-              setComputerBotId(sub.id);
-            }}
-            className={cn(
-              "ml-4 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
-              openSub?.id === sub.id ? "bg-accent-soft" : "hover:bg-hover",
-            )}
-          >
-            <BotTile bot={sub} size={22} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] font-medium leading-tight">{sub.name}</span>
-              <span className="block truncate text-[11px] leading-tight text-ink-faint">
-                {sub.currentAction ?? sub.title}
+          <RightClick key={sub.id} menu={() => subchatMenu(sub)}>
+            <button
+              onClick={() => {
+                setView({ kind: "chat", chatId: chat.id, tab: "subchats" });
+                setComputerBotId(sub.id);
+              }}
+              className={cn(
+                "ml-4 flex w-[calc(100%-1rem)] items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left",
+                openSub?.id === sub.id ? "bg-accent-soft" : "hover:bg-hover data-[state=open]:bg-hover",
+              )}
+            >
+              <BotTile bot={sub} size={22} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-medium leading-tight">{sub.name}</span>
+                <span className="block truncate text-[11px] leading-tight text-ink-faint">
+                  {sub.currentAction ?? sub.title}
+                </span>
               </span>
-            </span>
-            <StateDot state={sub.state} className="mr-1" />
-          </button>
+              <StateDot state={sub.state} className="mr-1" />
+            </button>
+          </RightClick>
         ))}
     </div>
   );
@@ -410,6 +419,7 @@ export function Sidebar() {
                 state={director.state}
                 active={view.kind === "director"}
                 onClick={() => setView({ kind: "director" })}
+                menu={() => directorMenu(snap, director)}
               />
             )}
             {activeAgents(snap).map((agent) => (
@@ -422,6 +432,7 @@ export function Sidebar() {
                 state={agent.state}
                 active={view.kind === "agent" && view.agentId === agent.id}
                 onClick={() => setView({ kind: "agent", agentId: agent.id })}
+                menu={() => agentMenu(agent)}
               />
             ))}
           </>

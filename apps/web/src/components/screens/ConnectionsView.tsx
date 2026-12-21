@@ -19,9 +19,11 @@ import { activeAgents } from "../../lib/bots";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { desktop } from "../../lib/desktop";
+import { connectionMenu } from "../../lib/menus";
 import { send } from "../../lib/server";
 import { backend, BACKEND_MODE } from "../../state/backend";
 import { Modal } from "../common/Modal";
+import { RightClick } from "../common/Menu";
 import { btnCls, btnPrimaryCls, inputCls, Panel, SectionTitle, Toggle } from "../common/ui";
 import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
 import { CodexAccountPanel } from "./CodexAccountPanel";
@@ -226,57 +228,60 @@ function ConnectionRow({ snap, connection, onSignIn }: { snap: Snapshot; connect
   const [removing, setRemoving] = useState(false);
   const { busy, error, run } = useAction();
   const Icon = CONNECTION_ICONS[connection.kind];
+  const live = BACKEND_MODE === "remote";
   return (
-    <div className="border-b border-line px-4 py-3 last:border-b-0">
-      <div className="flex items-center gap-3">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">
-            {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
+    <RightClick menu={() => connectionMenu(connection, { signIn: onSignIn, remove: live && !busy && (() => setRemoving(true)) })}>
+      <div className="border-b border-line px-4 py-3 last:border-b-0 data-[state=open]:bg-hover">
+        <div className="flex items-center gap-3">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-chip text-ink-soft">
+            <Icon className="h-3.5 w-3.5" />
           </span>
-          <span className="block truncate text-[11.5px] text-ink-faint">
-            {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off. Nothing can use it."}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium">
+              {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
+            </span>
+            <span className="block truncate text-[11.5px] text-ink-faint">
+              {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off. Nothing can use it."}
+            </span>
           </span>
-        </span>
-        {removing ? (
-          <>
-            <button onClick={() => setRemoving(false)} className={btnCls}>
-              Keep
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => void run(() => send(`/api/connections/${connection.id}`, undefined, "DELETE"))}
-              className="rounded-lg bg-bad-bg px-3 py-1.5 text-[12.5px] font-medium text-bad-ink hover:brightness-95"
-            >
-              Remove
-            </button>
-          </>
-        ) : (
-          <>
-            {connection.status === "connected" ? (
-              <span className="shrink-0 rounded-full bg-good-bg px-2 py-0.5 text-[11px] font-medium text-good-ink">Connected</span>
-            ) : (
-              <button onClick={onSignIn} className={btnCls}>
-                Sign in again
+          {removing ? (
+            <>
+              <button onClick={() => setRemoving(false)} className={btnCls}>
+                Keep
               </button>
-            )}
-            {BACKEND_MODE === "remote" && (
-              <button title="Remove" onClick={() => setRemoving(true)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
-                <Trash2 className="h-3.5 w-3.5" />
+              <button
+                disabled={busy}
+                onClick={() => void run(() => send(`/api/connections/${connection.id}`, undefined, "DELETE"))}
+                className="rounded-lg bg-bad-bg px-3 py-1.5 text-[12.5px] font-medium text-bad-ink hover:brightness-95"
+              >
+                Remove
               </button>
-            )}
-            <Toggle
-              on={connection.enabled}
-              label={`${connection.label} enabled`}
-              onToggle={() => backend.setConnectionEnabled(connection.id, !connection.enabled)}
-            />
-          </>
-        )}
+            </>
+          ) : (
+            <>
+              {connection.status === "connected" ? (
+                <span className="shrink-0 rounded-full bg-good-bg px-2 py-0.5 text-[11px] font-medium text-good-ink">Connected</span>
+              ) : (
+                <button onClick={onSignIn} className={btnCls}>
+                  Sign in again
+                </button>
+              )}
+              {live && (
+                <button title="Remove" onClick={() => setRemoving(true)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <Toggle
+                on={connection.enabled}
+                label={`${connection.label} enabled`}
+                onToggle={() => backend.setConnectionEnabled(connection.id, !connection.enabled)}
+              />
+            </>
+          )}
+        </div>
+        <ErrorText>{error}</ErrorText>
       </div>
-      <ErrorText>{error}</ErrorText>
-    </div>
+    </RightClick>
   );
 }
 

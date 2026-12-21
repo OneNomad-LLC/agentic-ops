@@ -10,6 +10,7 @@ import { NewChatView } from "./components/chat/NewChatView";
 import { ChatView } from "./components/chat/ChatView";
 import { ProjectsView } from "./components/projects/ProjectsView";
 import { AgentView } from "./components/agent/AgentView";
+import { Ask } from "./components/common/Ask";
 import { BotEditor } from "./components/agent/BotEditor";
 import { NewAgentModal } from "./components/agent/NewAgentModal";
 import { InboxView, RoutinesView, SearchView, SettingsModal, WorkBoard } from "./components/screens/Screens";
@@ -64,6 +65,7 @@ function Shell() {
       <NewAgentModal />
       <BotEditor />
       <SettingsModal />
+      <Ask />
     </div>
   );
 }

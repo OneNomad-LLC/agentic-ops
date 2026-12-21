@@ -12,9 +12,11 @@ import {
 } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { useModels } from "../../hooks/useModels";
+import { noteMenu } from "../../lib/menus";
 import { fmtRel } from "../../lib/time";
 import { backend } from "../../state/backend";
 import { BotTile } from "../common/BotTile";
+import { RightClick } from "../common/Menu";
 import { Modal } from "../common/Modal";
 import { Chip, Toggle } from "../common/ui";
 import { Select } from "../common/Select";
@@ -193,20 +195,22 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
       <p className="text-[12px] leading-relaxed text-ink-soft">Corrections you give {director.name} are saved here.</p>
       <ul className="mt-2 divide-y divide-line">
         {notes.map((note) => (
-          <li key={note.id} className="flex items-start gap-3 py-2.5">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium leading-snug">{note.title}</span>
-              {note.body && <span className="mt-0.5 block whitespace-pre-wrap text-[12.5px] leading-snug text-ink-soft">{note.body}</span>}
-              <span className="mt-0.5 block text-[11.5px] text-ink-faint">{fmtRel(note.updatedAt)}</span>
-            </span>
-            <button
-              title="Forget this"
-              onClick={() => backend.removeNote(note.id)}
-              className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </li>
+          <RightClick key={note.id} menu={() => noteMenu(note)}>
+            <li className="flex items-start gap-3 py-2.5 data-[state=open]:bg-hover">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-medium leading-snug">{note.title}</span>
+                {note.body && <span className="mt-0.5 block whitespace-pre-wrap text-[12.5px] leading-snug text-ink-soft">{note.body}</span>}
+                <span className="mt-0.5 block text-[11.5px] text-ink-faint">{fmtRel(note.updatedAt)}</span>
+              </span>
+              <button
+                title="Forget this"
+                onClick={() => backend.removeNote(note.id)}
+                className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          </RightClick>
         ))}
         {notes.length === 0 && <li className="py-6 text-center text-[12.5px] text-ink-faint">Nothing saved yet.</li>}
       </ul>
@@ -235,7 +239,7 @@ function ModelList({ settings }: { settings: Settings }) {
     <div>
       <ul>
         {models.map((entry, index) => (
-          <li key={entry.model} className="group flex items-center gap-3 py-1.5 text-[13px]">
+          <li key={entry.model} className="flex items-center gap-2 py-1.5 text-[13px]">
             <span className="w-4 shrink-0 text-right text-[12px] tabular-nums text-ink-faint">{index + 1}</span>
             <ModelPicker
               ariaLabel={`Model ${index + 1}`}
@@ -245,26 +249,24 @@ function ModelList({ settings }: { settings: Settings }) {
               className="min-w-0 flex-1"
               models={[entry.model, ...unused]}
             />
-            <span className="h-3.5 w-px shrink-0 bg-line" />
             <Select
               ariaLabel={`Effort for model ${index + 1}`}
               size="compact"
               value={entry.effort}
               onChange={(effort) => setAt(index, { effort: effort as EffortLevel })}
-              className="w-32 shrink-0"
+              className="w-[106px] shrink-0"
               options={effortLevels.map((level) => ({ value: level, label: EFFORT_LABEL[level] }))}
             />
-            <span className="ml-auto flex items-center gap-1">
-              {index > 0 && (
+            {/* The first has no way up, but keeps the room, so that every row is laid out the same. */}
+            {models.length > 1 && (
+              <span className="flex shrink-0 items-center">
                 <button
                   title="Move up"
                   onClick={() => moveUp(index)}
-                  className="rounded-md p-1 text-ink-faint hover:bg-hover hover:text-ink"
+                  className={cn("rounded-md p-1 text-ink-faint hover:bg-hover hover:text-ink", index === 0 && "invisible")}
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
                 </button>
-              )}
-              {models.length > 1 && (
                 <button
                   title="Remove"
                   onClick={() => update({ models: models.filter((_, i) => i !== index) })}
@@ -272,8 +274,8 @@ function ModelList({ settings }: { settings: Settings }) {
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
-              )}
-            </span>
+              </span>
+            )}
           </li>
         ))}
       </ul>

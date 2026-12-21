@@ -1,23 +1,17 @@
 import { useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
-  Archive,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleParking,
   FolderKanban,
-  MoreHorizontal,
-  Pause,
   Pin,
   PinOff,
-  Play,
   Plus,
-  RotateCcw,
 } from "lucide-react";
 import type { Bot, Project, ProjectPatch, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { byRecent, chatRollup, chatsIn, projectRollup } from "../../lib/bots";
+import { chatMenu, projectLoses, projectMenu } from "../../lib/menus";
 import { tint } from "../../lib/states";
 import { fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
@@ -25,6 +19,7 @@ import { backend } from "../../state/backend";
 import { PROJECT_TABS, useUi, type ProjectTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { DeleteButton } from "../common/DeleteButton";
+import { MoreMenu, RightClick } from "../common/Menu";
 import { StateDot } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
 import { FolderSection } from "./FolderSection";
@@ -39,9 +34,6 @@ const TAB_LABEL: Record<ProjectTab, string> = {
   budget: "Budget",
   routines: "Routines",
 };
-
-const menuItem =
-  "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] text-ink-soft outline-none data-[highlighted]:bg-hover data-[highlighted]:text-ink";
 
 function ProjectTile({ project, size = 36 }: { project: Project; size?: number }) {
   return (
@@ -70,32 +62,34 @@ function ProjectCard({ snap, project }: { snap: Snapshot; project: Project }) {
   const setView = useUi((s) => s.setView);
   const rollup = projectRollup(snap, project);
   return (
-    <button
-      onClick={() => setView({ kind: "projects", projectId: project.id })}
-      className="flex flex-col rounded-xl border border-line bg-panel p-4 text-left transition-colors hover:border-accent/50"
-    >
-      <span className="flex items-center gap-3">
-        <ProjectTile project={project} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold">{project.name}</span>
-          <span className="block truncate text-[12px] text-ink-faint">
-            {rollup.line} · active {fmtRel(project.lastActivityAt)}
+    <RightClick menu={() => projectMenu(project)}>
+      <button
+        onClick={() => setView({ kind: "projects", projectId: project.id })}
+        className="flex flex-col rounded-xl border border-line bg-panel p-4 text-left transition-colors hover:border-accent/50 data-[state=open]:border-accent/50"
+      >
+        <span className="flex items-center gap-3">
+          <ProjectTile project={project} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14px] font-semibold">{project.name}</span>
+            <span className="block truncate text-[12px] text-ink-faint">
+              {rollup.line} · active {fmtRel(project.lastActivityAt)}
+            </span>
           </span>
+          <PendingBadge count={rollup.pendingCards} />
+          {project.pinned && <Pin aria-label="Pinned" className="h-3.5 w-3.5 shrink-0 text-accent-ink" />}
         </span>
-        <PendingBadge count={rollup.pendingCards} />
-        {project.pinned && <Pin aria-label="Pinned" className="h-3.5 w-3.5 shrink-0 text-accent-ink" />}
-      </span>
-      <span className="mt-3 block space-y-1.5">
-        {rollup.chats.slice(0, 3).map((chat) => (
-          <span key={chat.id} className="flex items-center gap-2 text-[12.5px]">
-            <StateDot state={chatRollup(snap, chat).state} />
-            <span className="min-w-0 truncate">{chat.name}</span>
-          </span>
-        ))}
-        {rollup.chats.length > 3 && <span className="block text-[12px] text-ink-faint">and {rollup.chats.length - 3} more</span>}
-        {rollup.chats.length === 0 && <span className="block text-[12.5px] text-ink-faint">No chats yet.</span>}
-      </span>
-    </button>
+        <span className="mt-3 block space-y-1.5">
+          {rollup.chats.slice(0, 3).map((chat) => (
+            <span key={chat.id} className="flex items-center gap-2 text-[12.5px]">
+              <StateDot state={chatRollup(snap, chat).state} />
+              <span className="min-w-0 truncate">{chat.name}</span>
+            </span>
+          ))}
+          {rollup.chats.length > 3 && <span className="block text-[12px] text-ink-faint">and {rollup.chats.length - 3} more</span>}
+          {rollup.chats.length === 0 && <span className="block text-[12.5px] text-ink-faint">No chats yet.</span>}
+        </span>
+      </button>
+    </RightClick>
   );
 }
 
@@ -173,29 +167,31 @@ function ChatRow({ snap, chat, readOnly }: { snap: Snapshot; chat: Bot; readOnly
   const setView = useUi((s) => s.setView);
   const rollup = chatRollup(snap, chat);
   return (
-    <div className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-      <button onClick={() => setView({ kind: "chat", chatId: chat.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <BotTile bot={chat} size={30} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">{chat.name}</span>
-          <span className="block truncate text-[11.5px] text-ink-faint">
-            {rollup.line} · {fmtRel(chat.lastActivityAt)}
+    <RightClick menu={() => chatMenu(chat)}>
+      <div className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0 data-[state=open]:bg-hover">
+        <button onClick={() => setView({ kind: "chat", chatId: chat.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <BotTile bot={chat} size={30} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium">{chat.name}</span>
+            <span className="block truncate text-[11.5px] text-ink-faint">
+              {rollup.line} · {fmtRel(chat.lastActivityAt)}
+            </span>
           </span>
-        </span>
-      </button>
-      <PendingBadge count={rollup.pendingCards} />
-      <StateDot state={rollup.state} />
-      {!readOnly && !chat.archivedAt && (
-        <button
-          title={chat.pinned ? "Unpin from the sidebar" : "Pin to the sidebar"}
-          aria-pressed={chat.pinned}
-          onClick={() => backend.updateBot(chat.id, { pinned: !chat.pinned })}
-          className={cn("rounded-lg p-1.5 hover:bg-hover", chat.pinned ? "text-accent-ink" : "text-ink-faint hover:text-ink")}
-        >
-          {chat.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
         </button>
-      )}
-    </div>
+        <PendingBadge count={rollup.pendingCards} />
+        <StateDot state={rollup.state} />
+        {!readOnly && !chat.archivedAt && (
+          <button
+            title={chat.pinned ? "Unpin from the sidebar" : "Pin to the sidebar"}
+            aria-pressed={chat.pinned}
+            onClick={() => backend.updateBot(chat.id, { pinned: !chat.pinned })}
+            className={cn("rounded-lg p-1.5 hover:bg-hover", chat.pinned ? "text-accent-ink" : "text-ink-faint hover:text-ink")}
+          >
+            {chat.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+          </button>
+        )}
+      </div>
+    </RightClick>
   );
 }
 
@@ -295,44 +291,6 @@ function ChatsTab({ snap, project, readOnly }: { snap: Snapshot; project: Projec
   );
 }
 
-function ProjectMenu({ project }: { project: Project }) {
-  const save = (patch: ProjectPatch) => backend.updateProject(project.id, patch);
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button title="More" className="rounded-lg p-1.5 text-ink-soft hover:bg-hover hover:text-ink">
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-[170px] rounded-xl border border-line bg-panel p-1 shadow-xl">
-          {project.status === "active" && (
-            <>
-              <DropdownMenu.Item className={menuItem} onSelect={() => save({ paused: !project.paused })}>
-                {project.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                {project.paused ? "Resume" : "Pause"}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={menuItem} onSelect={() => save({ status: "parked" })}>
-                <CircleParking className="h-3.5 w-3.5" /> Park
-              </DropdownMenu.Item>
-            </>
-          )}
-          {project.status !== "active" && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => save({ status: "active" })}>
-              <RotateCcw className="h-3.5 w-3.5" /> Reopen
-            </DropdownMenu.Item>
-          )}
-          {project.status !== "archived" && (
-            <DropdownMenu.Item className={menuItem} onSelect={() => save({ status: "archived" })}>
-              <Archive className="h-3.5 w-3.5" /> Archive
-            </DropdownMenu.Item>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
-}
-
 function ProjectPage({ snap, project, tab }: { snap: Snapshot; project: Project; tab: ProjectTab }) {
   const setView = useUi((s) => s.setView);
   const readOnly = project.status === "archived";
@@ -363,7 +321,7 @@ function ProjectPage({ snap, project, tab }: { snap: Snapshot; project: Project;
               {project.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
             </button>
           )}
-          <ProjectMenu project={project} />
+          <MoreMenu menu={() => projectMenu(project, { here: true })} />
           {!readOnly && (
             <button
               onClick={() => setView({ kind: "new-chat", projectId: project.id })}
@@ -397,7 +355,7 @@ function ProjectPage({ snap, project, tab }: { snap: Snapshot; project: Project;
           </button>
           <DeleteButton
             name={project.name}
-            loses={`Its chats, notes, secrets, routines and files on the server go with it.${project.localFolder ? " The linked folder on your computer stays." : ""}`}
+            loses={projectLoses(project)}
             onDelete={() => {
               setView({ kind: "projects" });
               backend.removeProject(project.id);
