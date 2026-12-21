@@ -44,18 +44,23 @@ export function runCodexTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd>
     "--model", input.access.model,
     ...codexLimits(input.access.source),
     ...set("model_instructions_file", instructions),
-    ...set("web_search", "live"),
+    ...set("web_search", input.toolServer ? "live" : "disabled"),
+    ...(input.toolServer ? [] : ["--ephemeral"]),
     ...(input.effort && codexThinks(input.access.source, input.access.model, input.effort) ? set("model_reasoning_effort", input.effort) : []),
     ...(input.compactAtPct ? set("model_auto_compact_token_limit", Math.floor((codexContext(input.access.source, input.access.model) * input.compactAtPct) / 100)) : []),
-    ...set("mcp_servers.ops.url", input.toolServer.url),
-    ...set("mcp_servers.ops.bearer_token_env_var", "OPS_TOOLS_TOKEN"),
-    ...set("mcp_servers.ops.default_tools_approval_mode", "approve"),
-    ...set("mcp_servers.ops.required", true),
-    ...set("mcp_servers.ops.tool_timeout_sec", 3600),
+    ...(input.toolServer
+      ? [
+          ...set("mcp_servers.ops.url", input.toolServer.url),
+          ...set("mcp_servers.ops.bearer_token_env_var", "OPS_TOOLS_TOKEN"),
+          ...set("mcp_servers.ops.default_tools_approval_mode", "approve"),
+          ...set("mcp_servers.ops.required", true),
+          ...set("mcp_servers.ops.tool_timeout_sec", 3600),
+        ]
+      : []),
     ...(input.resume ? ["resume", input.sessionId] : []),
     "-",
   ]);
-  const child = spawn(command, args, { cwd: emptyDir, stdio: "pipe", env: { ...input.access.env, OPS_TOOLS_TOKEN: input.toolServer.token } });
+  const child = spawn(command, args, { cwd: emptyDir, stdio: "pipe", env: { ...input.access.env, ...(input.toolServer && { OPS_TOOLS_TOKEN: input.toolServer.token }) } });
 
   let last = "";
   let problems = "";

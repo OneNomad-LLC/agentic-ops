@@ -38,7 +38,9 @@ function localDriver(): SandboxDriver & { status: Map<string, string> } {
 /** The whole server but its web side, with a scripted model behind the real Claude Code. */
 export async function startServer(answer: (request: Request) => Reply | Promise<Reply>, readPlan: (account: string) => Promise<PlanStatus | null> = async () => null) {
   const dataDir = mkdtempSync(join(tmpdir(), "agentic-ops-test-"));
-  const model = await startModel((request) => answer(request));
+  /** What the check of finished work answers. */
+  let judge: (request: Request) => Reply | Promise<Reply> = () => ({ text: '{"verdict":"done","reason":"It is there."}' });
+  const model = await startModel((request) => (request.system.includes("You check whether a task has been done") ? judge(request) : answer(request)));
   const claudeBin = join(dataDir, "claude-with-test-model");
   // Two retries would only slow a test that expects an error.
   const settings = `export ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY="test-$(basename "$CLAUDE_CONFIG_DIR")"`;
@@ -90,6 +92,9 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     },
     get engine() {
       return work.engine;
+    },
+    set judge(next: typeof judge) {
+      judge = next;
     },
     snap: () => store.snapshot(),
     said: (botId: string) => store.snapshot().threads.flatMap((m) => (m.threadId === botId && m.kind === "text" ? [m.text] : [])),

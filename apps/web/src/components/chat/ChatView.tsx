@@ -15,6 +15,7 @@ import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
+import { GoalStrip } from "./GoalStrip";
 import { ModelPicker } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<ChatTab, string> = { chat: "Chat", subchats: "Sub-chats", files: "Files" };
@@ -99,6 +100,7 @@ function Conversation({ snap, chat, live }: { snap: Snapshot; chat: Bot; live: B
     <div className="flex min-h-0 flex-1 flex-col">
       <ChatThread key={`${chat.id}-thread`} bot={chat} messages={messages} cards={snap.cards} bots={snap.bots} />
       {live.length > 0 && <LiveStrip live={live} />}
+      <GoalStrip bot={chat} />
       {chat.archivedAt ? (
         <div className="flex items-center gap-3 border-t border-line bg-panel px-5 py-3 text-[12.5px] text-ink-soft">
           <span className="flex-1">This chat is archived and read-only. Reopen it to carry on.</span>

@@ -821,6 +821,7 @@ const workspace: Workspace = {
     writingStyle: "Plain and direct. Short sentences. No filler.",
     standingRules: "Nothing is sent, spent, deployed or deleted without my approval unless I've set a rule for it.",
   },
+  checkWork: true,
   switchAccounts: [],
 };
 

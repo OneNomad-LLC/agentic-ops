@@ -7,6 +7,7 @@ import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { Dot, Select } from "../common/Select";
 import { ModelPicker } from "../common/ModelPicker";
+import { GoalToggle } from "./GoalStrip";
 
 export function NewChatView({ projectId }: { projectId?: string }) {
   const snap = useSnapshot();
@@ -14,6 +15,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
   const [picked, setPicked] = useState(projectId ?? "");
   const [model, setModel] = useState(PLAN_MODELS[0] ?? "");
   const [text, setText] = useState("");
+  const [untilDone, setUntilDone] = useState(false);
 
   if (!snap) return null;
 
@@ -23,7 +25,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
   const send = () => {
     const firstMessage = text.trim();
     if (!firstMessage) return;
-    const chat = backend.startChat({ projectId: project?.id ?? null, firstMessage, model });
+    const chat = backend.startChat({ projectId: project?.id ?? null, firstMessage, model, goal: untilDone });
     setView({ kind: "chat", chatId: chat.id });
   };
 
@@ -68,13 +70,16 @@ export function NewChatView({ projectId }: { projectId?: string }) {
               ]}
             />
             <ModelPicker size="compact" value={model} onChange={setModel} />
+            <div className="ml-auto">
+              <GoalToggle on={untilDone} onToggle={() => setUntilDone(!untilDone)} />
+            </div>
             <button
               title="Send"
               aria-label="Send"
               onClick={send}
               disabled={!text.trim()}
               className={cn(
-                "ml-auto rounded-lg p-1.5 transition-colors",
+                "rounded-lg p-1.5 transition-colors",
                 text.trim() ? "bg-accent text-white hover:bg-accent-hover" : "text-ink-faint",
               )}
             >

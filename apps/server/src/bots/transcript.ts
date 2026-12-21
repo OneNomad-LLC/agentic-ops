@@ -1,5 +1,5 @@
 import type { Message } from "@agentic-ops/shared";
-import { nid, nowIso, short, type Ops } from "../ops";
+import { ends, nid, nowIso, short, type Ops } from "../ops";
 import type { BotTool, ToolView } from "./tools/tool";
 import type { TurnEvents } from "./turn";
 
@@ -76,7 +76,7 @@ export function transcribe(ops: Ops, botId: string, tools: BotTool[]): Omit<Turn
       const message = calls.get(id);
       if (!message) return;
       calls.delete(id);
-      ops.post({ ...message, call: { ...message.call, status: failed ? "error" : "done", output: short(output, MAX_SHOWN) || null } });
+      ops.post({ ...message, call: { ...message.call, status: failed ? "error" : "done", output: ends(output, MAX_SHOWN) || null } });
     },
     close: flush,
   };

@@ -56,7 +56,7 @@ Once you have started sub-chats, say in a sentence what you started and end your
 
 Keep the board true: it shows the owner what is being worked on. Sub-chats are added to it for you.`,
     ),
-    subchat: `You are a sub-chat. The chat "${parent?.name ?? "above you"}" started you to do one part of its work. You cannot talk to the owner. Do the task and stop. Your last message is your report to that chat, so make it complete: what you did, where it is, what you checked, and anything left undone or in doubt. If you cannot do the task, say exactly what stopped you.`,
+    subchat: `You are a sub-chat. The chat "${parent?.name ?? "above you"}" started you to do one part of its work. You cannot talk to the owner. Do the task and stop. Your last message is your report to that chat, so make it complete: what you did, where it is, what you checked, and anything left undone or in doubt. If you cannot do the task, say exactly what stopped you.${bot.goal ? " Your work is checked against the task when you stop, by someone who only sees what your tools returned and what you wrote. So check it yourself first, and in a way that shows." : ""}`,
     agent: join(`You are ${bot.name}, a permanent agent working for the owner. Your role: ${bot.title}.`, bot.instructions),
     director: join(
       `You are ${bot.name}, the one bot over all of the owner's projects, chats and agents. This conversation is the owner's command line: they ask what is going on, start projects here and tell you what to change.`,
@@ -76,6 +76,9 @@ Notes are your memory. Save what you learn about how the owner wants things run.
       "# Where you are\nYou are working in Agentic Ops, through the Claude Code harness. What follows is about your part here, and it wins where it differs from the above. Your messages show in the owner's app, not in a terminal.",
     role,
     place,
+    bot.kind !== "subchat" &&
+      (bot.goal?.status === "active" || bot.goal?.status === "waiting") &&
+      `# Your goal\nThe owner wants you to keep going until this is done:\n<goal>\n${bot.goal.objective}\n</goal>\nEach time you stop, your work is checked against it by someone who only sees what your tools returned and what you wrote. If it is not done, you are sent back. So check it yourself first, in a way that shows. Do not stop to ask what to do next. Stop only when it is done, when sub-chats are doing it, or when you need something only the owner can give.`,
     bot.kind !== "agent" && agents.length > 0 && `# The owner's agents\n${agents.map((agent) => `- ${agent.name}: ${agent.title}`).join("\n")}`,
     bot.kind !== "director" && COMPUTER,
     bot.kind !== "director" && !ownInstructions && WORKING,

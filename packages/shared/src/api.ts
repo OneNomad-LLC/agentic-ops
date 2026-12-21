@@ -14,6 +14,8 @@ export interface StartChatInput {
   projectId: string | null;
   firstMessage: string;
   model?: string;
+  /** Keeps going until a check finds the work done. */
+  goal?: boolean;
 }
 
 export interface CreateAgentInput {
@@ -89,7 +91,10 @@ export interface OpsBackend {
   subscribe(listener: (events: OpsEvent[]) => void): () => void;
 
   /** botId is a chat, an agent or the Director. Sub-chats are watched, never messaged. */
-  sendMessage(botId: string, text: string): void;
+  /** With goal, the bot keeps going until a check finds that what the text asks for is done. */
+  sendMessage(botId: string, text: string, goal?: boolean): void;
+  /** Takes up a goal again that is waiting or stopped, or drops it. */
+  setGoal(botId: string, action: "resume" | "clear"): void;
   stopTurn(botId: string): void;
 
   decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;

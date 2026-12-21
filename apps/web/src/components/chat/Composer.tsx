@@ -5,6 +5,7 @@ import { cn } from "../../lib/cn";
 import { uploadTo } from "../../lib/upload";
 import { backend } from "../../state/backend";
 import { useDictation } from "../../voice/dictation";
+import { GoalToggle } from "./GoalStrip";
 
 interface ComposerProps {
   bot: Bot;
@@ -16,6 +17,7 @@ interface ComposerProps {
 export function Composer({ bot, mentionable = [], disabledReason = null }: ComposerProps) {
   const [text, setText] = useState("");
   const [attached, setAttached] = useState<File[]>([]);
+  const [untilDone, setUntilDone] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -46,7 +48,8 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
         setSending(false);
       }
     }
-    backend.sendMessage(bot.id, paths.length ? `${trimmed}\n\nAttached: ${paths.join(", ")}`.trim() : trimmed);
+    backend.sendMessage(bot.id, paths.length ? `${trimmed}\n\nAttached: ${paths.join(", ")}`.trim() : trimmed, untilDone);
+    setUntilDone(false);
     setText("");
     setAttached([]);
     if (ref.current) {
@@ -103,6 +106,7 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
               e.target.value = "";
             }}
           />
+          {bot.kind !== "director" && <GoalToggle on={untilDone} onToggle={() => setUntilDone(!untilDone)} />}
           {bot.kind !== "director" && (
             <button title="Attach files or images" onClick={() => fileRef.current?.click()} className={iconBtn}>
               <Paperclip className="h-4 w-4" />

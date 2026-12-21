@@ -7,6 +7,7 @@ export type CallMethod = Exclude<keyof OpsBackend, "snapshot" | "subscribe">;
 
 export const CALL_METHODS = [
   "sendMessage",
+  "setGoal",
   "stopTurn",
   "decideCard",
   "removeRule",

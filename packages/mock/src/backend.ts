@@ -968,10 +968,16 @@ export function createMockBackend(): OpsBackend {
       };
     },
 
-    sendMessage(botId, text) {
+    sendMessage(botId, text, goal) {
       const bot = botById(botId);
       if (!bot || bot.kind === "subchat") return;
+      if (goal) emit({ type: "bot_upsert", bot: { ...bot, goal: { objective: text, status: "active", reason: null, rounds: 0, stalls: 0, since: nowIso() } } });
       deliver(bot, text);
+    },
+
+    setGoal(botId, action) {
+      const bot = botById(botId);
+      if (bot?.goal) emit({ type: "bot_upsert", bot: { ...bot, goal: action === "clear" ? null : { ...bot.goal, status: "active", reason: null } } });
     },
 
     stopTurn(botId) {

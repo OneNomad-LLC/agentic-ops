@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { Bot } from "@agentic-ops/shared";
+import type { Bot, Goal } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { DIRECTOR_ID } from "../initial";
-import { newBot, nowIso, short, type Ops } from "../ops";
+import { newBot, newGoal, nowIso, short, type Ops } from "../ops";
 import type { Computers } from "../sandbox/computers";
 import type { Runtime } from "../types";
 import { runCodexTurn } from "./codex-turn";
@@ -11,6 +11,7 @@ import { createInstructions } from "./instructions";
 import { systemPrompt } from "./prompt";
 import { openQueue, type QueuedPart } from "./queue";
 import { recap } from "./recap";
+import { carryOn, evidence, MAX_ROUNDS, MAX_STALLS, REVIEWER, verdictFrom, type Verdict } from "./review";
 import { deleteSession } from "./sessions";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
@@ -105,6 +106,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       }),
       parentId: chat.id,
       workItemId: part.itemId,
+      goal: ops.snap().workspace.checkWork ? newGoal(part.task) : null,
     };
     ops.emit({ type: "bot_upsert", bot: sub });
     if (item) ops.emit({ type: "work_item_upsert", item: { ...item, assigneeId: sub.id, status: "working", updatedAt: nowIso() } });
@@ -245,8 +247,12 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     // Saved without the note above, so being cut off twice does not nest it.
     queue.beginTurn(bot.id, [unfinished, ...fresh].filter(Boolean).join("\n\n"));
     ops.setState(bot.id, "thinking", "Getting started");
+    // The owner has answered, or whatever else it was waiting for has come.
+    if (bot.goal?.status === "waiting") ops.setGoal(bot.id, { ...bot.goal, status: "active", rounds: 0, stalls: 0 });
     const abort = new AbortController();
-    const ended = turn(bot, choice, prompt, abort.signal)
+    const since = nowIso();
+    const ended = turn(ops.botById(bot.id) ?? bot, choice, prompt, abort.signal)
+      .then((end) => (end.kind === "done" ? checked(bot.id, end, choice, since, abort.signal) : end))
       .catch((error): TurnEnd => {
         console.error(`A turn failed for ${bot.id}:`, error);
         return { kind: "failed", message: "Something went wrong on the server. Its log has the reason." };
@@ -312,6 +318,48 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     }
   }
 
+  /** Has a fresh pair of eyes judge the work of a bot that stopped with a goal. Leaves the end as it is when there is nothing to judge yet. */
+  async function checked(botId: string, end: Extract<TurnEnd, { kind: "done" }>, { ref, access, effort }: Choice, since: string, signal: AbortSignal): Promise<TurnEnd> {
+    const bot = ops.botById(botId);
+    const goal = bot?.goal;
+    if (!bot || goal?.status !== "active") return end;
+    const splitting = ops.liveSubchats(botId).length > 0 || queue.parts().some((part) => part.chatId === botId);
+    if (splitting || queue.handover(botId) || queue.asked(botId) || ops.awaitsOwner(botId) || queue.mail(botId).length > 0) return end;
+    ops.settleThread(botId);
+    ops.setState(botId, "thinking", "Checking the result");
+    const prompt = evidence(ops, bot, goal, end.text);
+    let problem = "The check gave no clear answer.";
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const sessionId = randomUUID();
+      const nothing = () => {};
+      const answer = await (access.login === "codex" ? runCodexTurn : runTurn)(
+        { botId, access, effort: effort && "medium", maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null, systemPrompt: REVIEWER, prompt, sessionId, resume: false, signal },
+        { started: nothing, thinking: nothing, compacted: nothing, textDelta: nothing, text: nothing, toolCall: nothing, toolResult: nothing, usage: (totals) => usage.record(bot, ref, access, sessionId, totals) },
+      );
+      if (answer.kind === "stopped") return answer;
+      const verdict = verdictFrom(answer);
+      if (verdict) return { ...end, verdict: weighed(goal, verdict, bot, since) };
+      if (answer.kind === "failed") problem = answer.message;
+      else if (answer.kind !== "done") {
+        problem = answer.kind === "limit" ? "The plan's limit was reached before the check." : "The check could not run.";
+        break;
+      }
+    }
+    return { ...end, verdict: { kind: "unchecked", reason: short(problem, 300) } };
+  }
+
+  /** Ends the rounds once they are going nowhere, and otherwise counts this one. */
+  function weighed(goal: Goal, verdict: Verdict, bot: Bot, since: string): Verdict {
+    if (verdict.kind !== "continue") return verdict;
+    const worked = ops.snap().threads.some((message) => message.threadId === bot.id && message.kind === "tool" && message.createdAt >= since);
+    const stalls = worked && goal.reason !== verdict.reason ? 0 : goal.stalls + 1;
+    const rounds = goal.rounds + 1;
+    if (stalls >= MAX_STALLS) return { kind: "blocked", reason: `It is not getting any further. ${verdict.reason}` };
+    if (rounds > (bot.kind === "subchat" ? MAX_ROUNDS.subchat : MAX_ROUNDS.other)) return { kind: "blocked", reason: `It was sent back ${goal.rounds} times and is still not done. ${verdict.reason}` };
+    ops.setGoal(bot.id, { ...goal, rounds, stalls, reason: verdict.reason });
+    return verdict;
+  }
+
   function settle(botId: string, end: TurnEnd, { ref, access }: Choice) {
     const bot = ops.botById(botId);
     // The one who stopped it has already put its state right.
@@ -346,6 +394,19 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       else ops.setState(botId, "blocked", "Stopped by an error");
       return;
     }
+    // The owner may have dropped or stopped the goal while it was being checked.
+    const verdict = current.goal?.status === "active" ? end.verdict : undefined;
+    if (verdict?.kind === "continue") {
+      ops.eventMessage(botId, `Checked, and not done yet. ${verdict.reason}`);
+      queue.addMail(botId, "message", carryOn(verdict));
+      ops.setState(botId, "idle", null);
+      return;
+    }
+    if (verdict && current.goal) {
+      ops.setGoal(botId, { ...current.goal, status: verdict.kind === "done" ? "done" : "waiting", reason: verdict.reason });
+      const heading = { done: "Checked, and done.", blocked: "Checked, and it cannot go on by itself.", unchecked: "This was not checked." }[verdict.kind];
+      ops.eventMessage(botId, `${heading} ${verdict.reason}`, verdict.kind === "done" ? "good" : "warn");
+    }
     answerAskers(bot, end.text || "It finished without saying anything.");
     const handover = queue.handover(botId);
     const asked = ops.botById(queue.asked(botId));
@@ -358,8 +419,11 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     } else if (asked) {
       ops.setState(botId, "idle", `Waiting for ${asked.name} to answer`);
     } else if (bot.kind === "subchat") {
-      finishSubchat(current, { ok: true, report: end.text || "It finished without a report." });
-    } else ops.setState(botId, "idle", null);
+      const note = verdict && { done: "A check found it done", blocked: "A check found it is not done", unchecked: "It was not checked" }[verdict.kind];
+      const report = `${end.text || "It finished without a report."}${verdict ? `\n\n[${note}: ${verdict.reason}]` : ""}`;
+      finishSubchat(ops.botById(botId) ?? current, { ok: verdict?.kind !== "blocked", report });
+    } else if (verdict && verdict.kind !== "done") ops.setState(botId, "waiting", short(verdict.reason, 200));
+    else ops.setState(botId, "idle", null);
   }
 
   /** When a full plan has room again, by the last look at it. */
@@ -435,6 +499,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     },
     stop(botId) {
       queue.clear(botId);
+      const goal = ops.botById(botId)?.goal;
+      if (goal && goal.status !== "done") ops.setGoal(botId, { ...goal, status: "stopped", reason: "Stopped by you." });
       void halt([botId]);
     },
     dismiss(botId) {

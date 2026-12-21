@@ -5,8 +5,20 @@ import { startModel } from "./model";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+let checks = 0;
 const model = await startModel(async ({ system, last, said }) => {
   await pause(700);
+  // A task that says "impossible" is never done, and one that says "twice" is sent back once.
+  if (system.includes("You check whether a task has been done")) {
+    const task = /<task>([\s\S]*?)<\/task>/.exec(last)?.[1] ?? "";
+    if (task.includes("impossible")) return { text: '{"verdict":"blocked","reason":"It needs the password for the shop, which only you have."}' };
+    const back = task.includes("twice") && (checks += 1) % 2 === 1;
+    return { text: back ? '{"verdict":"continue","reason":"The tests were never run.","next":"Run them."}' : '{"verdict":"done","reason":"The output shows what was asked for."}' };
+  }
+  if (last.includes("not done yet")) {
+    await pause(6000);
+    return { text: "I ran them now, and they pass." };
+  }
   // "use TOOL {json}" makes the bot call that tool and then say what it got.
   const [, tool, input] = /^use (\w+) (\{.*\})$/s.exec(last.trim()) ?? [];
   if (tool && input) return { tool, input: JSON.parse(input) };

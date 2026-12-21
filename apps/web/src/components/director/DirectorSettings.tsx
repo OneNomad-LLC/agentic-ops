@@ -523,6 +523,25 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
             </section>
 
             <section>
+              <Label
+                right={
+                  <Toggle
+                    on={snap.workspace.checkWork}
+                    onToggle={() => backend.updateWorkspace({ checkWork: !snap.workspace.checkWork })}
+                    label="Check finished work"
+                  />
+                }
+              >
+                Check finished work
+              </Label>
+              <Hint>
+                {snap.workspace.checkWork
+                  ? `When a sub-chat, or a chat ${director.name} started, says it is done, a second look goes over the evidence and sends it back if something is missing. Each check uses a little of your plan.`
+                  : "Off. Work counts as done when the bot says so."}
+              </Hint>
+            </section>
+
+            <section>
               <Label>Limit guard</Label>
               <div className="flex flex-wrap gap-1.5">
                 {GUARD_OPTIONS.map((option) => (

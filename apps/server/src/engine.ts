@@ -7,7 +7,7 @@ import {
 import { createFreezer } from "./freeze";
 import { DIRECTOR_ID } from "./initial";
 import type { Machines } from "./machines";
-import { nid, nowIso, type Ops } from "./ops";
+import { newGoal, nid, nowIso, type Ops } from "./ops";
 import type { Computers } from "./sandbox/computers";
 import type { Cards } from "./cards";
 import type { Director } from "./director";
@@ -52,10 +52,21 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       return store.subscribe((events) => listener(events));
     },
 
-    sendMessage(botId, text) {
+    sendMessage(botId, text, goal) {
       const bot = botById(botId);
       if (!bot || bot.kind === "subchat") return;
+      if (goal && bot.kind !== "director") ops.setGoal(botId, newGoal(text));
       deliver(bot, text);
+    },
+
+    setGoal(botId, action) {
+      const bot = botById(botId);
+      if (!bot?.goal || bot.kind === "subchat") return;
+      if (action === "clear") return ops.setGoal(botId, null);
+      ops.setGoal(botId, { ...bot.goal, status: "active", reason: null, rounds: 0, stalls: 0 });
+      eventMessage(botId, "Goal taken up again.");
+      if (!bot.archivedAt) runtime.deliver(botId, "Carry on with the goal.");
+      runtime.retry();
     },
 
     stopTurn(botId) {

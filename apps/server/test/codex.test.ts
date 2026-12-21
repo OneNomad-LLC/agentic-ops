@@ -152,6 +152,23 @@ test("a chat works through Codex, comes back to its conversation, and takes it a
   assert.match(recap, /<earlier>[\s\S]*Owner: Remember the word plum[\s\S]*You: Claude here\.[\s\S]*<\/earlier>[\s\S]*And back/);
 });
 
+test("work on Codex is checked too, by a turn that has no tools and is not kept", async () => {
+  const checks: Asked[] = [];
+  answer = (now) => {
+    if (!now.said.some((text) => text.includes("<final-message>"))) return { text: "Look, a fig." };
+    checks.push(now);
+    return { text: '{"verdict":"done","reason":"There is a fig."}' };
+  };
+  const { id: chat } = server.engine.startChat({ projectId: null, firstMessage: "Get a fig", model: `codex/${models()[0]}`, goal: true });
+  await ends(chat, "Look, a fig.");
+  assert.equal(server.events(chat).at(-1), "Checked, and done. There is a fig.");
+  assert.equal(checks.length, 1);
+  assert.ok(!checks[0]!.tools.some((name) => name.startsWith("mcp__ops")), checks[0]!.tools.join());
+  server.engine.sendMessage(chat, "And?");
+  await server.until("the next answer", () => server.said(chat).filter((text) => text === "Look, a fig.").length === 2);
+  assert.ok(!asked.at(-1)!.said.some((text) => text.includes("<final-message>")), "the check is no part of the conversation");
+});
+
 test("Codex sums up the Director's conversation at the point the owner chose", async () => {
   const model = `codex/${models()[0]}`;
   const { models: chain } = server.snap().director.settings;

@@ -131,7 +131,7 @@ export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "re
       run(director, { project_id, first_message, reason }) {
         const project = project_id ? findProject(project_id) : null;
         if (project && (project.paused || project.status === "archived")) throw new ToolError("That project is paused or archived. Only the owner can change that.");
-        const chat = ops.makeChat({ projectId: project?.id ?? null, firstMessage: first_message }, director.name);
+        const chat = ops.makeChat({ projectId: project?.id ?? null, firstMessage: first_message, goal: ops.snap().workspace.checkWork }, director.name);
         ops.post({ id: nid("m"), kind: "text", threadId: chat.id, author: "director", botId: director.id, text: first_message, createdAt: nowIso(), streaming: false });
         log(project?.name ?? chat.name, "nudged", reason);
         runtime.deliver(chat.id, first_message);

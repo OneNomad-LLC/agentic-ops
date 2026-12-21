@@ -14,6 +14,7 @@ import {
   type OpsEvent,
   type Project,
   type Routine,
+  type Goal,
   type StartChatInput,
   type WorkItem,
 } from "@agentic-ops/shared";
@@ -58,6 +59,15 @@ export function iconFor(role: string): BotIcon {
   return "sparkles";
 }
 
+/** Cuts the middle out, because what matters in long output is usually at its start or end. */
+export function ends(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const half = Math.floor(max / 2);
+  return `${text.slice(0, half)}\n[${text.length - 2 * half} characters left out]\n${text.slice(-half)}`;
+}
+
+export const newGoal = (objective: string): Goal => ({ objective: short(objective.trim(), 20_000), status: "active", reason: null, rounds: 0, stalls: 0, since: nowIso() });
+
 export function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "projectId" | "color" | "icon" | "model" | "instructions">): Bot {
   return {
     ...base,
@@ -95,6 +105,11 @@ export function createOps(store: Store) {
 
   function setState(botId: string, state: BotState, currentAction: string | null) {
     emit({ type: "bot_state", botId, state, currentAction });
+  }
+
+  function setGoal(botId: string, goal: Goal | null) {
+    const bot = botById(botId);
+    if (bot) emit({ type: "bot_upsert", bot: { ...bot, goal } });
   }
 
   function touch(botId: string | null, projectId: string | null = botById(botId)?.projectId ?? null) {
@@ -199,6 +214,7 @@ export function createOps(store: Store) {
       model: input.model ?? CHAT_MODEL,
       instructions: "",
     });
+    if (input.goal) chat.goal = newGoal(input.firstMessage);
     emit({ type: "bot_upsert", bot: chat });
     record("action", actor, chat.projectId, chat.id, `Started the chat ${chat.name}`);
     return chat;
@@ -263,6 +279,7 @@ export function createOps(store: Store) {
     awaitsOwner,
     family,
     setState,
+    setGoal,
     touch,
     record,
     post,

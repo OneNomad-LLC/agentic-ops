@@ -32,6 +32,21 @@ const budgetFields = {
   planShareUsedPct: z.number(),
 };
 
+/** What a chat, an agent or a sub-chat keeps working towards. Its work is checked each time it stops, until this is met. */
+export const goalSchema = z.object({
+  objective: z.string(),
+  /** waiting: it needs the owner, and goes on with their next message. stopped: by the owner. */
+  status: z.enum(["active", "waiting", "stopped", "done"]),
+  /** What the last check found. */
+  reason: z.string().nullable(),
+  /** How often it was sent back to work. */
+  rounds: z.number(),
+  /** How many of the last rounds brought it no closer. */
+  stalls: z.number(),
+  since: z.string(),
+});
+export type Goal = z.infer<typeof goalSchema>;
+
 export const botSchema = z.object({
   id: z.string(),
   kind: botKindSchema,
@@ -58,6 +73,7 @@ export const botSchema = z.object({
   ...budgetFields,
   lastActivityAt: z.string(),
   createdAt: z.string(),
+  goal: goalSchema.nullish(),
   /** Done sub-chats and archived chats or agents. */
   archivedAt: z.string().nullable(),
 });
@@ -479,6 +495,8 @@ export const workspaceSchema = z.object({
   cardExpiryDays: z.number(),
   notify: notifySchema,
   profile: profileSchema,
+  /** Whether the work of sub-chats, and of chats the Director starts, is checked before it counts as done. */
+  checkWork: z.boolean(),
   /** Subscriptions where work moves to the next account when one reaches its limit. */
   switchAccounts: z.array(aiLoginSchema),
 });

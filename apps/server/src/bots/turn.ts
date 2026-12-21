@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { config } from "../config";
 import type { Access } from "../providers";
 import type { Totals } from "../usage";
+import type { Verdict } from "./review";
 
 export interface TurnInput {
   botId: string;
@@ -21,7 +22,8 @@ export interface TurnInput {
   sessionId: string;
   /** False for the first turn of a conversation. */
   resume: boolean;
-  toolServer: { url: string; token: string };
+  /** None for a turn that only reads and answers, and that is not kept. */
+  toolServer?: { url: string; token: string };
   signal: AbortSignal;
 }
 
@@ -40,7 +42,7 @@ export interface TurnEvents {
 }
 
 export type TurnEnd =
-  | { kind: "done"; text: string }
+  | { kind: "done"; text: string; /** What a check of the work found, when it has a goal. */ verdict?: Verdict }
   | { kind: "stopped" }
   | { kind: "signed_out" }
   /** family is set when only some models are out, such as "opus". */
@@ -81,9 +83,11 @@ function resultText(content: unknown): string {
 export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
   const { access } = input;
   const settings = join(runsDir, `${input.botId}.json`);
-  const server = { type: "http", url: input.toolServer.url, headers: { Authorization: `Bearer ${input.toolServer.token}` } };
+  const { toolServer } = input;
+  const servers = toolServer ? { ops: { type: "http", url: toolServer.url, headers: { Authorization: `Bearer ${toolServer.token}` } } } : {};
+  const webSearch = Boolean(toolServer) && access.anthropic;
   // In a file, because arguments show up in the process list.
-  writeFileSync(settings, JSON.stringify({ mcpServers: { ops: server } }), { mode: 0o600 });
+  writeFileSync(settings, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
 
   const args = [
     "-p",
@@ -95,8 +99,8 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     ...(input.effort && access.anthropic ? ["--effort", input.effort] : []),
     ...(input.maxUsd && access.anthropic && access.pay === "money" ? ["--max-budget-usd", input.maxUsd.toFixed(2)] : []),
     // Web search runs on Anthropic's side, so other providers do not have it.
-    "--tools", access.anthropic ? "WebSearch" : "",
-    "--allowedTools", access.anthropic ? "WebSearch,mcp__ops" : "mcp__ops",
+    "--tools", webSearch ? "WebSearch" : "",
+    "--allowedTools", webSearch ? "WebSearch,mcp__ops" : "mcp__ops",
     "--permission-mode", "dontAsk",
     "--mcp-config", settings,
     "--strict-mcp-config",
@@ -104,6 +108,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     "--disable-slash-commands",
     input.ontoOwnPrompt ? "--append-system-prompt" : "--system-prompt", input.systemPrompt,
     "--system-prompt-snapshot", "off",
+    ...(toolServer ? [] : ["--no-session-persistence"]),
     ...(input.resume ? ["--resume", input.sessionId, "--allow-account-switch"] : ["--session-id", input.sessionId]),
   ];
   const child = spawn(config.claudeBin, args, {
