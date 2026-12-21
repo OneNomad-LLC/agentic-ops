@@ -169,23 +169,28 @@ export function NextPing({ nextPingAt }: { nextPingAt: string | null }) {
   );
 }
 
+function TidyNotes({ snap }: { snap: Snapshot }) {
+  const { tidyNotes } = snap.workspace;
+  return (
+    <section>
+      <Label right={<Toggle on={tidyNotes} onToggle={() => backend.updateWorkspace({ tidyNotes: !tidyNotes })} label="Tidy notes every day" />}>Tidy notes every day</Label>
+      <p className="text-[12px] leading-relaxed text-ink-soft">
+        {tidyNotes
+          ? "Once a day, what was said in projects, with agents and here is gone over and the notes are brought up to date. Notes you wrote yourself are left alone. This uses a little of your plan."
+          : "Off. Notes hold only what bots save as they work."}
+      </p>
+    </section>
+  );
+}
+
 function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
   const notes = snap.notes
     .filter((n) => n.botId === director.id)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return (
     <section>
-      <Label
-        right={<Toggle on={snap.workspace.tidyNotes} onToggle={() => backend.updateWorkspace({ tidyNotes: !snap.workspace.tidyNotes })} label="Tidy notes every day" />}
-      >
-        Memory
-      </Label>
-      <p className="text-[12px] leading-relaxed text-ink-soft">
-        Corrections you give {director.name} are saved here.{" "}
-        {snap.workspace.tidyNotes
-          ? "Once a day it also goes over what was said, here, in projects and with agents, and brings their notes up to date. Notes you wrote yourself are left alone."
-          : "Daily tidying is off, so notes hold only what bots save as they work."}
-      </p>
+      <Label>Memory</Label>
+      <p className="text-[12px] leading-relaxed text-ink-soft">Corrections you give {director.name} are saved here.</p>
       <ul className="mt-2 divide-y divide-line">
         {notes.map((note) => (
           <li key={note.id} className="flex items-start gap-3 py-2.5">
@@ -566,6 +571,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
               <Hint>{guard?.hint}</Hint>
             </section>
 
+            <TidyNotes snap={snap} />
             <Memory snap={snap} director={director} />
           </div>
         </div>
