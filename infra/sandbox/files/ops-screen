@@ -2,6 +2,7 @@
 # One X display, desktop and VNC port per chat.
 #   ops-screen up <id>     start it if needed, print its port
 #   ops-screen down <id>
+#   ops-screen desktop <id>   what runs on it, started by up
 #   ops-screen shot <id>   JPEG on stdout
 #   ops-screen do <id> ... mouse and keyboard, as xdotool arguments
 set -euo pipefail
@@ -31,6 +32,16 @@ passwords() {
   printf 'drive-it\ndrive-it\n' | kasmvncpasswd -u drive -r -w "$file" >/dev/null
 }
 
+# The parts of the desktop, all at once. Its session manager would start them one by one, and wait up to 8 seconds for
+# each that does not report back, which in a sandbox is most of them.
+desktop() {
+  local part
+  for part in xfsettingsd xfdesktop xfce4-panel; do "$part" & done
+  exec xfwm4
+}
+
+drawn() { DISPLAY=:$1 xdotool search --onlyvisible --class xfdesktop >/dev/null 2>&1 && DISPLAY=:$1 xdotool search --onlyvisible --class xfce4-panel >/dev/null 2>&1; }
+
 up() {
   exec 9>"$root/lock"
   flock 9
@@ -53,9 +64,14 @@ up() {
       alive || { tail -5 "$dir/xvnc.log" >&2; exit 1; }
       sleep 0.1
     done
-    DISPLAY=:$n OPS_SCREEN=$id XDG_RUNTIME_DIR=$dir/run \
-      setsid dbus-run-session -- xfce4-session >"$dir/desktop.log" 2>&1 9>&- </dev/null &
+    DISPLAY=:$n OPS_SCREEN=$id XDG_RUNTIME_DIR=$dir/run XDG_CURRENT_DESKTOP=XFCE DESKTOP_SESSION=xfce NO_AT_BRIDGE=1 \
+      setsid dbus-run-session -- "$0" desktop "$id" >"$dir/desktop.log" 2>&1 9>&- </dev/null &
     echo $! >"$dir/desktop"
+    # Until it is drawn the screen is black, which looks broken to whoever is watching.
+    for _ in $(seq 150); do
+      drawn "$n" && break
+      sleep 0.1
+    done
   fi
   echo $((base_port + $(display)))
 }
@@ -72,6 +88,7 @@ mkdir -p "$root"
 case $action in
   up) up ;;
   down) down ;;
+  desktop) desktop ;;
   shot) DISPLAY=:$(display) scrot --silent --pointer --quality 70 --format jpg - ;;
   do) DISPLAY=:$(display) exec xdotool "${@:3}" ;;
   *) echo "unknown action" >&2; exit 2 ;;

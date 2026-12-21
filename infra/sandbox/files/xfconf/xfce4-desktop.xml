@@ -4,10 +4,13 @@
     <property name="screen0" type="empty">
       <property name="monitorVNC-0" type="empty">
         <property name="workspace0" type="empty">
-          <property name="color-style" type="int" value="0"/>
+          <property name="color-style" type="int" value="2"/>
           <property name="image-style" type="int" value="0"/>
           <property name="rgba1" type="array">
-            <value type="double" value="0.10"/><value type="double" value="0.11"/><value type="double" value="0.14"/><value type="double" value="1"/>
+            <value type="double" value="0.29"/><value type="double" value="0.34"/><value type="double" value="0.52"/><value type="double" value="1"/>
+          </property>
+          <property name="rgba2" type="array">
+            <value type="double" value="0.15"/><value type="double" value="0.17"/><value type="double" value="0.27"/><value type="double" value="1"/>
           </property>
         </property>
       </property>

@@ -5,6 +5,8 @@ FROM debian:trixie-slim
 ARG TARGETARCH
 ARG KASM_VERSION=1.5.2
 
+# Layers keep folder times in whole seconds only. The font index goes by those times, and without this every new
+# computer finds it out of date and spends seconds making its own.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       bash ca-certificates curl git iptables jq less locales openssh-client procps python3 python3-pip python3-venv python3-websocket build-essential ripgrep socat unzip util-linux \
@@ -13,6 +15,7 @@ RUN apt-get update \
       xfce4-panel xfce4-session xfce4-settings xfce4-terminal xfdesktop4 xfwm4 thunar mousepad \
       adwaita-icon-theme gnome-themes-extra \
  && sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen && locale-gen \
+ && find /usr/share/fonts -type d -exec touch -d "2026-01-01 00:00:00" {} + && fc-cache -sf \
  && rm -rf /var/lib/apt/lists/*
 
 COPY kasm.sha256 /tmp/kasm.sha256
