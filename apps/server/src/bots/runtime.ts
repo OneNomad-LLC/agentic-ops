@@ -5,9 +5,11 @@ import { DIRECTOR_ID } from "../initial";
 import { newBot, nowIso, short, type Ops } from "../ops";
 import type { Computers } from "../sandbox/computers";
 import type { Runtime } from "../types";
+import { runCodexTurn } from "./codex-turn";
 import { recordFiles } from "./files";
 import { systemPrompt } from "./prompt";
 import { openQueue, type QueuedPart } from "./queue";
+import { recap } from "./recap";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
 import type { BotTool } from "./tools/tool";
@@ -18,6 +20,8 @@ import type { Access, Providers } from "../providers";
 import type { Usage } from "../usage";
 import { runTurn, type TurnEnd } from "./turn";
 
+/** Marks a saved conversation as one of Codex's. */
+const CODEX_SESSION = "codex:";
 const MAX_REPORT = 20_000;
 /** When nobody says when a limit resets. Limits on a key are usually per minute. */
 const PLAN_WAIT_MS = 15 * 60_000;
@@ -44,7 +48,8 @@ interface Outcome {
 export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
-  let signedOut = false;
+  /** The plan or Codex, when its login has ended. */
+  const signedOut = new Set<string>();
   /** Providers that have refused work, or "plan:opus" for one kind of model, and until when. */
   const limits = new Map<string, Date>();
   /** The stand-in model each bot was last told about. */
@@ -153,7 +158,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   /** What keeps this bot from running on a model now, or null. */
   function obstacle(bot: Bot, ref: string, access: Access | null): string | null {
     if (!access) return `Waiting for a model: ${ref} is not connected, or its computer is offline`;
-    if (access.source === "plan" && signedOut) return "Waiting for you to sign in to Claude";
+    if (signedOut.has(access.source)) return `Waiting for you to sign in to ${access.codex ? "ChatGPT" : "Claude"}`;
     const name = access.source === "plan" ? "Claude plan" : (ops.snap().aiProviders.find((entry) => entry.id === access.source)?.label ?? access.source);
     const family = [...limits.keys()].find((key) => key.startsWith("plan:") && access.source === "plan" && ref.includes(key.slice(5)) && isLimited(key));
     const key = isLimited(access.source) ? access.source : family;
@@ -237,28 +242,38 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     const log = transcribe(ops, bot.id, toolsFor(bot));
     try {
       const attempt = () => {
-        const known = queue.session(bot.id);
-        const sessionId = known ?? randomUUID();
-        return runTurn(
+        // A conversation held in one program cannot be opened in the other, so the other is told how it went.
+        const saved = queue.session(bot.id);
+        const known = saved?.startsWith(CODEX_SESSION) === Boolean(access.codex) ? saved : undefined;
+        let sessionId = known?.replace(CODEX_SESSION, "") ?? randomUUID();
+        const run = access.codex ? runCodexTurn : runTurn;
+        return run(
           {
             botId: bot.id,
             access,
             effort,
             maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null,
             systemPrompt: systemPrompt(ops, bot),
-            prompt,
+            prompt: known === undefined ? recap(ops, bot.id) + prompt : prompt,
             sessionId,
             resume: known !== undefined,
             toolServer: pass,
             signal,
           },
-          { ...log, started: () => queue.saveSession(bot.id, sessionId), usage: (totals) => usage.record(bot, ref, access, sessionId, totals) },
+          {
+            ...log,
+            started(id) {
+              sessionId = id;
+              queue.saveSession(bot.id, access.codex ? CODEX_SESSION + id : id);
+            },
+            usage: (totals) => usage.record(bot, ref, access, sessionId, totals),
+          },
         );
       };
       const end = await attempt();
       if (end.kind !== "lost_session") return end;
       queue.dropSession(bot.id);
-      ops.eventMessage(bot.id, "The earlier conversation could not be reopened, so this carries on without it.", "warn");
+      ops.eventMessage(bot.id, "The earlier conversation could not be reopened, so this carries on from its last messages.", "warn");
       return await attempt();
     } finally {
       log.close();
@@ -275,15 +290,15 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     ops.touch(botId);
     const current = ops.botById(botId) ?? bot;
 
-    if (end.kind === "signed_out" && access.source === "plan") {
-      signedOut = true;
-      ops.eventMessage(botId, "Claude is not signed in. Sign in under Settings, Connections, and this carries on by itself.", "warn");
+    if (end.kind === "signed_out" && (access.source === "plan" || access.codex)) {
+      signedOut.add(access.source);
+      ops.eventMessage(botId, `${access.codex ? "ChatGPT" : "Claude"} is not signed in. Sign in under Settings, Connections, and this carries on by itself.`, "warn");
       return;
     }
     if (end.kind === "limit" || end.kind === "over_budget") {
       // The unfinished turn stays queued. It goes to the next model on the list, or waits.
       if (end.kind === "limit") {
-        const wait = access.source === "plan" ? PLAN_WAIT_MS : KEY_WAIT_MS;
+        const wait = access.source === "plan" || access.codex ? PLAN_WAIT_MS : KEY_WAIT_MS;
         waitForLimit(end.family ? `plan:${end.family}` : access.source, end.resetsAt ?? new Date(Date.now() + wait));
       } else if (!obstacle(current, ref, access)) waitForLimit(access.source, new Date(Date.now() + 3_600_000));
       const next = choose(current);
@@ -403,7 +418,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       void settleComputers().then(pump);
     },
     retry() {
-      signedOut = false;
+      signedOut.clear();
       pump();
     },
     recheck: pump,

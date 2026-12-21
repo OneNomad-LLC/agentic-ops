@@ -41,6 +41,8 @@ export const config = {
   apple: appleProvider(),
   /** The published Claude Code, unmodified. */
   claudeBin: env.CLAUDE_BIN || "claude",
+  /** Another Codex than the one installed with the server, for tests. */
+  codexBin: env.CODEX_BIN || null,
   webDir: join(repoRoot, "apps/web/dist"),
   viewerDir: join(repoRoot, "infra/sandbox/viewer"),
   sandbox: {

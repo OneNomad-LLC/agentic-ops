@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { auth } from "./auth";
 import { createBackupRoutes } from "./backup-routes";
 import { createClaudeRoutes } from "./claude";
+import { createCodex } from "./codex";
 import { config } from "./config";
 import { createConnectionRoutes } from "./connections/routes";
 import { db } from "./db";
@@ -40,6 +41,8 @@ const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, nu
   void usage.refresh();
 });
 app.route("/api/claude", claude.routes);
+const codex = createCodex(ops, runtime.retry);
+app.route("/api/codex", codex.routes);
 const connections = createConnectionRoutes(ops, accounts, vault, providers, runtime.recheck);
 app.route("/api/connections", connections.routes);
 app.route("/api/models", connections.models);
@@ -69,6 +72,7 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   claude.close();
+  codex.close();
   machineSocket.close();
   await closeWork();
   for (const client of wss.clients) client.terminate();

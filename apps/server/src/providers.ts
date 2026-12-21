@@ -2,6 +2,7 @@ import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { AI_PROVIDER_FORMS, PLAN_MODELS, type AiProvider, type AiProviderKind } from "@agentic-ops/shared";
 import { claudeEnv } from "./claude";
+import { codexEnv } from "./codex";
 import { config } from "./config";
 import type { Machines } from "./machines";
 import { nowIso, type Ops } from "./ops";
@@ -25,6 +26,8 @@ export interface Access {
   /** Anthropic's own service, where web search and effort levels work and Claude Code knows the prices. */
   anthropic: boolean;
   price?: Price;
+  /** Set when Codex runs it in place of Claude Code. */
+  codex?: boolean;
 }
 
 export interface Providers {
@@ -148,6 +151,7 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
       const at = ref.indexOf("/");
       const provider = ops.snap().aiProviders.find((entry) => entry.id === ref.slice(0, at));
       const model = ref.slice(at + 1);
+      if (provider?.kind === "codex" && provider.models.includes(model)) return { source: provider.id, pay: "free", model, env: codexEnv, anthropic: false, codex: true };
       const saved = provider && vault.get(`ai_${provider.id}`);
       if (!provider || !saved || !provider.models.includes(model)) return null;
       const url = saved.machine ? machines.relays.urlOf(saved.machine, portOf(new URL(saved.url ?? ""))) : (saved.url ?? "");

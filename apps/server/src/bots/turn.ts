@@ -22,7 +22,8 @@ export interface TurnInput {
 }
 
 export interface TurnEvents {
-  started(): void;
+  /** With what the conversation is called, for coming back to it. */
+  started(sessionId: string): void;
   thinking(): void;
   textDelta(text: string): void;
   text(full: string): void;
@@ -120,7 +121,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
   let family: string | undefined;
 
   function read(line: Line) {
-    if (line.type === "system" && line.subtype === "init") on.started();
+    if (line.type === "system" && line.subtype === "init") on.started(input.sessionId);
     if (line.type === "stream_event") {
       if (line.event?.type === "message_start") on.thinking();
       if (line.event?.delta?.type === "text_delta" && line.event.delta.text) on.textDelta(line.event.delta.text);

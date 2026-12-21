@@ -90,7 +90,7 @@ async function pack(db: Database, recipient: string, folder: string): Promise<st
   await mkdir(staging, { mode: 0o700 });
   await db.backup(join(staging, "agentic-ops.db"));
   for (const name of ["vault-key", "auth-secret"]) if (existsSync(join(config.dataDir, name))) await copyFile(join(config.dataDir, name), join(staging, name));
-  const folders = ["workspaces", "claude/projects"].filter((name) => existsSync(join(config.dataDir, name)));
+  const folders = ["workspaces", "claude/projects", "codex/sessions"].filter((name) => existsSync(join(config.dataDir, name)));
 
   const file = join(folder, `agentic-ops-${nowIso().replaceAll(":", "").replace(/\.\d+Z$/, "Z")}.tar.gz.age`);
   const tar = spawn("tar", ["-czf", "-", "--exclude", "node_modules", "-C", staging, ".", ...(folders.length ? ["-C", config.dataDir, ...folders] : [])], { stdio: ["ignore", "pipe", "pipe"] });

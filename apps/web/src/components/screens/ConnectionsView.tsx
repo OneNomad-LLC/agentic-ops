@@ -24,6 +24,7 @@ import { backend, BACKEND_MODE } from "../../state/backend";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, inputCls, Panel, SectionTitle, Toggle } from "../common/ui";
 import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
+import { CodexAccountPanel } from "./CodexAccountPanel";
 
 /** Several mailboxes or tool servers are normal. One of anything else is enough. */
 const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "mcp"];
@@ -111,7 +112,7 @@ function ModelProviders({ providers, onAdd }: { providers: AiProvider[]; onAdd: 
         Optional. Bots can run on these, or move to them when the plan runs out. The order is under Director, Settings.
       </p>
       <Panel>
-        {providers.map((provider) => (
+        {providers.filter((provider) => provider.kind !== "codex").map((provider) => (
           <div key={provider.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-medium">
@@ -220,6 +221,7 @@ export function ConnectionsView() {
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-4xl">
         <ClaudeAccountPanel />
+        {live && <CodexAccountPanel />}
         {live && <ModelProviders providers={snap.aiProviders} onAdd={setTarget} />}
         <SectionTitle>Accounts</SectionTitle>
         <p className="mb-4 text-[12.5px] text-ink-soft">

@@ -11,7 +11,8 @@ export type AiProviderKind = (typeof aiProviderKinds)[number];
 export const aiProviderSchema = z.object({
   /** Short and readable, because it is the first half of a model's name, such as "openrouter". */
   id: z.string(),
-  kind: z.enum(aiProviderKinds),
+  /** "codex" is the owner's ChatGPT plan. It is signed in to, not filled in on a form. */
+  kind: z.enum([...aiProviderKinds, "codex"]),
   label: z.string(),
   models: z.array(z.string()),
   /** False for a server that costs nothing per use. */
