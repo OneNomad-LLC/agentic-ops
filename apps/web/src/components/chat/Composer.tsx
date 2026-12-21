@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { ArrowUp, AtSign, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, AtSign, LoaderCircle, Mic, Paperclip, Square, X } from "lucide-react";
 import type { Bot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { uploadTo } from "../../lib/upload";
 import { backend } from "../../state/backend";
+import { useDictation } from "../../voice/dictation";
 
 interface ComposerProps {
   bot: Bot;
@@ -19,6 +20,10 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
   const [problem, setProblem] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const dictation = useDictation((heard) => {
+    setText((before) => `${before}${before && !/\s$/.test(before) ? " " : ""}${heard}`);
+    ref.current?.focus();
+  }, setProblem);
   const busy = bot.state === "thinking" || bot.state === "working";
 
   const autoResize = (el: HTMLTextAreaElement) => {
@@ -103,6 +108,17 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
               <Paperclip className="h-4 w-4" />
             </button>
           )}
+          {dictation.supported && (
+            <button
+              title={dictation.state === "listening" ? "Stop and write it down" : dictation.state === "writing" ? "Writing it down" : "Dictate"}
+              aria-pressed={dictation.state === "listening"}
+              disabled={dictation.state === "writing"}
+              onClick={dictation.toggle}
+              className={cn(iconBtn, dictation.state === "listening" && "animate-pulse bg-bad-bg text-bad-ink hover:bg-bad-bg hover:text-bad-ink")}
+            >
+              {dictation.state === "writing" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
+            </button>
+          )}
           {mentionable.map((mate) => (
             <button
               key={mate.id}
@@ -136,7 +152,15 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
           </button>
         </div>
       </div>
-      <p className="mt-1.5 px-1 text-[10.5px] text-ink-faint">Enter to send · Shift+Enter for a new line</p>
+      <p className="mt-1.5 px-1 text-[10.5px] text-ink-faint">
+        {dictation.state === "listening"
+          ? "Listening. Click the microphone again when you are done."
+          : dictation.progress !== null && dictation.progress < 1
+            ? `Getting the speech model, ${Math.round(dictation.progress * 100)}%. This happens once.`
+            : dictation.state === "writing"
+              ? "Writing it down"
+              : "Enter to send · Shift+Enter for a new line"}
+      </p>
     </div>
   );
 }

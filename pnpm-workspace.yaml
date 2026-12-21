@@ -6,3 +6,8 @@ allowBuilds:
   electron: true
   electron-winstaller: false
   esbuild: true
+  protobufjs: false
+# The speech model runs in the browser, so what the library would need on a server is left out.
+overrides:
+  "@huggingface/transformers>onnxruntime-node": "-"
+  "@huggingface/transformers>sharp": "-"

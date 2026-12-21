@@ -12,8 +12,9 @@
   "scripts": {
     "start": "node build.mjs && electron .",
     "typecheck": "tsc --noEmit",
-    "pack:dir": "node build.mjs && electron-builder --dir",
-    "dist": "node build.mjs && electron-builder"
+    "pack:dir": "node build.mjs && electron-builder --dir -c.mac.identity=- -c.mac.hardenedRuntime=false",
+    "dist": "node build.mjs && electron-builder -c.mac.identity=- -c.mac.hardenedRuntime=false",
+    "dist:signed": "node build.mjs && electron-builder"
   },
   "devDependencies": {
     "@agentic-ops/sandbox": "workspace:*",

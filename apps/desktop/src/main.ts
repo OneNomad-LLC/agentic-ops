@@ -284,7 +284,11 @@ app.on("before-quit", (event) => {
 
 void app.whenReady().then(() => {
   const { defaultSession } = session;
-  defaultSession.setPermissionRequestHandler((contents, permission, answer) => answer(["notifications", "clipboard-sanitized-write", "fullscreen"].includes(permission) && isOurs(contents.getURL())));
+  defaultSession.setPermissionRequestHandler((contents, permission, answer, details) => {
+    // The microphone, for dictation. Never the camera.
+    const sound = permission === "media" && "mediaTypes" in details && details.mediaTypes?.every((type) => type === "audio");
+    answer((sound || ["notifications", "clipboard-sanitized-write", "fullscreen"].includes(permission)) && isOurs(contents.getURL()));
+  });
   // Signing in is what it was waiting for.
   defaultSession.cookies.on("changed", (_event, _cookie, _cause, removed) => {
     // Otherwise a crash in the next half minute would sign the owner out.

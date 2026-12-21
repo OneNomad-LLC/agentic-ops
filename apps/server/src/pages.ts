@@ -11,6 +11,8 @@ import { config } from "./config";
 const POLICY = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
+  // The speech model runs as WebAssembly. This allows that and no other way of making code.
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "object-src 'none'",

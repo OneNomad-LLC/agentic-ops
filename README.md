@@ -59,7 +59,7 @@ use a model server that runs on your computer.
 
 ```sh
 pnpm --filter @agentic-ops/desktop start      # run it from here
-pnpm --filter @agentic-ops/desktop dist       # packages for this system
+pnpm --filter @agentic-ops/desktop dist       # packages for this system, unsigned
 ```
 
 ## Develop

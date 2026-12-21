@@ -23,6 +23,7 @@ import { createSetupRoutes } from "./setup";
 import { attachSocket } from "./socket";
 import { openStore } from "./store";
 import { openVault } from "./vault";
+import { createVoiceRoutes } from "./voice";
 import { createWork } from "./work";
 
 const store = openStore(db, emptySnapshot);
@@ -47,6 +48,7 @@ const connections = createConnectionRoutes(ops, accounts, vault, providers, runt
 app.route("/api/connections", connections.routes);
 app.route("/api/models", connections.models);
 app.route("/api/backups", createBackupRoutes(backups));
+app.route("/api/voice", createVoiceRoutes());
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);
 attachSocket(app, store, engine);
