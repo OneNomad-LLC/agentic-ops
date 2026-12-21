@@ -77,7 +77,7 @@ test("output that is too long to show can be read from a file", async () => {
 test("two bots that edit one file at the same time both get their change in", async () => {
   writeFileSync(join(workspace(), "shared.txt"), Array.from({ length: 12 }, (_, i) => `<${i}>`).join("\n"));
   const { computerTools } = await import("../src/bots/tools/computer");
-  const edit = computerTools(server.computers, { unseen: async () => "", forget() {} }, { before: async () => {} }).find((tool) => tool.name === "edit_file")!;
+  const edit = computerTools(server.computers, { unseen: async () => "", forget() {} }, { during: (_bot, _signal, work) => work() }).find((tool) => tool.name === "edit_file")!;
   const chats = [0, 1].map(() => server.snap().bots.find((bot) => bot.kind === "chat")!);
   await Promise.all(Array.from({ length: 12 }, (_, i) => edit.run(chats[i % 2]!, { path: "shared.txt", old_text: `<${i}>`, new_text: `done ${i}`, replace_all: false }, new AbortController().signal)));
   assert.equal(readFileSync(join(workspace(), "shared.txt"), "utf8"), Array.from({ length: 12 }, (_, i) => `done ${i}`).join("\n"));

@@ -203,7 +203,7 @@ test("work moves to another ChatGPT account at a limit, and takes along what was
   answer = ({ home }) => (home === "codex" ? { limit: true } : { text: `From ${home}.` });
   server.engine.sendMessage(chat, "Go on");
   await ends(chat, "From codex_second.");
-  assert.ok(server.events(chat).some((text) => text.startsWith("Running on the ChatGPT plan of second@example.com for now. Waiting for the ChatGPT plan of account 1 limit to reset")), server.events(chat).join("\n"));
+  assert.ok(server.events(chat).some((text) => text.startsWith("Running on the ChatGPT plan of second@example.com for now. Waiting for the limit on the ChatGPT plan of account 1 to reset")), server.events(chat).join("\n"));
   assert.match(asked.at(-1)!.said.at(-1)!, /<earlier>[\s\S]*Remember the word fig[\s\S]*<\/earlier>[\s\S]*Go on/);
   server.engine.sendMessage(chat, "Again");
   await server.until("the next answer", () => server.said(chat).filter((text) => text === "From codex_second.").length === 2);
@@ -217,5 +217,5 @@ test("work moves on when the ChatGPT plan runs out", async () => {
   answer = () => ({ limit: true });
   const chat = start("Hello", `codex/${models()[0]}`);
   await ends(chat, "Claude here.");
-  assert.ok(server.events(chat).some((text) => text.includes("ChatGPT plan limit")));
+  assert.ok(server.events(chat).some((text) => text.includes("limit on the ChatGPT plan")));
 });

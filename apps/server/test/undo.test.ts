@@ -63,7 +63,7 @@ test("a file that has changed again since is left as it is", async () => {
   const chat = await run("echo first > both.txt; echo first > mine.txt");
   writeFileSync(at("both.txt"), "by hand\n");
   server.engine.undoChanges(changes(chat)[0]!.id);
-  await server.until("the outcome", () => server.events(chat).some((text) => text.includes("changed again since: both.txt.")));
+  await server.until("the outcome", () => server.events(chat).some((text) => text.includes("something else changed them too: both.txt.")));
   assert.equal(read("both.txt"), "by hand\n");
   assert.ok(!existsSync(at("mine.txt")));
 });
@@ -71,4 +71,34 @@ test("a file that has changed again since is left as it is", async () => {
 test("a turn that only looks says nothing about files", async () => {
   const chat = await run("ls; git status; cat both.txt");
   assert.equal(changes(chat).length, 0);
+});
+
+test("two chats at work on the same files at the same time each get their own changes", async () => {
+  const project = server.engine.createProject({ name: "Both", brief: "" }).id;
+  const inside = (path: string) => join(server.dataDir, "workspaces", project, path);
+  const bash = (command: string): Reply => ({ tool: "bash", input: { command, description: "Works" } });
+  const write = (path: string): Reply => ({ tool: "write_file", input: { path, content: "written" } });
+  const steps: Record<string, Reply[]> = {
+    // The one command of the first chat spans everything the second does.
+    One: [bash("echo 1 > one.txt; echo 1 > shared.txt; touch ready; while [ ! -e done ]; do sleep 0.05; done"), { text: "Done." }],
+    Two: [write("two.txt"), write("shared.txt"), bash("touch done"), { text: "Done." }],
+  };
+  answer = ({ said }) => steps[said[0]!.includes("One") ? "One" : "Two"]![(said.length - 1) / 2]!;
+  const begin = (firstMessage: string) => server.engine.startChat({ projectId: project, firstMessage }).id;
+  const one = begin("One");
+  await server.until("the first to be busy", () => existsSync(inside("ready")));
+  const two = begin("Two");
+  await server.until("both", () => [one, two].every((id) => server.said(id).at(-1) === "Done." && bot(id).state === "idle"));
+  // Two commands were running when "done" was made, so it could be from either.
+  const paths = (id: string) => changes(id).flatMap(({ changes }) => changes!.files.map(({ path }) => path)).sort();
+  assert.deepEqual(paths(one), ["done", "one.txt", "ready", "shared.txt"]);
+  assert.deepEqual(paths(two), ["done", "shared.txt", "two.txt"]);
+
+  server.engine.undoChanges(changes(one)[0]!.id);
+  await server.until("the first outcome", () => server.events(one).some((text) => text.includes("something else changed them too: done, shared.txt.")));
+  assert.ok(!existsSync(inside("one.txt")) && existsSync(inside("two.txt")) && existsSync(inside("shared.txt")));
+  server.engine.undoChanges(changes(two)[0]!.id);
+  await server.until("the second outcome", () => server.events(two).some((text) => text.startsWith("Put back")));
+  assert.ok(!existsSync(inside("two.txt")));
+  assert.equal(readFileSync(inside("shared.txt"), "utf8"), "1\n", "as the first chat left it");
 });

@@ -193,7 +193,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     const own = `${access.source}:`;
     const family = [...limits.keys()].find((key) => key.startsWith(own) && ref.includes(key.slice(own.length)) && isLimited(key));
     const key = isLimited(access.source) ? access.source : family;
-    if (key) return `Waiting for the ${nameOf(access)} limit to reset, ${clock(limits.get(key) ?? new Date())}`;
+    if (key) return `Waiting for the limit on the ${nameOf(access)} to reset, ${clock(limits.get(key) ?? new Date())}`;
     return heldBy(ops, bot, access, usage.monthUsd());
   }
 
@@ -574,7 +574,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         const list = (paths: string[]) => (paths.length > 5 ? `${paths.slice(0, 5).join(", ")} and ${paths.length - 5} more` : paths.join(", "));
         ops.post({ ...message, changes: { ...message.changes, undone: true } });
         if (undone.length) ops.eventMessage(botId, `Put back ${undone.length === 1 ? "1 file" : `${undone.length} files`}.`, "good");
-        if (kept.length) ops.eventMessage(botId, `Left as they are, because they have changed again since: ${list(kept)}.`, "warn");
+        if (kept.length) ops.eventMessage(botId, `Left as they are, because something else changed them too: ${list(kept)}.`, "warn");
         if (undone.length) queue.addMail(botId, "note", `The owner has undone your changes to these files, so they are as they were before: ${undone.join(", ").slice(0, 4000)}`);
         const bot = ops.botById(botId);
         if (bot) await recordFiles(ops, bot, computers, new Date());

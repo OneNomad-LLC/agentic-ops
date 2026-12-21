@@ -35,13 +35,13 @@ test("work waits at a limit, or carries on in the same conversation with the nex
   let heard: string[] = [];
   answer = (request) => (from(request) === "claude" ? { status: 429, error: "rate_limit_error" } : ((heard = request.said), { text: `From ${from(request)}.` }));
   server.engine.sendMessage(id, "Go on");
-  await server.until("it to wait", () => bot(id).currentAction?.startsWith("Waiting for the Claude plan of a@example.com limit to reset"));
+  await server.until("it to wait", () => bot(id).currentAction?.startsWith("Waiting for the limit on the Claude plan of a@example.com to reset"));
   assert.equal(server.said(id).at(-1), "Go on");
 
   server.engine.updateWorkspace({ switchAccounts: ["claude"] });
   await last(id, "From claude_b.");
   assert.ok(heard.some((text) => text.includes("Remember the word plum")) && !heard.some((text) => text.includes("<earlier>")), "it is the same conversation");
-  assert.ok(server.events(id).some((text) => text.startsWith("Running on the Claude plan of b@example.com for now. Waiting for the Claude plan of a@example.com limit")), server.events(id).join("\n"));
+  assert.ok(server.events(id).some((text) => text.startsWith("Running on the Claude plan of b@example.com for now. Waiting for the limit on the Claude plan of a@example.com")), server.events(id).join("\n"));
 });
 
 test("the owner can put another account first", async () => {

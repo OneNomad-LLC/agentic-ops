@@ -107,7 +107,7 @@ function ChangesMessage({ message, changes, busy }: { message: Extract<Message, 
         )}
         {asking && !changes.undone && (
           <div className="flex items-center gap-2 border-t border-line px-3 py-2">
-            <span className="flex-1 text-ink-soft">Put these back as they were? Files that have changed again since are left alone, and so is anything git ignores.</span>
+            <span className="flex-1 text-ink-soft">Put these back as they were? Files that something else has changed too are left alone, and so is anything git ignores.</span>
             <button onClick={() => setAsking(false)} className={btnCls}>
               Keep
             </button>

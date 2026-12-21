@@ -72,25 +72,56 @@ interface Saved {
   bot_id: string;
   before_trees: string;
   after_trees: string;
+  others: string;
+}
+/** Files that changed during a turn but are not, or not only, the work of its bot. */
+interface Others {
+  theirs?: string[];
+  shared?: string[];
+}
+/** The files at one moment, and who was changing any since the moment before. */
+interface Write {
+  path: string;
+  by: string;
+}
+interface Moment {
+  trees: Trees | null;
+  by: Set<string>;
+  wrote: Write[];
+}
+/** One computer. Several bots of a project can be at work on it at the same time. */
+interface Place {
+  moments: Moment[];
+  /** Turns that have changed files, with the moment before they did. */
+  turns: Map<string, Promise<Moment>>;
+  /** Bots in the middle of a call, with how many. */
+  calls: Map<string, number>;
+  /** Who has been in a call since the last moment. */
+  since: Set<string>;
+  /** Files written by name since the last moment, so there is no doubt by whom. */
+  wrote: Write[];
+  writing: Set<Write>;
+  last: Promise<unknown>;
 }
 
 export interface Snapshots {
-  /** Called before the bot changes files. Only the first call in a turn does anything. */
-  before(bot: Bot, signal: AbortSignal): Promise<void>;
+  /** Wraps whatever may change files. `path` is the one file it writes, if it is that kind of call. */
+  during<T>(bot: Bot, signal: AbortSignal, work: () => Promise<T>, path?: string): Promise<T>;
   /** Ends the turn: shows the owner which files it changed, if any. */
   finish(botId: string): Promise<void>;
   /** Whose turn a message sums up. */
   ownerOf(messageId: string): string | undefined;
-  /** Puts the files of a turn back, but for those that have changed again since. Says what it did. */
+  /** Puts the files of a turn back, but for those that others have changed too. Says what it did. */
   undo(messageId: string): Promise<{ botId: string; undone: string[]; kept: string[] } | null>;
 }
 
 export function createSnapshots(ops: Ops, db: Database, computers: Computers): Snapshots {
-  db.exec("CREATE TABLE IF NOT EXISTS turn_changes (message_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, before_trees TEXT NOT NULL, after_trees TEXT NOT NULL)");
-  const save = db.prepare("INSERT INTO turn_changes (message_id, bot_id, before_trees, after_trees) VALUES (?, ?, ?, ?)");
-  const load = db.prepare("SELECT bot_id, before_trees, after_trees FROM turn_changes WHERE message_id = ?");
+  db.exec("CREATE TABLE IF NOT EXISTS turn_changes (message_id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, before_trees TEXT NOT NULL, after_trees TEXT NOT NULL, others TEXT NOT NULL DEFAULT '{}')");
+  if (!(db.pragma("table_info(turn_changes)") as { name: string }[]).some(({ name }) => name === "others")) db.exec("ALTER TABLE turn_changes ADD COLUMN others TEXT NOT NULL DEFAULT '{}'");
+  const save = db.prepare("INSERT INTO turn_changes (message_id, bot_id, before_trees, after_trees, others) VALUES (?, ?, ?, ?, ?)");
+  const load = db.prepare("SELECT bot_id, before_trees, after_trees, others FROM turn_changes WHERE message_id = ?");
   const dropFor = db.prepare("DELETE FROM turn_changes WHERE bot_id = ?");
-  const started = new Map<string, Promise<Trees | null>>();
+  const places = new Map<string, Place>();
   /** Places where it took too long. They are left alone until the server starts again. */
   const tooSlow = new Set<string>();
   const placeOf = (botId: string) => {
@@ -118,45 +149,104 @@ export function createSnapshots(ops: Ops, db: Database, computers: Computers): S
     return trees;
   }
 
-  /** Folders that are only in one of the two, such as a repo that was cloned in between, cannot be compared. */
-  async function compare(botId: string, from: Trees, to: Trees): Promise<Changed[]> {
-    const args = Object.entries(from).flatMap(([root, tree]) => (to[root] && to[root] !== tree ? [root, tree, to[root]] : []));
-    if (args.length === 0) return [];
-    const { code, stdout } = await script(botId, ["diff", ...args]);
-    if (code !== 0) return [];
+  /** What changed in each step. Folders that are only in one of the two, such as a repo that was cloned in between, cannot be compared. */
+  async function compare(botId: string, steps: [Trees, Trees][]): Promise<Changed[][]> {
+    const asked = steps.flatMap(([from, to], step) => Object.entries(from).flatMap(([root, tree]) => (to[root] && to[root] !== tree ? [{ step, args: [root, tree, to[root]] }] : [])));
+    const changed: Changed[][] = steps.map(() => []);
+    if (asked.length === 0) return changed;
+    const { code, stdout } = await script(botId, ["diff", ...asked.flatMap(({ args }) => args)]);
+    if (code !== 0) return changed;
     const parts = stdout.toString().split("\0");
-    const changed: Changed[] = [];
-    const top = Object.keys(from).reduce((a, b) => (a.length <= b.length ? a : b));
-    for (let i = 0; i < parts.length && parts[i]; i += 1) {
+    const top = asked.map(({ step }) => Object.keys(steps[step]![0])).flat().reduce((a, b) => (a.length <= b.length ? a : b));
+    let i = 0;
+    for (const { step } of asked) {
       const root = parts[i]!;
       for (i += 1; parts[i]; i += 2) {
         const inRoot = parts[i + 1]!;
         const how = parts[i] === "A" ? "added" : parts[i] === "D" ? "deleted" : "changed";
-        changed.push({ root, inRoot, how, path: `${root}/${inRoot}`.slice(top.length + 1) });
+        changed[step]!.push({ root, inRoot, how, path: `${root}/${inRoot}`.slice(top.length + 1) });
       }
+      i += 1;
     }
     return changed;
   }
 
-  return {
-    async before(bot, signal) {
-      let taking = started.get(bot.id);
-      if (!taking) {
-        taking = take(bot.id, signal).catch(() => null);
-        started.set(bot.id, taking);
+  function placeFor(botId: string): Place {
+    const key = placeOf(botId);
+    const place = places.get(key) ?? { moments: [], turns: new Map(), calls: new Map(), since: new Set(), wrote: [], writing: new Set(), last: Promise.resolve() };
+    places.set(key, place);
+    return place;
+  }
+
+  /** One at a time in a place, so that each covers exactly what happened since the one before. */
+  function moment(place: Place, botId: string, signal?: AbortSignal): Promise<Moment> {
+    const taking = place.last.then(async () => {
+      const { since: by, wrote } = place;
+      place.since = new Set(place.calls.keys());
+      place.wrote = [...place.writing];
+      const next = { trees: await take(botId, signal).catch(() => null), by, wrote };
+      place.moments.push(next);
+      return next;
+    });
+    place.last = taking;
+    return taking;
+  }
+
+  /** Which of the files that changed during a turn the bot changed itself, and which of those another did too. */
+  async function credit(botId: string, place: Place, start: Moment, net: Changed[]): Promise<{ mine: Changed[]; others: Others }> {
+    const moments = place.moments.slice(place.moments.indexOf(start));
+    if (moments.slice(1).every(({ by }) => [...by].every((id) => id === botId))) return { mine: net, others: {} };
+    const steps = moments.slice(1).flatMap(({ trees, by, wrote }, i) => (trees && moments[i]!.trees && by.size ? [{ by, wrote, pair: [moments[i]!.trees, trees] as [Trees, Trees] }] : []));
+    const changed = await compare(botId, steps.map(({ pair }) => pair));
+    const credited = new Map<string, Set<string>>();
+    steps.forEach(({ by, wrote }, i) => {
+      for (const { path } of changed[i]!) {
+        const writers = wrote.flatMap((write) => (write.path === `/workspace/${path}` ? [write.by] : []));
+        const all = credited.get(path) ?? new Set();
+        for (const id of writers.length ? writers : by) all.add(id);
+        credited.set(path, all);
       }
-      await taking;
+    });
+    const mine = net.filter(({ path }) => credited.get(path)?.has(botId));
+    const paths = (files: Changed[]) => files.map(({ path }) => path);
+    return { mine, others: { theirs: paths(net.filter((file) => !mine.includes(file))), shared: paths(mine.filter(({ path }) => credited.get(path)!.size > 1)) } };
+  }
+
+  return {
+    async during(bot, signal, work, path) {
+      const place = placeFor(bot.id);
+      if (!place.turns.has(bot.id)) place.turns.set(bot.id, moment(place, bot.id, signal));
+      await place.turns.get(bot.id);
+      const write = path ? { path, by: bot.id } : null;
+      if (write) {
+        place.writing.add(write);
+        place.wrote.push(write);
+      }
+      place.calls.set(bot.id, (place.calls.get(bot.id) ?? 0) + 1);
+      place.since.add(bot.id);
+      try {
+        return await work();
+      } finally {
+        const left = place.calls.get(bot.id)! - 1;
+        if (left) place.calls.set(bot.id, left);
+        else place.calls.delete(bot.id);
+        if (write) place.writing.delete(write);
+        // Alone, the whole turn is one step. With others about, each call is.
+        if (place.turns.size > 1) await moment(place, bot.id);
+      }
     },
     async finish(botId) {
-      const before = await started.get(botId);
-      started.delete(botId);
-      if (!before || !ops.botById(botId)) return;
-      const after = await take(botId);
-      if (!after) return;
-      const files = await compare(botId, before, after);
-      if (files.length === 0) return;
+      const place = placeFor(botId);
+      const start = await place.turns.get(botId);
+      if (!start) return;
+      const end = await moment(place, botId);
+      const [net] = start.trees && end.trees ? await compare(botId, [[start.trees, end.trees]]) : [[]];
+      const { mine: files, others } = net!.length ? await credit(botId, place, start, net!) : { mine: [], others: {} };
+      place.turns.delete(botId);
+      if (place.turns.size === 0) places.delete(placeOf(botId));
+      if (files.length === 0 || !ops.botById(botId)) return;
       const id = nid("m");
-      save.run(id, botId, JSON.stringify(before), JSON.stringify(after));
+      save.run(id, botId, JSON.stringify(start.trees), JSON.stringify(end.trees), JSON.stringify(others));
       ops.post({
         id,
         kind: "event",
@@ -174,9 +264,11 @@ export function createSnapshots(ops: Ops, db: Database, computers: Computers): S
       const [before, after] = [JSON.parse(saved.before_trees) as Trees, JSON.parse(saved.after_trees) as Trees];
       const now = await take(saved.bot_id);
       if (!now) throw new Error("The files could not be read.");
-      const files = await compare(saved.bot_id, before, after);
-      const later = new Set((await compare(saved.bot_id, after, now)).map(({ path }) => path));
-      const kept = files.filter(({ path, root }) => later.has(path) || !now[root]);
+      const { theirs = [], shared = [] } = JSON.parse(saved.others) as Others;
+      const [net, since] = await compare(saved.bot_id, [[before, after], [after, now]]);
+      const files = net!.filter(({ path }) => !theirs.includes(path));
+      const touched = new Set([...shared, ...since!.map(({ path }) => path)]);
+      const kept = files.filter(({ path, root }) => touched.has(path) || !now[root]);
       const back = files.filter((file) => !kept.includes(file));
       for (const root of new Set(back.map((file) => file.root))) {
         const paths = back.filter((file) => file.root === root).map((file) => file.inRoot);

@@ -48,7 +48,7 @@ const pathInput = z.string().min(1).max(4000).describe("Absolute, or relative to
 const desktopActions = ["screenshot", "click", "double_click", "right_click", "move", "drag", "type", "key", "scroll"] as const;
 const pageActions = ["open", "read", "click", "type", "upload", "back"] as const;
 
-export function computerTools(computers: Computers, instructions: Instructions, snapshots: Pick<Snapshots, "before">): BotTool[] {
+export function computerTools(computers: Computers, instructions: Instructions, snapshots: Pick<Snapshots, "during">): BotTool[] {
   /** Adds the project's own rules for this place, the first time a bot comes across them. */
   async function withRules(bot: Bot, result: string, path: string | null, signal: AbortSignal): Promise<string> {
     const rules = await instructions.unseen(bot, path, signal).catch(() => "");
@@ -93,8 +93,8 @@ export function computerTools(computers: Computers, instructions: Instructions, 
       },
       view: ({ command, description }) => ({ name: "shell", summary: oneLine(description || command), input: command }),
       async run(bot, { command, timeout_seconds }, signal) {
-        await snapshots.before(bot, signal);
-        const output = await shellOutput(await computers.shell(bot.id, command, timeout_seconds, signal), timeout_seconds, computers, bot);
+        const result = await snapshots.during(bot, signal, () => computers.shell(bot.id, command, timeout_seconds, signal));
+        const output = await shellOutput(result, timeout_seconds, computers, bot);
         return withRules(bot, output, null, signal);
       },
     }),
@@ -138,8 +138,7 @@ export function computerTools(computers: Computers, instructions: Instructions, 
       view: ({ path, content }) => ({ name: "write_file", summary: `Wrote ${path}`, input: content }),
       async run(bot, { path, content }, signal) {
         const full = inWorkspace(path);
-        await snapshots.before(bot, signal);
-        await computers.exclusive(bot.id, full, () => writeBytes(bot, path, content, signal));
+        await computers.exclusive(bot.id, full, () => snapshots.during(bot, signal, () => writeBytes(bot, path, content, signal), full));
         return withRules(bot, `Wrote ${full}.`, full, signal);
       },
     }),
@@ -150,10 +149,9 @@ export function computerTools(computers: Computers, instructions: Instructions, 
       view: ({ path, old_text, new_text }) => ({ name: "edit_file", summary: `Edited ${path}`, input: `- ${old_text}\n+ ${new_text}` }),
       async run(bot, { path, old_text, new_text, replace_all }, signal) {
         const full = inWorkspace(path);
-        await snapshots.before(bot, signal);
         const count = await computers.exclusive(bot.id, full, async () => {
           const { text: changed, count } = replaceText((await readBytes(bot, path, signal)).toString(), old_text, new_text, replace_all);
-          await writeBytes(bot, path, changed, signal);
+          await snapshots.during(bot, signal, () => writeBytes(bot, path, changed, signal), full);
           return count;
         });
         return withRules(bot, `Replaced ${count === 1 ? "it" : `${count} places`} in ${full}.`, full, signal);
