@@ -96,8 +96,9 @@ export const projectSchema = z.object({
   brief: z.string(),
   /** A git remote or a path, when the project is code. */
   repo: z.string().nullable(),
-  /** A project linked to a folder on the owner's machine pauses while it is offline. */
+  /** A project linked to a folder on the owner's machine works there, and pauses while it is offline. */
   localFolder: z.string().nullable(),
+  localMachine: z.object({ id: z.string(), name: z.string() }).nullable(),
   localOffline: z.boolean(),
   status: z.enum(projectStatuses),
   paused: z.boolean(),

@@ -7,3 +7,4 @@ dist/
 .env.*
 data/
 infra/sandbox/viewer/
+release/

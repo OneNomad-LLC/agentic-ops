@@ -4,6 +4,7 @@ import { btnCls } from "../components/common/ui";
 import { authClient, loadSetup, type Setup } from "./client";
 import { AuthCard } from "./AuthCard";
 import { CreateOwner } from "./CreateOwner";
+import { DesktopApproval, takeChallenge } from "./DesktopApproval";
 import { SignIn } from "./SignIn";
 
 function useSetup() {
@@ -27,12 +28,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [sessionLoaded, setSessionLoaded] = useState(false);
   if (!sessionLoaded && !session.isPending) setSessionLoaded(true);
 
+  const [challenge, setChallenge] = useState(takeChallenge);
   const signedIn = Boolean(session.data);
   useEffect(() => {
     if (signedIn) ownerCreated();
   }, [signedIn]);
 
-  if (signedIn) return children;
+  if (signedIn) return challenge ? <DesktopApproval challenge={challenge} onDone={() => setChallenge(null)} /> : children;
 
   if (failed || (sessionLoaded && session.error && session.error.status !== 401)) {
     return (

@@ -182,7 +182,7 @@ export function createMockBackend(): OpsBackend {
     if (snap.workspace.stopped) return "Everything is stopped. This will be picked up when you resume.";
     if (bot.paused) return "This is paused. It will pick this up when you resume it.";
     if (project?.paused) return "This project is paused. It will pick this up when you resume it.";
-    if (project?.localOffline) return "Your machine is offline. This waits until it is back.";
+    if (project?.localOffline) return `${project.localMachine?.name ?? "Your computer"} is offline. This waits until it is back.`;
     return null;
   }
 
@@ -856,7 +856,8 @@ export function createMockBackend(): OpsBackend {
       color: colorAt(snap.projects.length * 3),
       brief: input.brief?.trim() ?? "",
       repo,
-      localFolder: repo && /^[~/]/.test(repo) ? repo : null,
+      localFolder: null,
+      localMachine: null,
       localOffline: false,
       status: "active",
       paused: false,
@@ -1086,6 +1087,11 @@ export function createMockBackend(): OpsBackend {
           thaw(bots());
         }
       }
+    },
+
+    unlinkFolder(projectId) {
+      const project = projectById(projectId);
+      if (project) emit({ type: "project_upsert", project: { ...project, localFolder: null, localMachine: null, localOffline: false } });
     },
 
     addProjectSecret(projectId, service, label) {

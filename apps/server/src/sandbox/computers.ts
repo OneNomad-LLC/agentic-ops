@@ -2,9 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
 import { finished } from "node:stream/promises";
-import type { Bot, Snapshot } from "@agentic-ops/shared";
+import type { Bot, Project, Snapshot } from "@agentic-ops/shared";
 import type { Store } from "../types";
-import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "./driver";
+import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "@agentic-ops/sandbox";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Kept from each end of a long output, so one command cannot fill the server's memory. */
@@ -41,8 +41,8 @@ export interface Computers {
   runIn(folder: Folder, argv: string[], options?: CommandOptions): Promise<CommandResult>;
   /** Runs a shell command there, and stops it when the signal fires. */
   shell(botId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
-  /** Folder on this server that the bot sees as /workspace. */
-  workspaceOf(botId: string): string;
+  /** Folder on this server that the bot sees as /workspace, or null when it is on the owner's machine. */
+  workspaceOf(botId: string): string | null;
   /** Freezes every sandbox in which nothing may run right now, and wakes the others that were frozen. */
   settle(): Promise<void>;
   /** The owner has taken over a bot's screen. Call the result when they give it back. */
@@ -75,7 +75,7 @@ function collect() {
 }
 
 /** Decides which sandbox a bot works in and gives each chat its own screen there. */
-export function createComputers(store: Store, driver: SandboxDriver, dataDir: string): Computers {
+export function createComputers(store: Store, driver: SandboxDriver, dataDir: string, driverFor: (project: Project | undefined) => SandboxDriver | null = () => null): Computers {
   // Two installs on one machine must not share computers.
   const install = createHash("sha256").update(dataDir).digest("hex").slice(0, 6);
   const drivers = new Map<string, number>();
@@ -99,11 +99,20 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
 
   const specOf = (key: string): SandboxSpec => ({ name: `ops-${install}-${key}`, workspace: join(dataDir, "workspaces", key) });
 
+  const projectOf = (key: string) => store.snapshot().projects.find((project) => project.id === key);
+
+  /** Which computer a sandbox is on, and what it is called there. */
+  function placeOf(key: string): { driver: SandboxDriver; spec: SandboxSpec } {
+    const remote = driverFor(projectOf(key));
+    return remote ? { driver: remote, spec: { name: key, workspace: "" } } : { driver, spec: specOf(key) };
+  }
+
   /** Why nothing may run in a sandbox now, or null when something may. */
   function restReason(snap: Snapshot, key: string): string | null {
     if (snap.workspace.stopped) return "Everything is stopped. Resume it to use this computer.";
     const project = snap.projects.find((p) => p.id === key);
     if (project?.paused) return "This project is paused. Resume it to use its computer.";
+    if (project?.localOffline) return `${project.localMachine?.name ?? "Your computer"} is offline. This project works there.`;
     if (project?.status === "archived") return "This project is archived. Reopen it to use its computer.";
     const agent = snap.bots.find((b) => b.id === key);
     if (agent?.paused) return `${agent.name} is paused. Resume it to use its computer.`;
@@ -111,16 +120,16 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     return null;
   }
 
-  async function ready(key: string): Promise<string> {
+  async function ready(key: string) {
     const reason = restReason(store.snapshot(), key);
     if (reason) throw new SandboxError(reason);
-    const spec = specOf(key);
+    const { driver, spec } = placeOf(key);
     await driver.ensure(spec);
-    return spec.name;
+    return { driver, name: spec.name };
   }
 
   async function exec(key: string, argv: string[], { input, output, outputLimit = Infinity, signal, ...options }: CommandOptions = {}): Promise<CommandResult> {
-    const name = await ready(key);
+    const { driver, name } = await ready(key);
     signal?.throwIfAborted();
     const child = driver.spawn(name, argv, options);
     const stdout = collect();
@@ -159,10 +168,10 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     exec(keyOf(findBot(botId)), argv, { ...options, env: { OPS_SCREEN: botId, ...options.env } });
 
   async function screenPort(botId: string) {
-    const name = await ready(keyOf(findBot(botId)));
+    const { driver, name } = await ready(keyOf(findBot(botId)));
     const port = Number((await driver.run(name, ["ops-screen", "up", botId])).toString());
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("The screen did not start.");
-    return { name, port };
+    return { driver, name, port };
   }
 
   return {
@@ -173,7 +182,7 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
       return exec(key, argv, options);
     },
     async openScreen(botId) {
-      const { name, port } = await screenPort(botId);
+      const { driver, name, port } = await screenPort(botId);
       return driver.connect(name, port);
     },
     async startScreen(botId) {
@@ -182,8 +191,8 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     async shell(botId, command, seconds, signal) {
       const key = randomUUID();
       // Killing docker exec leaves the command running, so it is stopped from inside.
-      const { name } = specOf(keyOf(findBot(botId)));
-      const stop = () => void driver.run(name, ["ops-exec", "stop", key]).catch(() => {});
+      const { driver, spec } = placeOf(keyOf(findBot(botId)));
+      const stop = () => void driver.run(spec.name, ["ops-exec", "stop", key]).catch(() => {});
       signal?.addEventListener("abort", stop, { once: true });
       try {
         return await run(botId, ["ops-exec", "run", key, String(seconds), command], { cwd: "/workspace", signal });
@@ -191,13 +200,19 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
         signal?.removeEventListener("abort", stop);
       }
     },
-    workspaceOf: (botId) => specOf(keyOf(findBot(botId))).workspace,
+    workspaceOf: (botId) => placeOf(keyOf(findBot(botId))).spec.workspace || null,
     async settle() {
       const prefix = `ops-${install}-`;
       const snap = store.snapshot();
+      const here = (await driver.list(prefix)).map(({ name, status }) => ({ driver, name, status, key: name.slice(prefix.length), here: true }));
+      const linked = snap.projects.filter((project) => project.localMachine && !project.localOffline);
+      const there = await Promise.all(
+        [...new Set(linked.map(driverFor))].map(async (remote) => (remote ? (await remote.list("")).map(({ name, status }) => ({ driver: remote, name, status, key: name, here: false })) : [])),
+      );
       await Promise.all(
-        (await driver.list(prefix)).map(async ({ name, status }) => {
-          const rest = restReason(snap, name.slice(prefix.length));
+        [...here, ...there.flat()].map(async ({ driver, name, status, key, here }) => {
+          const rest = restReason(snap, key);
+          if (here && projectOf(key)?.localMachine) return status === "exited" ? undefined : driver.stop(name);
           if (rest && status === "running") await driver.pause(name);
           if (!rest && status === "paused") await driver.resume(name);
         }),

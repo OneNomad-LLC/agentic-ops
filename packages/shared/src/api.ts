@@ -97,6 +97,8 @@ export interface OpsBackend {
 
   createProject(input: CreateProjectInput): Created;
   updateProject(projectId: string, patch: ProjectPatch): void;
+  /** Goes back to the folder on the server. The linked folder is left as it is. */
+  unlinkFolder(projectId: string): void;
   addProjectSecret(projectId: string, service: string, label: string): void;
   removeProjectSecret(projectId: string, secretId: string): void;
 

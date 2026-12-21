@@ -134,7 +134,7 @@ test("a private repository goes in and a branch comes out without the token reac
   const remote = { url: `file://${join(folder, "origin.git")}`, authorization: `Basic ${TOKEN}` };
   const { signal } = new AbortController();
   assert.match(await pull(server.computers, bot(chat.id), remote, "site", signal), /Cloned into site, on main/);
-  const copy = join(server.computers.workspaceOf(chat.id), "site");
+  const copy = join(server.computers.workspaceOf(chat.id)!, "site");
   assert.equal(readFileSync(join(copy, "a.txt"), "utf8"), "one\n");
   assert.ok(!readFileSync(join(copy, ".git/config"), "utf8").includes(TOKEN));
 

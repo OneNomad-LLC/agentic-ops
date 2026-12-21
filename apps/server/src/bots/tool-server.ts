@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Bot } from "@agentic-ops/shared";
 import { Hono } from "hono";
-import { SandboxError } from "../sandbox/driver";
+import { SandboxError } from "@agentic-ops/sandbox";
 import { ToolError, type BotTool } from "./tools/tool";
 
 interface Pass {

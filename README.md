@@ -12,6 +12,9 @@ for your approval.
 - `apps/web`: the UI. React 19, Vite, Tailwind v4, Radix, TanStack Query, Zustand
 - `apps/server`: the server. Node, Hono, SQLite, better-auth, and the driver
   that runs the sandboxes
+- `apps/desktop`: the app for macOS, Windows and Linux. Electron, showing the
+  server's own pages, and letting projects work in a folder on that computer
+- `packages/sandbox`: runs sandboxes in Docker, here or on another computer
 - `packages/shared`: the contract. Zod schemas, the event stream, the reducer,
   the backend interface and the socket frames
 - `packages/mock`: sample data and a scripted backend, so the UI runs with no
@@ -45,6 +48,19 @@ To offer sign-in with Google, GitHub or Apple, put `GOOGLE_CLIENT_ID` and
 `/etc/agentic-ops.env`. The return address to register with them is
 `https://<name>/api/auth/callback/<google, github or apple>`. Then run
 `systemctl restart agentic-ops`.
+
+## The desktop app
+
+It shows the same interface, stays in the menu bar and gives notifications. In
+it, a project can be linked to a folder on your own computer: its bots then work
+there, in a Linux computer that Docker runs, which sees the linked folder and
+nothing else of yours. Work pauses while your computer is away. Bots can also
+use a model server that runs on your computer.
+
+```sh
+pnpm --filter @agentic-ops/desktop start      # run it from here
+pnpm --filter @agentic-ops/desktop dist       # packages for this system
+```
 
 ## Develop
 

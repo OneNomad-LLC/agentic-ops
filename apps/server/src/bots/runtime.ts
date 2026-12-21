@@ -152,7 +152,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
 
   /** What keeps this bot from running on a model now, or null. */
   function obstacle(bot: Bot, ref: string, access: Access | null): string | null {
-    if (!access) return `Waiting for a model: ${ref} is not connected`;
+    if (!access) return `Waiting for a model: ${ref} is not connected, or its computer is offline`;
     if (access.source === "plan" && signedOut) return "Waiting for you to sign in to Claude";
     const name = access.source === "plan" ? "Claude plan" : (ops.snap().aiProviders.find((entry) => entry.id === access.source)?.label ?? access.source);
     const family = [...limits.keys()].find((key) => key.startsWith("plan:") && access.source === "plan" && ref.includes(key.slice(5)) && isLimited(key));
@@ -263,7 +263,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     } finally {
       log.close();
       pass.revoke();
-      if (bot.kind !== "director") await recordFiles(ops, bot, computers.workspaceOf(bot.id), since).catch((error) => console.error("Could not list files:", error));
+      if (bot.kind !== "director") await recordFiles(ops, bot, computers, since).catch((error) => console.error("Could not list files:", error));
     }
   }
 

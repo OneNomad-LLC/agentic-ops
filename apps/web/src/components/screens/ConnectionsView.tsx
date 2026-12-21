@@ -18,6 +18,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { activeAgents } from "../../lib/bots";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
+import { desktop } from "../../lib/desktop";
 import { send } from "../../lib/server";
 import { backend, BACKEND_MODE } from "../../state/backend";
 import { Modal } from "../common/Modal";
@@ -53,11 +54,21 @@ const accountTarget = (kind: ConnectionKind, replace?: Connection): Target | nul
 function DetailsForm({ target: { form, path, body }, onDone }: { target: Target; onDone: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const { busy, error, run } = useAction();
-  const submit = () => void run(() => send(path, { ...body, fields: values }), onDone);
+  // In the desktop app, localhost is the computer it runs on. The server gets there through the app.
+  const here = desktop && body.kind === "server" && path === "/api/models" ? desktop : null;
+  async function connect() {
+    const url = here && URL.canParse(values.url ?? "") ? new URL(values.url ?? "") : null;
+    if (!here || !url || !["localhost", "127.0.0.1"].includes(url.hostname)) return send(path, { ...body, fields: values });
+    const { machine, error } = await here.shareModel(Number(url.port) || 80);
+    if (!machine) return { error: { message: error ?? "Your computer was not shared, so nothing was connected." } };
+    return send(path, { ...body, fields: { ...values, machine } });
+  }
+  const submit = () => void run(connect, onDone);
   return (
     <Form onSubmit={submit} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
         {form.help}{" "}
+        {here && "For one on this computer, use its localhost address, such as http://localhost:11434. "}
         {form.link && (
           <a href={form.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
             Open that page <ExternalLink className="h-3 w-3" />

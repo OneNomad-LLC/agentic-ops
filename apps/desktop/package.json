@@ -1,0 +1,28 @@
+{
+  "name": "@agentic-ops/desktop",
+  "productName": "Agentic Ops",
+  "version": "0.1.0",
+  "desktopName": "agentic-ops.desktop",
+  "homepage": "https://onenomad.dev",
+  "private": true,
+  "description": "Agentic Ops on your own computer",
+  "author": "OneNomad",
+  "license": "Apache-2.0",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "start": "node build.mjs && electron .",
+    "typecheck": "tsc --noEmit",
+    "pack:dir": "node build.mjs && electron-builder --dir",
+    "dist": "node build.mjs && electron-builder"
+  },
+  "devDependencies": {
+    "@agentic-ops/sandbox": "workspace:*",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "ws": "^8.23.4"
+  }
+}

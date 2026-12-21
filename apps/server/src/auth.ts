@@ -6,6 +6,7 @@ import { twoFactor } from "better-auth/plugins";
 import type { MiddlewareHandler } from "hono";
 import { config } from "./config";
 import { db } from "./db";
+import { desktopSignIn } from "./desktop-sign-in";
 import { FIRST_OWNER, forgetSetupCode, prepareSetupCode, setupCodeFits } from "./setup-code";
 
 const APP_NAME = "Agentic Ops";
@@ -37,6 +38,7 @@ const options = {
   databaseHooks: { user: { create: { before: allowOnlyTheOwner, after: async () => forgetSetupCode() } } },
   plugins: [
     twoFactor({ issuer: APP_NAME }),
+    desktopSignIn(),
     passkey({ rpID: new URL(config.publicUrl).hostname, rpName: APP_NAME, origin: config.publicUrl }),
   ],
 } satisfies BetterAuthOptions;

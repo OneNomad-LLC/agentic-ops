@@ -12,6 +12,7 @@ import { createCrossings, type Crossings } from "./crossings";
 import { createDirector } from "./director";
 import { createEngine } from "./engine";
 import { startKeeper } from "./keeper";
+import type { Machines } from "./machines";
 import { createNotices } from "./notices";
 import type { Ops } from "./ops";
 import type { Computers } from "./sandbox/computers";
@@ -31,7 +32,7 @@ export interface Work {
 }
 
 /** Everything that does work, joined up and running: bots, cards, the Director and the clock. */
-export async function createWork(store: Store, ops: Ops, db: Database, computers: Computers, vault: Vault, readPlan = readClaudePlan): Promise<Work> {
+export async function createWork(store: Store, ops: Ops, db: Database, computers: Computers, vault: Vault, machines: Machines, readPlan = readClaudePlan): Promise<Work> {
   const cards = createCards(ops, db);
   const accounts = createAccounts(ops, vault);
   const connections = { ops, cards, vault, accounts, computers };
@@ -40,7 +41,7 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     if (bot.kind === "director") return directorTools(ops, cards, runtime);
     return [...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
-  const providers = createProviders(ops, vault);
+  const providers = createProviders(ops, vault, machines);
   const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
   const runtime = await createClaudeRuntime(ops, db, computers, providers, usage, tools);
   crossings = createCrossings(ops, db, cards, runtime);
@@ -56,7 +57,8 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     runtime.deliver,
   );
   const director = createDirector(ops, db, runtime);
-  const engine = createEngine(store, ops, cards, runtime, director, vault);
+  const engine = createEngine(store, ops, cards, runtime, director, vault, machines);
+  machines.begin(runtime);
   runtime.begin();
   void usage.refresh();
   director.reschedule();

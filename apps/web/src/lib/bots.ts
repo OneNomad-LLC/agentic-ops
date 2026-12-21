@@ -75,7 +75,7 @@ export function projectRollup(snap: Snapshot, project: Project): ProjectRollup {
   let line: string;
   if (project.status !== "active") line = project.status === "parked" ? "Parked" : "Archived";
   else if (project.paused) line = "Paused";
-  else if (project.localOffline) line = "Your machine is offline";
+  else if (project.localOffline) line = `${project.localMachine?.name ?? "Your computer"} is offline`;
   else {
     const busy = running.filter((b) => b.state === "working" || b.state === "thinking").length;
     const blocked = running.filter((b) => b.state === "blocked").length;

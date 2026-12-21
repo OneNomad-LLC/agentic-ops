@@ -1,0 +1,2 @@
+# These run inside Linux, whatever the machine they were checked out on.
+infra/** text eol=lf

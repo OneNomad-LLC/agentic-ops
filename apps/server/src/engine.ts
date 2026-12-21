@@ -3,39 +3,20 @@ import {
   type Bot,
   type OpsBackend,
 } from "@agentic-ops/shared";
+import { createFreezer } from "./freeze";
 import { DIRECTOR_ID } from "./initial";
+import type { Machines } from "./machines";
 import { nid, nowIso, type Ops } from "./ops";
 import type { Cards } from "./cards";
 import type { Director } from "./director";
 import type { Runtime, Store } from "./types";
 import type { Vault } from "./vault";
 
-const FREEZE_LABELS = ["Paused", "Stopped", "Archived"];
-
-export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault): OpsBackend {
+export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault, machines: Machines): OpsBackend {
   const { snap, emit, botById, projectById, directorName, family } = ops;
   const { setState, touch, record, post, eventMessage, showCard, ruleScope, settleThread, holdReason } = ops;
 
-  function freeze(bots: Bot[], label: string) {
-    runtime.freeze(bots.map((b) => b.id));
-    for (const { id } of bots) {
-      const bot = botById(id);
-      if (!bot || (bot.state !== "thinking" && bot.state !== "working")) continue;
-      settleThread(id);
-      setState(id, "idle", label);
-    }
-  }
-
-  function thaw(bots: Bot[]) {
-    const free = bots.flatMap(({ id }) => {
-      const bot = botById(id);
-      return bot && !holdReason(bot) ? [bot] : [];
-    });
-    for (const bot of free) {
-      if (bot.state === "idle" && FREEZE_LABELS.includes(bot.currentAction ?? "")) setState(bot.id, "idle", null);
-    }
-    runtime.thaw();
-  }
+  const { freeze, thaw } = createFreezer(ops, runtime);
 
   /** The owner's words in a thread: queue them or run them. */
   function deliver(bot: Bot, text: string) {
@@ -113,6 +94,8 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         else if (project.status === "archived") thaw(bots());
       }
     },
+
+    unlinkFolder: machines.unlink,
 
     addProjectSecret() {
       throw new Error("A secret comes in through its own route, with its value.");

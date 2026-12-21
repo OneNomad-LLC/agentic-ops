@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { requireOwner } from "./auth";
 import type { Ops } from "./ops";
 import type { Computers, Folder } from "./sandbox/computers";
-import { SandboxError } from "./sandbox/driver";
+import { SandboxError } from "@agentic-ops/sandbox";
 
 const MAX_UPLOAD = 100 * 1024 * 1024;
 

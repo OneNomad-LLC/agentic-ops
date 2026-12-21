@@ -3,6 +3,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { Bot, FileEntry } from "@agentic-ops/shared";
 import type { Ops } from "../ops";
+import type { Computers } from "../sandbox/computers";
 
 const SKIP = new Set(["node_modules", "dist", "build", "target", "vendor", "__pycache__"]);
 const MAX_LISTED = 500;
@@ -15,7 +16,7 @@ interface Found {
 }
 
 /** Links are never followed, because a bot could point one at the server's own files. */
-async function list(root: string): Promise<Found[]> {
+async function listHere(root: string): Promise<Found[]> {
   const found: Found[] = [];
   const folders = [root];
   let visited = 0;
@@ -30,17 +31,34 @@ async function list(root: string): Promise<Found[]> {
       if (info) found.push({ path: relative(root, path), size: info.size, changedAt: info.mtime });
     }
   }
-  return found.sort((a, b) => b.changedAt.getTime() - a.changedAt.getTime()).slice(0, MAX_LISTED);
+  return found;
+}
+
+/** The same for a folder on the owner's machine, listed by a program in the sandbox there. */
+async function listThere(computers: Computers, botId: string): Promise<Found[]> {
+  const skipped = [...SKIP].flatMap((name) => ["-o", "-name", name]);
+  const find = ["find", ".", "-mindepth", "1", "(", "-name", ".*", ...skipped, ")", "-prune", "-o", "-type", "f", "-printf", "%T@ %s %P\\0"];
+  const { stdout } = await computers.run(botId, ["bash", "-c", `"$@" 2>/dev/null | head -z -n ${MAX_VISITED}`, "find", ...find], { cwd: "/workspace" });
+  return stdout
+    .toString()
+    .split("\0")
+    .flatMap((line) => {
+      const [, changed, size, path] = /^([\d.]+) (\d+) (.+)$/s.exec(line) ?? [];
+      return path ? [{ path, size: Number(size), changedAt: new Date(Number(changed) * 1000) }] : [];
+    });
 }
 
 /** Brings the file list of the bot's folder up to date after a turn that began at `since`. */
-export async function recordFiles(ops: Ops, bot: Bot, workspace: string, since: Date) {
+export async function recordFiles(ops: Ops, bot: Bot, computers: Computers, since: Date) {
+  const workspace = computers.workspaceOf(bot.id);
+  const found = workspace === null ? await listThere(computers, bot.id) : await listHere(workspace);
+  const newest = found.sort((a, b) => b.changedAt.getTime() - a.changedAt.getTime()).slice(0, MAX_LISTED);
   const shelf = { projectId: bot.projectId, botId: bot.kind === "agent" ? bot.id : null };
   const known = new Map(
     ops.snap().files.filter((file) => file.projectId === shelf.projectId && file.botId === shelf.botId).map((file) => [file.path, file]),
   );
   const changed: FileEntry[] = [];
-  for (const { path, size, changedAt } of await list(workspace)) {
+  for (const { path, size, changedAt } of newest) {
     const before = known.get(path);
     known.delete(path);
     const updatedAt = changedAt.toISOString();

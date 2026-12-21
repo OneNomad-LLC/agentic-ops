@@ -7,7 +7,7 @@ ARG KASM_VERSION=1.5.2
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git jq less locales openssh-client procps python3 python3-pip python3-venv python3-websocket build-essential ripgrep socat unzip util-linux \
+      bash ca-certificates curl git iptables jq less locales openssh-client procps python3 python3-pip python3-venv python3-websocket build-essential ripgrep socat unzip util-linux \
       dbus-x11 fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
       chromium scrot xdotool xclip x11-utils xterm \
       xfce4-panel xfce4-session xfce4-settings xfce4-terminal xfdesktop4 xfwm4 thunar mousepad \
@@ -35,7 +35,9 @@ COPY files/browser.desktop /usr/share/applications/browser.desktop
 COPY --chmod=755 files/ops-screen files/ops-exec files/ops-page files/browser /usr/local/bin/
 RUN rm -f /usr/share/applications/chromium.desktop
 
-RUN useradd --create-home --uid 1000 --shell /bin/bash agent \
+# The desktop app passes the number of the person who runs it, so that files in a linked folder stay theirs.
+ARG AGENT_UID=1000
+RUN useradd --create-home --uid "$AGENT_UID" --shell /bin/bash agent \
  && mkdir -p /workspace && chown agent:agent /workspace
 
 # Global npm installs go to the bot's home, which it can write to and which persists.

@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlanStatus } from "@agentic-ops/shared";
-import type { SandboxDriver } from "../src/sandbox/driver";
+import type { SandboxDriver } from "@agentic-ops/sandbox";
 import { startModel, type Reply, type Request } from "./model";
 
 /** Runs commands in a folder on this machine instead of a container. */
@@ -49,6 +49,7 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
   const { db } = await import("../src/db");
   const { openStore } = await import("../src/store");
   const { emptySnapshot } = await import("../src/initial");
+  const { createMachines } = await import("../src/machines");
   const { createOps } = await import("../src/ops");
   const { createComputers } = await import("../src/sandbox/computers");
   const { openVault } = await import("../src/vault");
@@ -57,9 +58,10 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
   const driver = localDriver();
   const store = openStore(db, emptySnapshot);
   const ops = createOps(store);
-  const computers = createComputers(store, driver, dataDir);
+  const machines = createMachines(ops);
+  const computers = createComputers(store, driver, dataDir, machines.driverFor);
   const vault = openVault(db, dataDir);
-  let work = await createWork(store, ops, db, computers, vault, readPlan);
+  let work = await createWork(store, ops, db, computers, vault, machines, readPlan);
 
   return {
     dataDir,
@@ -71,6 +73,7 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
       return work.backups;
     },
     computers,
+    machines,
     vault,
     get providers() {
       return work.providers;
@@ -96,7 +99,7 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     },
     async restart() {
       await work.close();
-      work = await createWork(store, ops, db, computers, vault, readPlan);
+      work = await createWork(store, ops, db, computers, vault, machines, readPlan);
     },
     async close() {
       await work.close();

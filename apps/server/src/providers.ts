@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { AI_PROVIDER_FORMS, PLAN_MODELS, type AiProvider, type AiProviderKind } from "@agentic-ops/shared";
 import { claudeEnv } from "./claude";
 import { config } from "./config";
+import type { Machines } from "./machines";
 import { nowIso, type Ops } from "./ops";
 import type { Fields, Vault } from "./vault";
 
@@ -52,7 +53,7 @@ async function ask(url: string, headers: Record<string, string>, body?: unknown)
   return JSON.parse(text);
 }
 
-export function createProviders(ops: Ops, vault: Vault): Providers {
+export function createProviders(ops: Ops, vault: Vault, machines: Machines): Providers {
   /**
    * Bots on a key run from a folder of their own, so the plan's login can never be sent to another company. The two
    * share their saved conversations, which lets a chat move from one to the other.
@@ -100,6 +101,13 @@ export function createProviders(ops: Ops, vault: Vault): Providers {
     return { models, prices: Object.fromEntries(models.map((model) => [model, price])) };
   }
 
+  /** Where a model on one of the owner's computers is, once the way there is open. */
+  const portOf = (url: URL) => Number(url.port) || (url.protocol === "https:" ? 443 : 80);
+  for (const { id } of ops.snap().aiProviders) {
+    const saved = vault.get(`ai_${id}`);
+    if (saved?.machine && saved.url) machines.relays.open(saved.machine, portOf(new URL(saved.url))).catch((error) => console.error("Could not open the way to a model:", error));
+  }
+
   return {
     async connect(kind, given) {
       const fields: Fields = {};
@@ -109,13 +117,19 @@ export function createProviders(ops: Ops, vault: Vault): Providers {
         else if (!optional) throw new Error(`${label} is missing.`);
       }
       if (kind === "server" && !URL.canParse(fields.url ?? "")) throw new Error("That address could not be read. It looks like http://192.168.1.20:11434.");
-      const { models, prices } = await check(kind, fields);
+      const machine = kind === "server" ? given.machine : undefined;
+      const there = machine ? machines.nameOf(machine) : null;
+      if (machine && !there) throw new Error("That computer is not connected.");
+      const reached = machine ? { ...fields, url: await machines.relays.open(machine, portOf(new URL(fields.url ?? ""))) } : fields;
+      const { models, prices } = await check(kind, reached).catch((error: Error) => {
+        throw machine ? new Error(`Nothing usable answered at ${fields.url} on ${there}. ${error.message}`) : error;
+      });
       const id = kind === "server" ? slug(fields.name ?? "") : kind;
       const before = ops.snap().aiProviders.find((provider) => provider.id === id);
       if (before && before.kind !== kind) throw new Error("That name is taken. Pick another.");
       const paid = kind !== "server" || Object.values(prices).some((price) => price.input > 0 || price.output > 0);
       const provider: AiProvider = { id, kind, label: fields.name ?? AI_PROVIDER_FORMS[kind].label, models, paid };
-      vault.put(`ai_${id}`, { key: fields.key ?? "", url: (fields.url ?? "").replace(/\/+$/, ""), prices: JSON.stringify(prices), at: nowIso() });
+      vault.put(`ai_${id}`, { key: fields.key ?? "", url: (fields.url ?? "").replace(/\/+$/, ""), prices: JSON.stringify(prices), at: nowIso(), ...(machine && { machine }) });
       ops.emit({ type: "ai_provider_upsert", provider });
       ops.record("safety", "You", null, null, `Connected ${provider.label} for bots to run on`);
       return provider;
@@ -136,6 +150,8 @@ export function createProviders(ops: Ops, vault: Vault): Providers {
       const model = ref.slice(at + 1);
       const saved = provider && vault.get(`ai_${provider.id}`);
       if (!provider || !saved || !provider.models.includes(model)) return null;
+      const url = saved.machine ? machines.relays.urlOf(saved.machine, portOf(new URL(saved.url ?? ""))) : (saved.url ?? "");
+      if (url === null) return null;
       const common = { source: provider.id, pay: provider.paid ? ("money" as const) : ("free" as const), model };
       const base = { ...claudeEnv, CLAUDE_CONFIG_DIR: configDir };
       if (provider.kind === "anthropic") return { ...common, env: { ...base, ANTHROPIC_API_KEY: saved.key ?? "" }, anthropic: true };
@@ -145,7 +161,7 @@ export function createProviders(ops: Ops, vault: Vault): Providers {
         price: (JSON.parse(saved.prices ?? "{}") as Record<string, Price>)[model],
         env: {
           ...base,
-          ANTHROPIC_BASE_URL: provider.kind === "openrouter" ? OPENROUTER : (saved.url ?? ""),
+          ANTHROPIC_BASE_URL: provider.kind === "openrouter" ? OPENROUTER : url,
           ANTHROPIC_AUTH_TOKEN: saved.key || "none",
           // Claude Code uses smaller models for small jobs. There is only this one here.
           ANTHROPIC_DEFAULT_OPUS_MODEL: model,

@@ -91,7 +91,7 @@ function Conversation({ snap, chat, live }: { snap: Snapshot; chat: Bot; live: B
       : project?.paused
         ? "This project is paused. Messages wait until you resume it."
         : project?.localOffline
-          ? "This project's linked machine is offline. It resumes when the machine is back."
+          ? `${project.localMachine?.name ?? "Your computer"} is offline. Work resumes when it is back.`
           : null;
 
   return (

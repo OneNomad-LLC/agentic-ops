@@ -144,7 +144,7 @@ export function computerTools(computers: Computers): BotTool[] {
         input: typed,
       }),
       async run(bot, { action, url, ref, text: typed, submit, path, offset }, signal) {
-        if (action === "open" && !/^https?:\/\//i.test(url ?? "")) throw new ToolError("open needs a url that starts with http:// or https://.");
+        if (action === "open" && !/^(https?:\/\/|file:\/\/\/workspace\/)/i.test(url ?? "")) throw new ToolError("open needs a url that starts with http://, https:// or file:///workspace/.");
         if (["click", "type", "upload"].includes(action) && !ref) throw new ToolError(`${action} needs a ref.`);
         if (action === "type" && typed === undefined) throw new ToolError("type needs text.");
         if (action === "upload" && !path) throw new ToolError("upload needs a path.");

@@ -83,7 +83,7 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
 
     const entry = (action: DirectorLogEntry["action"], reason: string) => ({ subject: subject.name, action, reason });
     if (subject.paused) return { entry: entry("skipped", "Paused by you.") };
-    if (!own && subject.localOffline) return { entry: entry("skipped", "Its linked machine is offline.") };
+    if (!own && subject.localOffline) return { entry: entry("skipped", "The computer it works on is offline.") };
     const card = snap().cards.find((c) => c.status === "pending" && (own ? c.botId === subject.id : c.projectId === subject.id));
     if (card) return { entry: entry("escalated", `"${card.title}" needs you. Left the card with you.`) };
     const waiting = bots.find((bot) => bot.state === "waiting");

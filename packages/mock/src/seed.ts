@@ -279,6 +279,7 @@ function project(id: string, name: string, color: string, brief: string, extra: 
     brief,
     repo: null,
     localFolder: null,
+    localMachine: null,
     localOffline: false,
     status: "active",
     paused: false,
@@ -310,6 +311,7 @@ const projects: Project[] = [
   }),
   project("p_tower", "Tower defense game", "#4ade80", "A playable tower defense prototype with three enemy types and a wave editor.", {
     localFolder: "~/Development/tower-defense",
+    localMachine: { id: "mc_laptop", name: "MacBook" },
     planShareLimitPct: 30,
     lastActivityAt: ago(12 * MIN),
   }),

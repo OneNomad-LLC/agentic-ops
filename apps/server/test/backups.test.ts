@@ -25,7 +25,7 @@ test("a backup comes back whole, opens only with its key and gives nothing away"
   const project = server.engine.createProject({ name: "Bakery", brief: "" });
   const chat = server.engine.startChat({ projectId: project.id, firstMessage: "Order the oven" });
   await server.until("the answer", () => server.said(chat.id).length === 2);
-  const workspace = server.computers.workspaceOf(chat.id);
+  const workspace = server.computers.workspaceOf(chat.id)!;
   mkdirSync(join(workspace, "site/node_modules/pkg"), { recursive: true });
   writeFileSync(join(workspace, "site/run.sh"), "echo hello\n");
   chmodSync(join(workspace, "site/run.sh"), 0o755);

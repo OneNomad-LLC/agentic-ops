@@ -12,6 +12,7 @@ export const CALL_METHODS = [
   "removeRule",
   "createProject",
   "updateProject",
+  "unlinkFolder",
   "addProjectSecret",
   "removeProjectSecret",
   "startChat",

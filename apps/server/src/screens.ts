@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 import { getSessionUser, onSignedOut, requireOwner, sameOrigin } from "./auth";
 import { config } from "./config";
 import type { Computers } from "./sandbox/computers";
-import { SandboxError } from "./sandbox/driver";
+import { SandboxError } from "@agentic-ops/sandbox";
 
 const LIVE_PATH = /^\/api\/screens\/([A-Za-z0-9_-]{1,64})\/live$/;
 const MAX_HEAD = 8 * 1024;
@@ -13,13 +13,13 @@ const MAX_HEAD = 8 * 1024;
 /** The sandbox's own accounts. Its screen port is not reachable from outside, so these only pick the permission. */
 const LOGIN = { watch: "watch:watch-only", drive: "drive:drive-it" };
 
-const requestHeaders = (request: IncomingMessage) => {
+export const requestHeaders = (request: IncomingMessage) => {
   const headers = new Headers();
   for (const [key, value] of Object.entries(request.headers)) if (typeof value === "string") headers.set(key, value);
   return headers;
 };
 
-const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+export const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 
 const headerValue = (head: string, name: string) => head.match(new RegExp(`^${name}:[ \\t]*([\\x21-\\x7e]+)[ \\t]*$`, "im"))?.[1];
 

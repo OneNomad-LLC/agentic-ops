@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +46,24 @@ test("a public server can only be claimed through its setup link, once", async (
   assert.equal(existsSync(join(dataDir, "setup-code")), false);
   assert.deepEqual([(await setup()).needsOwner, (await setup()).locked], [false, false]);
   assert.equal((await post("/api/auth/sign-up/email", { ...owner, email: "bob@example.com" }, cookie)).ok, false);
+});
+
+test("the desktop app signs in through the browser, with a code only it can use once", async () => {
+  const signedIn = await post("/api/auth/sign-in/email", { email: owner.email, password: owner.password });
+  const cookie = signedIn.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
+  const verifier = "a-secret-the-app-kept";
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  assert.equal((await post("/api/auth/desktop/approve", { challenge })).status, 401);
+  assert.equal((await post("/api/auth/desktop/approve", { challenge }, cookie, "https://evil.example")).status, 403);
+  const approve = async () => ((await (await post("/api/auth/desktop/approve", { challenge }, cookie)).json()) as { code: string }).code;
+  assert.equal((await post("/api/auth/desktop/claim", { code: await approve(), verifier: "someone else" })).status, 403);
+  const code = await approve();
+  const claimed = await post("/api/auth/desktop/claim", { code, verifier });
+  assert.equal(claimed.status, 200);
+  const mine = claimed.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
+  const session = (await (await fetch(`${HERE}/api/auth/get-session`, { headers: { cookie: mine } })).json()) as { user: { email: string } };
+  assert.equal(session.user.email, owner.email);
+  assert.equal((await post("/api/auth/desktop/claim", { code, verifier })).status, 403);
 });
 
 test("password guesses are slowed down", async () => {

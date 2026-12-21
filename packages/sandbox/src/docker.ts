@@ -1,10 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chown, mkdir } from "node:fs/promises";
-import { Duplex } from "node:stream";
-import type { ReadableWritablePair } from "node:stream/web";
 import { promisify } from "node:util";
-import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "./driver";
+import { connectThrough, SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "./driver";
 
 export interface DockerOptions {
   image: string;
@@ -26,9 +24,9 @@ const execFileAsync = promisify(execFile);
 
 function explain(error: unknown): Error {
   const text = String((error as { stderr?: unknown }).stderr || (error as Error).message).trim();
-  if ((error as NodeJS.ErrnoException).code === "ENOENT") return new SandboxError("Docker is not installed on the server.");
-  if (/failed to connect to the docker API|cannot connect to the docker daemon/i.test(text)) return new SandboxError("Docker is not running on the server.");
-  if (/no such image|pull access denied/i.test(text)) return new SandboxError("The sandbox image is not built yet. Run pnpm sandbox:build on the server.");
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") return new SandboxError("Docker is not installed.");
+  if (/failed to connect to the docker API|cannot connect to the docker daemon/i.test(text)) return new SandboxError("Docker is not running.");
+  if (/no such image|pull access denied/i.test(text)) return new SandboxError("The sandbox image is not built yet. Run pnpm sandbox:build.");
   return new Error(text);
 }
 
@@ -51,6 +49,18 @@ async function inspect(name: string) {
     throw error;
   }
 }
+
+/** Docker reads a mount as a line of CSV, so a comma in a folder's name needs quotes. */
+const bind = (from: string, to: string) => `type=bind,"src=${from.replaceAll('"', '""')}",dst=${to}`;
+
+/**
+ * Keeps a sandbox off this machine and its network. Under gVisor the server's own firewall does it. Otherwise the rules
+ * go inside the sandbox's network, put there by a helper, and nothing in the sandbox has the right to take them out.
+ */
+const FENCE = `set -e; PATH=/usr/sbin:/usr/bin
+iptables -A OUTPUT -o lo -j ACCEPT
+for range in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/4 240.0.0.0/4; do iptables -A OUTPUT -d $range -j DROP; done
+ip6tables -A OUTPUT -o lo -j ACCEPT && ip6tables -P OUTPUT DROP || [ ! -e /proc/net/if_inet6 ]`;
 
 async function ensureNetwork() {
   const exists = await docker("network", "ls", "-q", "-f", `name=^${NETWORK}$`);
@@ -81,8 +91,8 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
       // Emptied on every start, so screens from before a restart leave nothing behind.
       "--tmpfs", "/tmp:exec,mode=1777,size=1g",
       "--mount", `type=volume,src=${name}-home,dst=/home/agent`,
-      "--mount", `type=bind,src=${workspace},dst=/workspace`,
-      "--mount", `type=bind,src=${options.resolvConf},dst=/etc/resolv.conf,readonly`,
+      "--mount", bind(workspace, "/workspace"),
+      "--mount", `${bind(options.resolvConf, "/etc/resolv.conf")},readonly`,
     ];
   }
 
@@ -107,6 +117,14 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
       await docker("create", ...args, "--label", `${SPEC_LABEL}=${fingerprint}`, options.image);
     }
     await docker("start", spec.name);
+    if (options.runtime) return;
+    try {
+      const rights = ["--cap-drop", "ALL", "--cap-add", "NET_ADMIN", "--cap-add", "NET_RAW", "--user", "0"];
+      await docker("run", "--rm", "--network", `container:${spec.name}`, ...rights, options.image, "sh", "-c", FENCE);
+    } catch (error) {
+      await docker("kill", spec.name).catch(() => {});
+      throw error;
+    }
   }
 
   const execArgs = (name: string, argv: string[], { env = {}, cwd }: ExecOptions = {}) => [
@@ -118,6 +136,8 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
     ...argv,
   ];
 
+  const spawnIn: SandboxDriver["spawn"] = (name, argv, execOptions) => spawn("docker", execArgs(name, argv, execOptions), { stdio: "pipe" });
+
   return {
     ensure(spec) {
       const running = starting.get(spec.name) ?? start(spec).finally(() => starting.delete(spec.name));
@@ -125,19 +145,8 @@ export function createDockerDriver(options: DockerOptions): SandboxDriver {
       return running;
     },
     run: (name, argv) => docker("exec", name, ...argv),
-    spawn: (name, argv, execOptions) => spawn("docker", execArgs(name, argv, execOptions), { stdio: "pipe" }),
-    connect(name, port) {
-      const child = spawn("docker", execArgs(name, ["socat", "-", `TCP:127.0.0.1:${port},nodelay`]), {
-        stdio: ["pipe", "pipe", "ignore"],
-      });
-      // Node takes its own streams here too, which the types leave out.
-      const stream = Duplex.from({ readable: child.stdout, writable: child.stdin } as unknown as ReadableWritablePair);
-      // A dropped connection ends in "close". Without this, a caller that missed its error would stop the server.
-      stream.on("error", () => {});
-      child.once("error", (error) => stream.destroy(error));
-      stream.once("close", () => child.kill());
-      return stream;
-    },
+    spawn: spawnIn,
+    connect: (name, port) => connectThrough({ spawn: spawnIn }, name, port),
     async list(prefix) {
       const rows = (await docker("ps", "-a", "-f", `name=^${prefix}`, "--format", "{{.Names}} {{.State}}")).toString().trim();
       return rows ? rows.split("\n").map((row) => ({ name: row.split(" ")[0] ?? "", status: row.split(" ")[1] ?? "" })) : [];

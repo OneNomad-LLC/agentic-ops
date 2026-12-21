@@ -26,6 +26,7 @@ import { PROJECT_TABS, useUi, type ProjectTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { StateDot } from "../common/StateBadge";
 import { btnCls, btnPrimaryCls, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
+import { FolderSection } from "./FolderSection";
 import { AccessPanel, BudgetPanel, FilesPanel, NotesPanel, RoutineList, SecretsPanel, WorkPanel } from "../panels";
 
 const TAB_LABEL: Record<ProjectTab, string> = {
@@ -260,14 +261,7 @@ function ChatsTab({ snap, project, readOnly }: { snap: Snapshot; project: Projec
           readOnly={readOnly}
           onSave={(repo) => save({ repo: repo || null })}
         />
-        {project.localFolder && (
-          <p className="mt-2 text-[12px] text-ink-soft">
-            Local folder <span className="font-mono text-[11.5px]">{project.localFolder}</span>
-          </p>
-        )}
-        {project.localOffline && (
-          <p className="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-[12px] text-warn-ink">Your machine is offline</p>
-        )}
+        <FolderSection project={project} readOnly={readOnly} />
 
         <SectionTitle>Chats</SectionTitle>
         <Panel>

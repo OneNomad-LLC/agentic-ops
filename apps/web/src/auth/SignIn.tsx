@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Fingerprint } from "lucide-react";
+import { ExternalLink, Fingerprint } from "lucide-react";
 import { btnCls, btnPrimaryCls } from "../components/common/ui";
 import { cn } from "../lib/cn";
+import { desktop } from "../lib/desktop";
 import { authClient, redirectError, type Setup } from "./client";
 import { SocialButtons } from "./SocialButtons";
 import { AuthCard } from "./AuthCard";
@@ -28,7 +29,13 @@ export function SignIn({ setup }: { setup: Setup }) {
 
   return (
     <AuthCard title="Sign in">
-      <SocialButtons setup={setup} busy={busy} run={run} />
+      {desktop ? (
+        <button disabled={busy} onClick={() => void desktop?.signIn()} className={cn(btnCls, "mb-4 flex w-full items-center justify-center gap-1.5 py-2")}>
+          <ExternalLink className="h-3.5 w-3.5" /> Sign in with your browser
+        </button>
+      ) : (
+        <SocialButtons setup={setup} busy={busy} run={run} />
+      )}
       <Form onSubmit={signInWithPassword}>
         <Field label="Email" type="email" autoComplete="username webauthn" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -37,15 +44,17 @@ export function SignIn({ setup }: { setup: Setup }) {
           Sign in
         </button>
       </Form>
-      <div className="mt-4 space-y-2 border-t border-line pt-4">
-        <button
-          disabled={busy}
-          onClick={() => run(() => authClient.signIn.passkey())}
-          className={cn(btnCls, "flex w-full items-center justify-center gap-1.5 py-2")}
-        >
-          <Fingerprint className="h-3.5 w-3.5" /> Sign in with a passkey
-        </button>
-      </div>
+      {!desktop && (
+        <div className="mt-4 space-y-2 border-t border-line pt-4">
+          <button
+            disabled={busy}
+            onClick={() => run(() => authClient.signIn.passkey())}
+            className={cn(btnCls, "flex w-full items-center justify-center gap-1.5 py-2")}
+          >
+            <Fingerprint className="h-3.5 w-3.5" /> Sign in with a passkey
+          </button>
+        </div>
+      )}
     </AuthCard>
   );
 }

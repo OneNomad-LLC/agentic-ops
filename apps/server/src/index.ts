@@ -11,10 +11,12 @@ import { createConnectionRoutes } from "./connections/routes";
 import { db } from "./db";
 import { addFileRoutes } from "./files";
 import { emptySnapshot } from "./initial";
+import { createMachineSocket, isMachineUpgrade } from "./machine-socket";
+import { createMachines } from "./machines";
 import { createOps } from "./ops";
 import { addPages } from "./pages";
 import { createComputers } from "./sandbox/computers";
-import { createDockerDriver } from "./sandbox/docker";
+import { createDockerDriver } from "@agentic-ops/sandbox";
 import { addScreenRoutes, isScreenUpgrade, upgradeScreen } from "./screens";
 import { createSetupRoutes } from "./setup";
 import { attachSocket } from "./socket";
@@ -24,9 +26,10 @@ import { createWork } from "./work";
 
 const store = openStore(db, emptySnapshot);
 const ops = createOps(store);
-const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir);
+const machines = createMachines(ops);
+const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir, machines.driverFor);
 const vault = openVault(db, config.dataDir);
-const { engine, runtime, accounts, providers, usage, backups, close: closeWork } = await createWork(store, ops, db, computers, vault);
+const { engine, runtime, accounts, providers, usage, backups, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -46,6 +49,7 @@ addFileRoutes(app, ops, computers);
 attachSocket(app, store, engine);
 addPages(app);
 
+const machineSocket = createMachineSocket(machines);
 const wss = new WebSocketServer({ noServer: true });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host, websocket: { server: wss } }, ({ port }) =>
   console.log(`Listening on port ${port}`),
@@ -55,7 +59,8 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 const upgradeHono = server.listeners("upgrade")[0] as (...args: unknown[]) => void;
 server.removeAllListeners("upgrade");
 server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-  if (isScreenUpgrade(request)) void upgradeScreen(computers, request, socket, head);
+  if (isMachineUpgrade(request)) void machineSocket.upgrade(request, socket, head);
+  else if (isScreenUpgrade(request)) void upgradeScreen(computers, request, socket, head);
   else upgradeHono.call(server, request, socket, head);
 });
 
@@ -64,6 +69,7 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   claude.close();
+  machineSocket.close();
   await closeWork();
   for (const client of wss.clients) client.terminate();
   server.close();
