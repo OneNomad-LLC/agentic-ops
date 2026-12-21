@@ -1,0 +1,7 @@
+#!/bin/bash
+# Chromium can only draw on one display per profile, so each screen has its own.
+profile=$HOME/.browser/${OPS_SCREEN:-default}
+flags=(--user-data-dir="$profile" --no-first-run --password-store=basic --disable-gpu --start-maximized)
+# Chromium's own sandbox needs user namespaces, which plain Docker blocks and gVisor allows.
+unshare -U true 2>/dev/null || flags+=(--no-sandbox --test-type)
+exec /usr/bin/chromium "${flags[@]}" "$@"

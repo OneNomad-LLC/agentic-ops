@@ -1,0 +1,76 @@
+#!/bin/bash
+# One X display, desktop and VNC port per chat.
+#   ops-screen up <id>     start it if needed, print its port
+#   ops-screen down <id>
+#   ops-screen shot <id>   JPEG on stdout
+set -euo pipefail
+
+root=/tmp/ops-screens
+base_port=7000
+size=1280x800
+
+action=${1:?action}
+id=${2:?screen id}
+[[ $id =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "bad screen id" >&2; exit 2; }
+dir=$root/$id
+
+display() { cat "$dir/display" 2>/dev/null; }
+alive() { [[ -f $dir/pid ]] && kill -0 "$(cat "$dir/pid")" 2>/dev/null; }
+
+free_display() {
+  local n=1
+  while [[ -e /tmp/.X11-unix/X$n ]] || (exec 3<>"/dev/tcp/127.0.0.1/$((base_port + n))") 2>/dev/null; do n=$((n + 1)); done
+  echo "$n"
+}
+
+passwords() {
+  local file=$root/passwd
+  [[ -f $file ]] && return
+  printf 'watch-only\nwatch-only\n' | kasmvncpasswd -u watch -r "$file" >/dev/null
+  printf 'drive-it\ndrive-it\n' | kasmvncpasswd -u drive -r -w "$file" >/dev/null
+}
+
+up() {
+  exec 9>"$root/lock"
+  flock 9
+  if ! alive; then
+    down
+    mkdir -p "$dir/run" && chmod 700 "$dir/run"
+    passwords
+    local n
+    n=$(free_display)
+    # The port listens inside the sandbox only. The server reaches it and decides who may watch or drive.
+    setsid Xvnc ":$n" -geometry "$size" -depth 24 -ac \
+      -websocketPort "$((base_port + n))" -interface 127.0.0.1 -publicIP 127.0.0.1 -sslOnly 0 \
+      -KasmPasswordFile "$root/passwd" -SecurityTypes None -AcceptSetDesktopSize 0 \
+      -FrameRate 30 -RectThreads 2 -AlwaysShared 1 \
+      >"$dir/xvnc.log" 2>&1 9>&- </dev/null &
+    echo $! >"$dir/pid"
+    echo "$n" >"$dir/display"
+    for _ in $(seq 100); do
+      [[ -e /tmp/.X11-unix/X$n ]] && (exec 3<>"/dev/tcp/127.0.0.1/$((base_port + n))") 2>/dev/null && break
+      alive || { tail -5 "$dir/xvnc.log" >&2; exit 1; }
+      sleep 0.1
+    done
+    DISPLAY=:$n OPS_SCREEN=$id XDG_RUNTIME_DIR=$dir/run \
+      setsid dbus-run-session -- xfce4-session >"$dir/desktop.log" 2>&1 9>&- </dev/null &
+    echo $! >"$dir/desktop"
+  fi
+  echo $((base_port + $(display)))
+}
+
+down() {
+  local file
+  for file in desktop pid; do
+    [[ -f $dir/$file ]] && kill -- "-$(cat "$dir/$file")" 2>/dev/null || true
+  done
+  rm -rf "$dir"
+}
+
+mkdir -p "$root"
+case $action in
+  up) up ;;
+  down) down ;;
+  shot) DISPLAY=:$(display) scrot --silent --pointer --quality 70 --format jpg - ;;
+  *) echo "unknown action" >&2; exit 2 ;;
+esac
