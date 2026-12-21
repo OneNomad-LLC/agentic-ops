@@ -5,8 +5,8 @@
 #   infra/server/install.sh                   as it was set up before, or else only on this machine, for an SSH tunnel
 set -euo pipefail
 
-# The Claude Code this version was tested with.
-CLAUDE_VERSION=2.1.352
+# The Claude Code this version was tested with. The app fetches newer ones itself, because new models come with them.
+CLAUDE_VERSION=2.1.354
 # How this ends if the app was installed and does not run. agentic-ops reads it.
 DID_NOT_START=3
 
@@ -58,7 +58,7 @@ Wants=network-online.target docker.service
 User=1000
 SupplementaryGroups=docker
 WorkingDirectory=$repo/apps/server
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$port DATA_DIR=$data UPDATE_DIR=$updates SANDBOX_RUNTIME=runsc HOME=$data DISABLE_AUTOUPDATER=1
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$port DATA_DIR=$data UPDATE_DIR=$updates KEEP_CLAUDE_CURRENT=1 SANDBOX_RUNTIME=runsc HOME=$data DISABLE_AUTOUPDATER=1
 EnvironmentFile=$settings
 ExecStart=/usr/bin/node --import tsx src/index.ts
 Restart=always

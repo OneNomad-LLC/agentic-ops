@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { PlanStatus } from "@agentic-ops/shared";
 import { startServer } from "./harness";
-import { startModel, type Reply, type Request } from "./model";
+import { startModel, type Reply, type Request } from "../src/stand-in";
 
 let answer: (request: Request) => Reply | Promise<Reply> = () => ({ text: "Done." });
 let server: Awaited<ReturnType<typeof startServer>>;

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { startServer } from "./harness";
-import type { Reply } from "./model";
+import type { Reply } from "../src/stand-in";
 
 interface Asked {
   model: string;

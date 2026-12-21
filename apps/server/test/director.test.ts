@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { startServer } from "./harness";
-import type { Reply, Request } from "./model";
+import type { Reply, Request } from "../src/stand-in";
 
 const DIRECTOR = "b_director";
 let answer: (request: Request) => Reply | Promise<Reply>;

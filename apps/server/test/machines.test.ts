@@ -12,7 +12,7 @@ import { WebSocketServer } from "ws";
 import { startMachine, type Folder } from "../../desktop/src/machine";
 import { unsafe } from "../../desktop/src/unsafe";
 import { startServer } from "./harness";
-import { startModel, type Reply, type Request } from "./model";
+import { startModel, type Reply, type Request } from "../src/stand-in";
 
 const image = "agentic-ops-sandbox";
 const docker = (...args: string[]) => execFileSync("docker", args, { encoding: "utf8", stdio: "pipe" }).trim();

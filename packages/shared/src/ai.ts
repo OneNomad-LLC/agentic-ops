@@ -1,8 +1,30 @@
 import { z } from "zod";
 import type { ConnectForm } from "./connect";
 
-/** Models that come with the Claude plan. Any other is written "provider/model". */
-export const PLAN_MODELS = ["claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5", "claude-haiku-5-5"];
+/** Models on the Claude plan, until Claude Code has said which there are. Any other model is written "provider/model". */
+export const FIRST_CLAUDE_MODELS = ["claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-5-5"];
+
+/** Whether a model runs on the Claude plan. */
+export const onClaudePlan = (model: string) => /^claude-[a-z0-9.-]+$/.test(model);
+
+/** "claude-opus-5-6" is of the opus family, version 5.6. Some older ones end in a date. */
+function partsOf(model: string): { family: string; version: number } {
+  const [, family = model, major = "0", minor = "0"] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(model) ?? [];
+  return { family, version: Number(major) * 100 + Number(minor) };
+}
+
+/** The newest model of a family, given as "opus" or as any model of it. The same is given back when there is none. */
+export function newestClaude(models: string[], of: string): string {
+  const { family } = partsOf(of);
+  const [newest] = models.filter((model) => onClaudePlan(model) && partsOf(model).family === family).sort((a, b) => partsOf(b).version - partsOf(a).version);
+  return newest ?? of;
+}
+
+/** The newest of every family, in the order given, and then all older ones. */
+export function newestFirst(models: string[]): string[] {
+  const isNewest = (model: string) => newestClaude(models, model) === model;
+  return [...models.filter(isNewest), ...models.filter((model) => !isNewest(model))];
+}
 
 export const aiProviderKinds = ["anthropic", "openrouter", "server"] as const;
 export type AiProviderKind = (typeof aiProviderKinds)[number];
@@ -23,7 +45,7 @@ export type AiProvider = z.infer<typeof aiProviderSchema>;
 export const modelRef = (provider: AiProvider, model: string) => `${provider.id}/${model}`;
 
 /** Every model a bot can be given now. */
-export const availableModels = (providers: AiProvider[]) => [...PLAN_MODELS, ...providers.flatMap((provider) => provider.models.map((model) => modelRef(provider, model)))];
+export const availableModels = (claude: string[], providers: AiProvider[]) => [...claude, ...providers.flatMap((provider) => provider.models.map((model) => modelRef(provider, model)))];
 
 /** How much of the Claude plan is gone, by Anthropic's own count. It includes what the owner uses elsewhere. */
 export const planStatusSchema = z.object({

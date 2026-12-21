@@ -5,7 +5,7 @@ import { z } from "zod";
 import { accountEnv, createAiAccounts, prepareHome, type Login } from "./ai-accounts";
 import { requireOwner } from "./auth";
 import { createNotedBrowser, handOn, returnedSchema } from "./callback";
-import { config } from "./config";
+import { claudeBin } from "./claude-code";
 import type { Ops } from "./ops";
 
 const LINK_WAIT_MS = 20_000;
@@ -34,7 +34,7 @@ prepareHome("claude", FIRST);
 function readStatus(id: string): Promise<Login & { installed: boolean }> {
   const nobody = { signedIn: false, email: null, plan: null, identity: null };
   return new Promise((resolve, reject) => {
-    execFile(config.claudeBin, ["auth", "status"], { env: accountEnv("claude", id), timeout: 15_000 }, (error, stdout) => {
+    execFile(claudeBin(), ["auth", "status"], { env: accountEnv("claude", id), timeout: 15_000 }, (error, stdout) => {
       if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return resolve({ installed: false, ...nobody });
       try {
         // It exits with 1 when signed out, and still prints the status.
@@ -52,7 +52,7 @@ function readStatus(id: string): Promise<Login & { installed: boolean }> {
 
 const signOut = (id: string) =>
   new Promise<void>((resolve, reject) =>
-    execFile(config.claudeBin, ["auth", "logout"], { env: accountEnv("claude", id), timeout: 15_000 }, (error) => (error ? reject(error) : resolve())),
+    execFile(claudeBin(), ["auth", "logout"], { env: accountEnv("claude", id), timeout: 15_000 }, (error) => (error ? reject(error) : resolve())),
   );
 
 const withTimeout = <T>(promise: Promise<T>, ms: number, message: string) => {
@@ -65,7 +65,7 @@ const withTimeout = <T>(promise: Promise<T>, ms: number, message: string) => {
 export function beginSignIn(id = FIRST): SignIn {
   prepareHome("claude", id);
   const browser = createNotedBrowser();
-  const child = spawn(config.claudeBin, ["auth", "login", "--claudeai"], { env: { ...accountEnv("claude", id), BROWSER: browser.command }, stdio: "pipe" });
+  const child = spawn(claudeBin(), ["auth", "login", "--claudeai"], { env: { ...accountEnv("claude", id), BROWSER: browser.command }, stdio: "pipe" });
   const expiry = setTimeout(() => child.kill(), SIGN_IN_LIFETIME_MS);
   let output = "";
   let problems = "";

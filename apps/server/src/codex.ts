@@ -15,7 +15,7 @@ import type { Ops } from "./ops";
 export const CODEX_ID = "codex";
 const CODE_WAIT_MS = 30_000;
 const SIGN_IN_LIFETIME_MS = 15 * 60_000;
-const MODELS_EVERY_MS = 24 * 3_600_000;
+const MODELS_EVERY_MS = 6 * 3_600_000;
 
 const catalogFile = (id: string) => join(prepareHome("codex", id), "ops-models.json");
 

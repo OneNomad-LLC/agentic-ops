@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { startServer } from "./harness";
-import type { Reply, Request } from "./model";
+import type { Reply, Request } from "../src/stand-in";
 
 let answer: (request: Request) => Reply | Promise<Reply>;
 let server: Awaited<ReturnType<typeof startServer>>;

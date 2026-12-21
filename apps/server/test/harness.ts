@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PlanStatus } from "@agentic-ops/shared";
 import type { SandboxDriver } from "@agentic-ops/sandbox";
-import { startModel, type Reply, type Request } from "./model";
+import { startModel, type Reply, type Request } from "../src/stand-in";
 
 /** Runs commands in a folder on this machine instead of a container. */
 function localDriver(): SandboxDriver & { status: Map<string, string> } {

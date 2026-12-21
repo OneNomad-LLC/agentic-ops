@@ -1,7 +1,7 @@
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 
-export type Reply = { text: string; /** How big the conversation is said to be. */ tokens?: number } | { tool: string; input: unknown } | { status: number; error: string };
+export type Reply = { text: string; /** How big the conversation is said to be. */ tokens?: number } | { tool: string; input: unknown; /** One of Claude Code's own tools, not one of ours. */ own?: boolean } | { status: number; error: string };
 
 export interface Request {
   system: string;
@@ -23,7 +23,7 @@ interface Block {
 const flatten = (content: unknown): string =>
   typeof content === "string" ? content : Array.isArray(content) ? (content as Block[]).map((b) => b.text ?? flatten(b.content)).join("\n") : "";
 
-/** Stands in for Anthropic's API, so the published Claude Code can be tested without a login or a bill. */
+/** Stands in for Anthropic's API, so the published Claude Code can be tried without a login or a bill. */
 export async function startModel(answer: (request: Request) => Reply | Promise<Reply>) {
   let count = 0;
   const server = createServer((request, response) => {
@@ -46,13 +46,13 @@ export async function startModel(answer: (request: Request) => Reply | Promise<R
       const send = (type: string, data: object) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       response.writeHead(200, { "content-type": "text/event-stream" });
       send("message_start", {
-        message: { id: `msg_${id}`, type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, usage: { input_tokens: "text" in reply ? (reply.tokens ?? 1) : 1, output_tokens: 1 } },
+        message: { id: `msg_${id}`, type: "message", role: "assistant", model: "claude-opus-5-6", content: [], stop_reason: null, usage: { input_tokens: "text" in reply ? (reply.tokens ?? 1) : 1, output_tokens: 1 } },
       });
       if ("text" in reply) {
         send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
         for (const word of reply.text.split(/(?<= )/)) send("content_block_delta", { index: 0, delta: { type: "text_delta", text: word } });
       } else {
-        send("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_${id}`, name: `mcp__ops__${reply.tool}`, input: {} } });
+        send("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_${id}`, name: reply.own ? reply.tool : `mcp__ops__${reply.tool}`, input: {} } });
         send("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(reply.input) } });
       }
       send("content_block_stop", { index: 0 });

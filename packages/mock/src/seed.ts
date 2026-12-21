@@ -18,7 +18,7 @@ import type {
   WorkItem,
   Workspace,
 } from "@agentic-ops/shared";
-import { DEFAULT_PING_MESSAGE } from "@agentic-ops/shared";
+import { DEFAULT_PING_MESSAGE, FIRST_CLAUDE_MODELS } from "@agentic-ops/shared";
 
 export const PALETTE = [
   "#7c83f5",
@@ -65,7 +65,7 @@ function bot(
     currentAction: null,
     color,
     icon,
-    model: kind === "subchat" ? "claude-sonnet-5-5" : "claude-opus-5-5",
+    model: kind === "subchat" ? "claude-sonnet-5-6" : "claude-opus-5-6",
     instructions: "",
     pinned: false,
     paused: false,
@@ -101,7 +101,7 @@ const bots: Bot[] = [
     state: "waiting",
     currentAction: "Holding a draft for you",
     instructions: "Keep the inbox and calendar in order. Draft replies, never send them without a card. Hold times freely, but ask before inviting anyone.",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     pinned: true,
     priority: "high",
     planShareLimitPct: 20,
@@ -110,7 +110,7 @@ const bots: Bot[] = [
   }),
   bot("b_marcus", "agent", "Marcus", "Finance advisor", "wallet", "#2dd4bf", {
     instructions: "Watch spending across the linked accounts and report on Mondays. Read only unless a card says otherwise.",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     budgetMonthlyUsd: 20,
     lastActivityAt: ago(13 * HOUR),
     createdAt: ago(40 * DAY),
@@ -163,7 +163,7 @@ const bots: Bot[] = [
     projectId: "p_acme",
     workItemId: "w5",
     state: "done",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     lastActivityAt: ago(2 * DAY),
     createdAt: ago(3 * DAY),
   }),
@@ -179,7 +179,7 @@ const bots: Bot[] = [
     bot(id, "chat", name, title, icon, color, {
       projectId: "p_acme",
       state: "done",
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       lastActivityAt: ago(days * DAY),
       createdAt: ago((days + 1) * DAY),
     }),
@@ -189,7 +189,7 @@ const bots: Bot[] = [
     workItemId: "w6",
     state: "waiting",
     currentAction: "Holding a social post for you",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     lastActivityAt: ago(3 * HOUR),
     createdAt: ago(3 * DAY),
   }),
@@ -227,12 +227,12 @@ const bots: Bot[] = [
   }),
   bot("c_logo", "chat", "Logo sketches", "Try a few directions for a logo", "sparkles", "#c084fc", {
     projectId: "p_logo",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     lastActivityAt: ago(11 * DAY),
     createdAt: ago(14 * DAY),
   }),
   bot("c_lisbon", "chat", "Trip to Lisbon", "Plan four days in Lisbon in March", "plane", "#facc15", {
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     pinned: true,
     lastActivityAt: ago(5 * HOUR),
     createdAt: ago(1 * DAY),
@@ -244,7 +244,7 @@ const bots: Bot[] = [
     createdAt: ago(4 * DAY),
   }),
   bot("c_bio", "chat", "Rewrite my bio", "A shorter bio for the website", "pen", "#f472b6", {
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     lastActivityAt: ago(27 * HOUR),
     createdAt: ago(28 * HOUR),
   }),
@@ -257,7 +257,7 @@ const templates: AgentTemplate[] = [
     title: "Personal assistant",
     icon: "calendar",
     instructions: "Keep the inbox and calendar in order. Draft replies and ask before anything is sent.",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
   },
   {
     id: "tpl_finance",
@@ -265,7 +265,7 @@ const templates: AgentTemplate[] = [
     title: "Finance advisor",
     icon: "wallet",
     instructions: "Watch spending and report weekly. Read only unless approved.",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
   },
 ];
 
@@ -739,18 +739,18 @@ const directorLog: DirectorLogEntry[] = [
 
 // Chat or agent, project, model, pay per use, plan share: a typical day.
 const DAILY_USE: [string, string | null, string, number, number][] = [
-  ["c_pricing", "p_acme", "claude-opus-5-5", 0, 1.4],
+  ["c_pricing", "p_acme", "claude-opus-5-6", 0, 1.4],
   ["c_pricing", "p_acme", "openrouter/openai/gpt-5.2", 2.6, 0],
-  ["c_sitemap", "p_acme", "claude-sonnet-5-5", 0, 0.1],
-  ["c_harvest", "p_grv", "claude-sonnet-5-5", 0, 0.15],
-  ["c_waves", "p_tower", "claude-opus-5-5", 0, 1.1],
+  ["c_sitemap", "p_acme", "claude-sonnet-5-6", 0, 0.1],
+  ["c_harvest", "p_grv", "claude-sonnet-5-6", 0, 0.15],
+  ["c_waves", "p_tower", "claude-opus-5-6", 0, 1.1],
   ["c_embed", "p_embed", "openrouter/openai/gpt-5.2", 0.55, 0.2],
-  ["c_logo", "p_logo", "claude-sonnet-5-5", 0, 0.02],
-  ["c_lisbon", null, "claude-sonnet-5-5", 0, 0.08],
+  ["c_logo", "p_logo", "claude-sonnet-5-6", 0, 0.02],
+  ["c_lisbon", null, "claude-sonnet-5-6", 0, 0.08],
   ["c_desk", null, "claude-haiku-5-5", 0, 0.02],
-  ["c_bio", null, "claude-sonnet-5-5", 0, 0.02],
-  ["b_jenny", null, "claude-sonnet-5-5", 0, 0.35],
-  ["b_marcus", null, "claude-sonnet-5-5", 0.12, 0.15],
+  ["c_bio", null, "claude-sonnet-5-6", 0, 0.02],
+  ["b_jenny", null, "claude-sonnet-5-6", 0, 0.35],
+  ["b_marcus", null, "claude-sonnet-5-6", 0.12, 0.15],
 ];
 
 function seedUsage(): UsageRow[] {
@@ -787,8 +787,8 @@ const director: DirectorState = {
     enabled: true,
     wakeEveryMin: 15,
     models: [
-      { model: "claude-opus-5-5", effort: "xhigh" },
-      { model: "claude-sonnet-5-5", effort: "high" },
+      { model: "claude-opus-5-6", effort: "xhigh" },
+      { model: "claude-sonnet-5-6", effort: "high" },
       { model: "openrouter/openai/gpt-5.2", effort: "high" },
     ],
     scope: "all",
@@ -853,6 +853,7 @@ export function seedSnapshot(): Snapshot {
     activity,
     usage,
     aiAccounts: [],
+    claudeModels: FIRST_CLAUDE_MODELS,
     aiProviders: [{ id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true }],
     plan: {
       weekPct: 41.5,

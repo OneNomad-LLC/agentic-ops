@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  newestClaude,
   nextRun,
   parseSchedule,
   type ActivityEntry,
@@ -20,8 +21,6 @@ import {
 } from "@agentic-ops/shared";
 import { DIRECTOR_ID, PALETTE } from "./initial";
 import type { Store } from "./types";
-
-const CHAT_MODEL = "claude-opus-5-5";
 
 export const nid = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
 export const claimId = (prefix: string, wanted: string | undefined, taken: { id: string }[]) =>
@@ -211,7 +210,7 @@ export function createOps(store: Store) {
       projectId: project?.id ?? null,
       color: project?.color ?? colorAt(snap().bots.length),
       icon: "message-square",
-      model: input.model ?? CHAT_MODEL,
+      model: input.model ?? newestClaude(snap().claudeModels, "opus"),
       instructions: "",
     });
     if (input.goal) chat.goal = newGoal(input.firstMessage);
@@ -231,7 +230,7 @@ export function createOps(store: Store) {
       projectId: null,
       color: input.color ?? colorAt(snap().bots.filter((b) => b.kind === "agent").length * 3 + 2),
       icon: input.icon ?? template?.icon ?? iconFor(title),
-      model: input.model ?? template?.model ?? CHAT_MODEL,
+      model: input.model ?? template?.model ?? newestClaude(snap().claudeModels, "opus"),
       instructions: input.instructions ?? template?.instructions ?? "",
     });
     emit({ type: "bot_upsert", bot: agent });

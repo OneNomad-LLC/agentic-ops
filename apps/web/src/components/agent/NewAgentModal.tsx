@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { PLAN_MODELS, type AgentTemplate, type BotIcon } from "@agentic-ops/shared";
+import { type AgentTemplate, type BotIcon } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { PALETTE } from "../../lib/states";
+import { useNewestOpus } from "../../hooks/useModels";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
@@ -11,21 +12,22 @@ import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, Chip, inputCls } from "../common/ui";
 import { ColorPicker, IconPicker, labelCls, ModelField } from "./BotEditor";
 
-const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIcon, model: PLAN_MODELS[0]! };
+const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIcon };
 
 function NewAgentForm({ onDone }: { onDone: () => void }) {
   const snap = useSnapshot();
   const setView = useUi((s) => s.setView);
   const [templateId, setTemplateId] = useState<string | null>(null);
-  const [fields, setFields] = useState(BLANK);
+  const newest = useNewestOpus();
+  const [fields, setFields] = useState({ ...BLANK, model: newest });
   const [color, setColor] = useState(PALETTE[0]!);
   const [grants, setGrants] = useState<string[]>([]);
-  const set = (patch: Partial<typeof BLANK>) => setFields((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<typeof fields>) => setFields((f) => ({ ...f, ...patch }));
   const ready = Boolean(fields.name.trim() && fields.title.trim());
 
   const pick = (template: AgentTemplate | null) => {
     setTemplateId(template?.id ?? null);
-    if (!template) return setFields(BLANK);
+    if (!template) return setFields({ ...BLANK, model: newest });
     const { name, title, instructions, icon, model } = template;
     setFields({ name, title, instructions, icon, model });
   };

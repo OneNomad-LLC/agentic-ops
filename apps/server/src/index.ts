@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { auth } from "./auth";
 import { createBackupRoutes } from "./backup-routes";
 import { createClaudeRoutes } from "./claude";
+import { createClaudeModels } from "./claude-code";
 import { createCodex } from "./codex";
 import { config } from "./config";
 import { createConnectionRoutes } from "./connections/routes";
@@ -40,8 +41,14 @@ const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 app.route("/api/setup", createSetupRoutes());
 app.get("/api/health", (c) => c.json({ ok: true }));
+const claudeModels = createClaudeModels(ops, async () => {
+  runtime.recheck();
+  await providers.refresh();
+});
+void claudeModels.refresh();
 const claude = createClaudeRoutes(ops, () => {
   runtime.retry();
+  void claudeModels.refresh();
   void usage.refresh(true);
 });
 app.route("/api/claude", claude.routes);
@@ -85,6 +92,7 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   updates.close();
+  claudeModels.close();
   claude.close();
   codex.close();
   machineSocket.close();

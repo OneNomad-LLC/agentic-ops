@@ -545,6 +545,8 @@ export const snapshotSchema = z.object({
   connections: z.array(connectionSchema),
   activity: z.array(activityEntrySchema),
   usage: z.array(usageRowSchema),
+  /** On the Claude plan: the newest of each family first, then older ones. */
+  claudeModels: z.array(z.string()),
   aiProviders: z.array(aiProviderSchema),
   aiAccounts: z.array(aiAccountSchema),
   /** Over all the Claude accounts in use. Null until it has been read, or when no Claude plan is signed in. */

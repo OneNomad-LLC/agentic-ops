@@ -57,6 +57,7 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   removed("file_removed"),
   z.object({ type: z.literal("connection_upsert"), connection: connectionSchema }),
   removed("connection_removed"),
+  z.object({ type: z.literal("claude_models"), models: z.array(z.string()) }),
   z.object({ type: z.literal("ai_provider_upsert"), provider: aiProviderSchema }),
   removed("ai_provider_removed"),
   /** The whole list, because its order counts. */

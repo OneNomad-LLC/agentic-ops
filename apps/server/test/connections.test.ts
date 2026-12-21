@@ -11,7 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { startServer } from "./harness";
-import type { Reply, Request } from "./model";
+import type { Reply, Request } from "../src/stand-in";
 
 const TOKEN = "github_pat_very-secret";
 let answer: (request: Request) => Reply | Promise<Reply>;

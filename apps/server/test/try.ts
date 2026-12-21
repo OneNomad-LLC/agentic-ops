@@ -1,7 +1,7 @@
 // Runs the real server against the scripted model, to look at bots working in the app: DATA_DIR, PORT and PUBLIC_URL as usual.
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startModel } from "./model";
+import { startModel } from "../src/stand-in";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

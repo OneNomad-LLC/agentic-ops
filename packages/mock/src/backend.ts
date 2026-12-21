@@ -27,8 +27,8 @@ let seq = 0;
 const nid = (prefix: string) => `${prefix}_${(++seq).toString(36)}${Date.now().toString(36).slice(-3)}`;
 const nowIso = () => new Date().toISOString();
 const DAY = 24 * 3_600_000;
-const CHAT_MODEL = "claude-opus-5-5";
-const SUBCHAT_MODEL = "claude-sonnet-5-5";
+const CHAT_MODEL = "claude-opus-5-6";
+const SUBCHAT_MODEL = "claude-sonnet-5-6";
 
 const colorAt = (index: number) => PALETTE[index % PALETTE.length] ?? "#7c83f5";
 

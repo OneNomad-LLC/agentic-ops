@@ -150,6 +150,9 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "connection_removed":
         s = { ...s, connections: without(s.connections, ev.id) };
         break;
+      case "claude_models":
+        s = { ...s, claudeModels: ev.models };
+        break;
       case "ai_provider_upsert":
         s = { ...s, aiProviders: upsert(s.aiProviders, ev.provider) };
         break;

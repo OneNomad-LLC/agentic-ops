@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { claudeBin } from "../claude-code";
 import { config } from "../config";
 import type { Access } from "../providers";
 import type { Totals } from "../usage";
@@ -10,6 +11,8 @@ import type { Verdict } from "./review";
 export interface TurnInput {
   botId: string;
   access: Access;
+  /** Another Claude Code than the one in use, to try it. */
+  bin?: string;
   effort?: string;
   /** Dollars the turn may cost, when it is paid by use. */
   maxUsd?: number | null;
@@ -111,7 +114,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     ...(toolServer ? [] : ["--no-session-persistence"]),
     ...(input.resume ? ["--resume", input.sessionId, "--allow-account-switch"] : ["--session-id", input.sessionId]),
   ];
-  const child = spawn(config.claudeBin, args, {
+  const child = spawn(input.bin ?? claudeBin(), args, {
     cwd: homeDir,
     stdio: "pipe",
     env: {

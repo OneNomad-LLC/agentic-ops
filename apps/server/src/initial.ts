@@ -1,4 +1,4 @@
-import { DEFAULT_PING_MESSAGE, type AgentTemplate, type Bot, type DirectorState, type Snapshot, type Workspace } from "@agentic-ops/shared";
+import { DEFAULT_PING_MESSAGE, FIRST_CLAUDE_MODELS, type AgentTemplate, type Bot, type DirectorState, type Snapshot, type Workspace } from "@agentic-ops/shared";
 
 export const PALETTE = [
   "#7c83f5",
@@ -38,7 +38,7 @@ function directorBot(): Bot {
     currentAction: null,
     color: "#a78bfa",
     icon: "compass",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     instructions: DIRECTOR_INSTRUCTIONS,
     pinned: false,
     paused: false,
@@ -59,8 +59,8 @@ function defaultDirector(): DirectorState {
       enabled: true,
       wakeEveryMin: 15,
       models: [
-        { model: "claude-opus-5-5", effort: "xhigh" },
-        { model: "claude-sonnet-5-5", effort: "high" },
+        { model: "claude-opus-5-6", effort: "xhigh" },
+        { model: "claude-sonnet-5-6", effort: "high" },
       ],
       scope: "all",
       scopeProjectIds: [],
@@ -73,13 +73,14 @@ function defaultDirector(): DirectorState {
   };
 }
 
-const TEMPLATES: AgentTemplate[] = [
+/** The ones that come with the app. */
+export const TEMPLATES: AgentTemplate[] = [
   {
     id: "tpl_assistant",
     name: "Personal assistant",
     title: "Personal assistant",
     icon: "calendar",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     instructions:
       "Keep my inbox and calendar in order. Tell me what needs an answer and draft it in my style. Point out clashes and things I may have forgotten. Keep what you learn about people and plans in your notes.",
   },
@@ -88,7 +89,7 @@ const TEMPLATES: AgentTemplate[] = [
     name: "Finance advisor",
     title: "Finance advisor",
     icon: "wallet",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     instructions:
       "Watch what comes in and goes out, from the statements I upload and the accounts you can use. Report weekly: totals, what changed and what looks odd. Show your sums. Say when something is an estimate, and never present it as professional advice.",
   },
@@ -97,7 +98,7 @@ const TEMPLATES: AgentTemplate[] = [
     name: "Researcher",
     title: "Researcher",
     icon: "search",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     instructions:
       "Answer questions from primary sources. Link every claim, say how sure you are, and point out where sources disagree. Start with the answer, then the evidence. Save reports as files in your folder.",
   },
@@ -106,7 +107,7 @@ const TEMPLATES: AgentTemplate[] = [
     name: "Marketing lead",
     title: "Marketing lead",
     icon: "megaphone",
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     instructions:
       "Plan and write posts, emails and pages. Ask what a campaign is meant to achieve before writing it. Keep a calendar of what is planned and what went out in your notes. Use only claims I can back up.",
   },
@@ -154,6 +155,7 @@ export function emptySnapshot(): Snapshot {
     earlier: {},
     activity: [],
     usage: [],
+    claudeModels: FIRST_CLAUDE_MODELS,
     aiProviders: [],
     aiAccounts: [],
     plan: null,

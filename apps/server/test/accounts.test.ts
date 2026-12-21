@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { AiAccount, PlanStatus } from "@agentic-ops/shared";
 import { startServer } from "./harness";
-import type { Reply, Request } from "./model";
+import type { Reply, Request } from "../src/stand-in";
 
 let answer: (request: Request) => Reply = () => ({ text: "Fine." });
 let server: Awaited<ReturnType<typeof startServer>>;

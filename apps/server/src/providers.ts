@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { accountsInUse, AI_PROVIDER_FORMS, PLAN_MODELS, type AiLogin, type AiProvider, type AiProviderKind } from "@agentic-ops/shared";
+import { accountsInUse, AI_PROVIDER_FORMS, onClaudePlan, type AiLogin, type AiProvider, type AiProviderKind } from "@agentic-ops/shared";
 import { accountEnv, shareConversations } from "./ai-accounts";
 import { codexModels } from "./codex";
 import { config } from "./config";
@@ -33,6 +33,8 @@ export interface Providers {
   /** Tries the details, and saves them only if they work. */
   connect(kind: AiProviderKind, given: Fields): Promise<AiProvider>;
   remove(id: string): void;
+  /** Looks again at what an Anthropic key can use. The other lists are the owner's own. */
+  refresh(): Promise<void>;
   /** Every way to run a model now, best first. More than one when there are several subscriptions. */
   access(ref: string): Access[];
 }
@@ -80,8 +82,7 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
     const key = fields.key ?? "";
     if (kind === "anthropic") {
       const { data } = (await ask("https://api.anthropic.com/v1/models?limit=100", { "x-api-key": key, "anthropic-version": "2023-06-01" })) as { data: { id: string }[] };
-      // The key may offer dozens of old models. The current ones are enough.
-      const models = PLAN_MODELS.filter((model) => data.some(({ id }) => id.startsWith(model)));
+      const models = ops.snap().claudeModels.filter((model) => data.some(({ id }) => id.startsWith(model)));
       if (models.length === 0) throw new Error("That key cannot use any current Claude model.");
       return { models, prices: {} };
     }
@@ -151,8 +152,15 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
       ops.record("safety", "You", null, null, `Removed ${provider.label}`);
     },
 
+    async refresh() {
+      for (const provider of ops.snap().aiProviders.filter(({ kind }) => kind === "anthropic")) {
+        const { models } = await check("anthropic", { key: vault.get(`ai_${provider.id}`)?.key ?? "" });
+        if (JSON.stringify(models) !== JSON.stringify(provider.models)) ops.emit({ type: "ai_provider_upsert", provider: { ...provider, models } });
+      }
+    },
+
     access(ref) {
-      if (PLAN_MODELS.includes(ref)) return subscriptions("claude", ref);
+      if (onClaudePlan(ref)) return subscriptions("claude", ref);
       const at = ref.indexOf("/");
       const provider = ops.snap().aiProviders.find((entry) => entry.id === ref.slice(0, at));
       const model = ref.slice(at + 1);

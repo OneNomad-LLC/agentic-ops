@@ -48,6 +48,8 @@ export const config = {
   apple: appleProvider(),
   /** The published Claude Code, unmodified. */
   claudeBin: env.CLAUDE_BIN || "claude",
+  /** Set by the installer, where nothing else keeps Claude Code up to date. */
+  keepClaude: env.KEEP_CLAUDE_CURRENT === "1",
   /** Another Codex than the one installed with the server, for tests. */
   codexBin: env.CODEX_BIN || null,
   webDir: join(repoRoot, "apps/web/dist"),

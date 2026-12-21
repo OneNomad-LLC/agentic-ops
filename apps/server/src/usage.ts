@@ -1,10 +1,8 @@
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { accountsInUse, type Bot, type PlanStatus } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { accountEnv } from "./ai-accounts";
+import { askClaude } from "./claude-code";
 import { readCodexPlan } from "./codex";
-import { config } from "./config";
 import { DIRECTOR_ID } from "./initial";
 import type { Ops } from "./ops";
 import type { Access } from "./providers";
@@ -33,35 +31,14 @@ export interface Usage {
   close(): void;
 }
 
+type PlanWindow = { utilization: number | null; utilization_precise?: number | null; resets_at: string | null } | null;
+
 /** Asks Claude Code how much of an account's plan is used. It costs no model turn. Null when no plan is signed in. */
-export function readClaudePlan(account: string): Promise<PlanStatus | null> {
-  return new Promise((resolve, reject) => {
-    const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--tools", ""];
-    const child = spawn(config.claudeBin, args, { env: accountEnv("claude", account), stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
-    let found: PlanStatus | null | undefined;
-    child.once("error", reject);
-    child.once("close", () => (found === undefined ? reject(new Error("Claude Code did not say how much of the plan is used.")) : resolve(found)));
-    createInterface({ input: child.stdout }).on("line", (line) => {
-      try {
-        const reply = JSON.parse(line) as {
-          type?: string;
-          response?: { response?: { rate_limits?: Record<"five_hour" | "seven_day", { utilization: number | null; utilization_precise?: number | null; resets_at: string | null } | null> | null } };
-        };
-        if (reply.type !== "control_response") return;
-        const { five_hour: session, seven_day: week } = reply.response?.response?.rate_limits ?? {};
-        const pct = (window: typeof week) => window?.utilization_precise ?? window?.utilization ?? 0;
-        found = week?.resets_at
-          ? { weekPct: pct(week), weekResetsAt: week.resets_at, sessionPct: pct(session), sessionResetsAt: session?.resets_at ?? null, readAt: new Date().toISOString() }
-          : null;
-      } catch {
-        // Anything else it prints is of no interest here.
-      } finally {
-        if (found !== undefined) child.stdin.end();
-      }
-    });
-    child.stdin.on("error", () => {});
-    child.stdin.write(`${JSON.stringify({ type: "control_request", request_id: "usage", request: { subtype: "get_usage", skip_behaviors: true } })}\n`);
-  });
+export async function readClaudePlan(account: string): Promise<PlanStatus | null> {
+  const { rate_limits } = await askClaude<{ rate_limits?: Record<"five_hour" | "seven_day", PlanWindow> | null }>(account, { subtype: "get_usage", skip_behaviors: true });
+  const { five_hour: session, seven_day: week } = rate_limits ?? {};
+  const pct = (window: PlanWindow | undefined) => window?.utilization_precise ?? window?.utilization ?? 0;
+  return week?.resets_at ? { weekPct: pct(week), weekResetsAt: week.resets_at, sessionPct: pct(session), sessionResetsAt: session?.resets_at ?? null, readAt: new Date().toISOString() } : null;
 }
 
 /** Several plans as one, for the owner and the Director: how much of them all is gone, and when some of it comes back. */

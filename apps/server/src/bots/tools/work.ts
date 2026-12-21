@@ -1,4 +1,4 @@
-import { workStatusSchema, type Bot } from "@agentic-ops/shared";
+import { newestClaude, workStatusSchema, type Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import { nid, nowIso, short, type Ops } from "../../ops";
 import { defineTool, ToolError, type BotTool } from "./tool";
@@ -17,8 +17,6 @@ export interface Crew {
   followUp(chat: Bot, subchat: string, message: string): string;
   handOver(bot: Bot, reason: string): void;
 }
-
-const MODELS = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5" };
 
 /** A project's notes for anything in a project, and an agent's own memory for the agent. */
 const shelfOf = (bot: Bot) => (bot.projectId ? { projectId: bot.projectId, botId: null } : { projectId: null, botId: bot.id });
@@ -149,7 +147,7 @@ export function workTools(ops: Ops, crew: Crew, bot: Bot): BotTool[] {
       input: parts.map((part) => `${part.name}: ${part.task}`).join("\n\n"),
     }),
     run(chat, { parts }) {
-      const waiting = crew.startSubchats(chat, parts.map((part) => ({ ...part, model: MODELS[part.model] })));
+      const waiting = crew.startSubchats(chat, parts.map((part) => ({ ...part, model: newestClaude(snap().claudeModels, part.model) })));
       return `Started ${parts.length - waiting}.${waiting ? ` ${waiting} will start when there is room.` : ""} End your turn now. Their reports arrive together when all have finished.`;
     },
   });
