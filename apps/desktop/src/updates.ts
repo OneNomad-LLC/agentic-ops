@@ -48,7 +48,7 @@ export function createUpdater({ auto, setAuto, leave, stay }: Options) {
       checkedAt = new Date().toISOString();
     } catch (error) {
       // GitHub answers this way for a place with no release yet too.
-      problem = /\b404\b|No published versions/i.test((error as Error).message) ? null : "New versions could not be looked up.";
+      problem = /\b404\b|No published versions/i.test((error as Error).message) ? "There is no published version yet, or the page it is on is private." : "New versions could not be looked up.";
     }
     return status();
   }

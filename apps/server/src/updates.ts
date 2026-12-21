@@ -85,7 +85,8 @@ export function createUpdates(ops: Ops, { find = latestRelease, current = config
       const found = await find();
       if (found?.version !== latest?.version) seenAt = Date.now();
       latest = found;
-      problem = null;
+      // GitHub says the same about a repository that is private as about one with nothing published.
+      problem = found ? null : `There is no published version at github.com/${config.repository}, or that page is private.`;
       checkedAt = nowIso();
     } catch (error) {
       problem = (error as Error).message;

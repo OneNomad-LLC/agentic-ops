@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { UpdateStatus } from "@agentic-ops/shared";
 import { ErrorText, linkCls } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
@@ -9,10 +10,11 @@ import { fmtRel } from "../../lib/time";
 import { backend, BACKEND_MODE } from "../../state/backend";
 import { btnCls, btnPrimaryCls, Panel, SectionTitle, Toggle } from "../common/ui";
 
-function line({ newer, state, checkedAt }: UpdateStatus, wait: string): string {
+function line({ newer, state, checkedAt, problem }: UpdateStatus, wait: string): string {
   if (state === "installing") return `Installing version ${newer?.version ?? ""}. ${wait}`;
   if (state === "ready") return `Version ${newer?.version} is downloaded. It is used from the next start on.`;
   if (newer) return `Version ${newer.version} is out.`;
+  if (problem) return "Could not tell whether there is a new version.";
   return checkedAt ? `Up to date. Checked ${fmtRel(checkedAt)}.` : "Not checked yet.";
 }
 
@@ -78,10 +80,16 @@ export function UpdatesView() {
   const { busy, error, run } = useAction();
   const onServer = (path: string) => void run(() => send(`/api/updates/${path}`), refresh);
   const inApp = (ask: "check" | "install" | "auto-on" | "auto-off") => void run(async () => (await desktop!.updates!(ask), {}), refresh);
+  // Whoever opens this page wants to know now, not what was true hours ago.
+  const known = server !== undefined;
+  useEffect(() => {
+    if (known) onServer("check");
+    if (known && desktop?.updates) inApp("check");
+  }, [known]);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-2xl">
-        <p className="mb-4 text-[12.5px] text-ink-soft">New versions are published on GitHub. The server looks for one every six hours{desktop ? ", and so does this app" : ""}.</p>
+        <p className="mb-4 text-[12.5px] text-ink-soft">New versions are published on GitHub. The server looks for one every six hours{desktop ? ", and so does this app" : ""}, and whenever you open this page.</p>
         {server ? (
           <Part
             title="Server"
