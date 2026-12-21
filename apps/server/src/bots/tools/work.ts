@@ -13,6 +13,8 @@ export interface SubchatPart {
 export interface Crew {
   /** Starts a sub-chat per part, or queues it when the caps are full. Returns how many are waiting. */
   startSubchats(chat: Bot, parts: SubchatPart[]): number;
+  /** Gives a finished sub-chat more to do, in the conversation it had. */
+  followUp(chat: Bot, subchat: string, message: string): string;
   handOver(bot: Bot, reason: string): void;
 }
 
@@ -152,8 +154,19 @@ export function workTools(ops: Ops, crew: Crew, bot: Bot): BotTool[] {
     },
   });
 
+  const followUp = defineTool({
+    name: "follow_up_subchat",
+    description: "Send a finished sub-chat back to work, such as to fix something in what it made. It still knows all it did, so this beats starting a new one for the same part.",
+    input: {
+      subchat: z.string().min(1).max(100).describe("Its id or name, from its report"),
+      message: z.string().min(1).max(20_000).describe("What to change or do next, and how to tell it is done"),
+    },
+    view: ({ subchat, message }) => ({ name: "thread", summary: `Sent ${ops.botById(subchat)?.name ?? short(subchat, 40)} back to work`, input: message }),
+    run: (chat, { subchat, message }) => `${crew.followUp(chat, subchat, message)} is back at work. End your turn now. You get its report when it has finished.`,
+  });
+
   // A chat in no project has nowhere of its own to keep notes.
   const keeps = bot.projectId || bot.kind === "agent" || bot.kind === "director";
   if (bot.kind === "director") return notes;
-  return [...(keeps ? notes : []), ...(bot.kind === "subchat" ? [] : board), handOver, ...(bot.kind === "chat" ? [subchats] : [])];
+  return [...(keeps ? notes : []), ...(bot.kind === "subchat" ? [] : board), handOver, ...(bot.kind === "chat" ? [subchats, followUp] : [])];
 }

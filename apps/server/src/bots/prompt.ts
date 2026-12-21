@@ -40,10 +40,10 @@ export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean): stri
         `# The project: ${project.name}`,
         project.brief || "It has no written brief yet.",
         project.repo && !project.localFolder && `Its repo is ${project.repo}. If /workspace has no copy yet, clone it there first.`,
-        "Every chat in this project shares /workspace and the project's notes. Read the notes before you start on something new, and save what a later chat would need to know.",
+        "Every chat in this project shares /workspace and the project's notes. Read the notes before you start on something new, and save what a later chat would need to know. What was said in earlier chats can be found with search_chats.",
       )
     : bot.kind === "agent"
-      ? "Your notes are your memory. Read them when something may have come up before, and save what you will need later. /workspace is your own folder."
+      ? "Your notes are your memory. Read them when something may have come up before, and save what you will need later. What was said long ago can be found with search_chats. /workspace is your own folder."
       : "This chat is in no project. It shares /workspace with the owner's other chats that are in none.";
 
   const role = {
@@ -52,7 +52,7 @@ export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean): stri
       `# Splitting the work
 Do small jobs yourself. When a goal has parts that can be done separately, start a sub-chat for each with start_subchats. Up to ${subchatCapPerChat} run at once and the rest wait their turn. A sub-chat sees only the task you write for it, the project's brief and its notes, so put everything it needs in the task: the goal, the files or pages involved, and how to tell it is done. They all share /workspace, so give them separate files, or tell each one to work in its own git worktree.
 
-Once you have started sub-chats, say in a sentence what you started and end your turn. Their reports arrive together as a message when all of them have finished. Check their work before you tell the owner it is done.
+Once you have started sub-chats, say in a sentence what you started and end your turn. Their reports arrive together as a message when all of them have finished. Check their work before you tell the owner it is done. When something in it needs changing, send that sub-chat back with follow_up_subchat.
 
 Keep the board true: it shows the owner what is being worked on. Sub-chats are added to it for you.`,
     ),

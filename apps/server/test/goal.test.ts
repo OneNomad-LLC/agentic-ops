@@ -99,13 +99,13 @@ test("a sub-chat is checked before its chat hears it is done", async () => {
   judge({ verdict: "continue", reason: "It is not there." }, { verdict: "done", reason: "Now it is." });
   const chat = start("Split it", false);
   await server.until("the report", () => reports.length === 1);
-  assert.match(reports[0]!, /Report from your sub-chat "Part":\nTry 2\n\n\[A check found it done: Now it is\.\]/);
+  assert.match(reports[0]!, /Report from your sub-chat "Part" \(s_\w+\):\nTry 2\n\n\[A check found it done: Now it is\.\]/);
 
   tries = 0;
   judge({ verdict: "blocked", reason: "There is no such part." });
   const other = start("Split it too", false);
   await server.until("the second report", () => reports.length === 2);
-  assert.match(reports[1]!, /which did not finish:\nTry 1\n\n\[A check found it is not done: There is no such part\.\]/);
+  assert.match(reports[1]!, /sub-chat "Part" \(s_\w+\), which did not finish:\nTry 1\n\n\[A check found it is not done: There is no such part\.\]/);
   assert.equal(server.snap().workItems.find((item) => item.title === "Part" && item.status === "blocked") !== undefined, true);
 
   judge({ verdict: "maybe" });

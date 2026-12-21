@@ -1,5 +1,6 @@
 import type { Bot, Goal } from "@agentic-ops/shared";
 import { ends, short, type Ops } from "../ops";
+import type { History } from "./recap";
 import type { TurnEnd } from "./turn";
 
 /** Rounds of work after which a goal goes back to whoever set it. */
@@ -24,11 +25,11 @@ Answer with one line of JSON and nothing else, in one of these shapes:
 In doubt between "done" and "continue", choose "continue". Write the reason for the owner, in one or two plain sentences.`;
 
 /** What a bot did since its goal was set, for someone who was not there. */
-export function evidence(ops: Ops, bot: Bot, goal: Goal, report: string): string {
-  const { threads, bots } = ops.snap();
+export function evidence(ops: Ops, history: History, bot: Bot, goal: Goal, report: string): string {
+  const { bots } = ops.snap();
   const since = (at: string) => Date.parse(at) >= Date.parse(goal.since);
-  const lines = threads.flatMap((message) => {
-    if (message.threadId !== bot.id || !since(message.createdAt)) return [];
+  const lines = history.read(bot.id, 400).flatMap((message) => {
+    if (!since(message.createdAt)) return [];
     if (message.kind === "tool") {
       const { name, summary, status, input, output } = message.call;
       return [`[${name}] ${summary}${status === "error" ? " (failed)" : ""}${input ? `\nGiven: ${ends(input, 1200)}` : ""}${output ? `\nCame back: ${ends(output, 2500)}` : ""}`];
@@ -39,8 +40,8 @@ export function evidence(ops: Ops, bot: Bot, goal: Goal, report: string): string
   });
   // Their own work was checked already, so what they reported will do.
   for (const sub of bots) {
-    if (sub.parentId !== bot.id || !sub.archivedAt || !since(sub.createdAt)) continue;
-    const last = threads.findLast((message) => message.threadId === sub.id && message.kind === "text" && message.botId === sub.id);
+    if (sub.parentId !== bot.id || !sub.archivedAt || !since(sub.archivedAt)) continue;
+    const last = history.read(sub.id, 20).findLast((message) => message.kind === "text" && message.botId === sub.id);
     if (last?.kind === "text") lines.push(`Report from the helper "${sub.name}"${sub.goal?.status === "done" ? ", whose work was checked" : ""}: ${ends(last.text, 4000)}`);
   }
   return `<task>\n${goal.objective}\n</task>\n\n<record>\n${ends(lines.join("\n\n"), MAX_EVIDENCE)}\n</record>\n\n<final-message>\n${ends(report || "(nothing)", 8000)}\n</final-message>`;

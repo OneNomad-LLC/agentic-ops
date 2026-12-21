@@ -83,9 +83,26 @@ export function createArchive(db: Database, ops: Ops) {
     }
   });
 
+  type Said = Extract<Message, { kind: "text" }>;
+
   return {
     sweep,
     routes,
+    /** Messages in these conversations with any of the words, those with the most of them first and then the newest. */
+    find(threadIds: string[], words: string[], count: number): Said[] {
+      if (words.length === 0) return [];
+      const wanted = new Set(threadIds);
+      const old = db
+        .prepare(`SELECT body FROM old_entries WHERE list IN (SELECT value FROM json_each(?)) AND json_extract(body, '$.kind') = 'text' AND (${words.map(() => "json_extract(body, '$.text') LIKE ? ESCAPE '\\'").join(" OR ")}) ORDER BY rowid DESC LIMIT 1000`)
+        .all(JSON.stringify(threadIds), ...words.map((word) => `%${word.replace(/[\\%_]/g, "\\$&")}%`)) as { body: string }[];
+      const all = [...old.map((row) => JSON.parse(row.body) as Said), ...ops.snap().threads.filter((message): message is Said => message.kind === "text" && wanted.has(message.threadId))];
+      const scored = all.map((message) => ({ message, score: words.filter((word) => message.text.toLowerCase().includes(word)).length }));
+      return scored
+        .filter(({ score }) => score > 0)
+        .sort((a, b) => b.score - a.score || b.message.createdAt.localeCompare(a.message.createdAt))
+        .slice(0, count)
+        .map(({ message }) => message);
+    },
     /** The end of a conversation, wherever it is kept. */
     read(threadId: string, count: number): Message[] {
       const here = ops.snap().threads.filter((message) => message.threadId === threadId).slice(-count);

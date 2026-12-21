@@ -3,6 +3,7 @@ import type { Database } from "better-sqlite3";
 import { createClaudeRuntime } from "./bots/runtime";
 import { acrossTools, routineTools } from "./bots/tools/across";
 import { directorTools } from "./bots/tools/director";
+import { historyTools } from "./bots/tools/history";
 import type { BotTool } from "./bots/tools/tool";
 import { createArchive, type Archive } from "./archive";
 import { createBackups, type Backups } from "./backups";
@@ -41,12 +42,12 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   const connections = { ops, cards, vault, accounts, computers };
   let crossings: Crossings;
   const tools = (bot: Bot): BotTool[] => {
-    if (bot.kind === "director") return directorTools(ops, cards, archive, runtime);
-    return [...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
+    if (bot.kind === "director") return [...directorTools(ops, cards, archive, runtime), ...historyTools(ops, archive, bot)];
+    return [...historyTools(ops, archive, bot), ...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
   const providers = createProviders(ops, vault, machines);
   const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
-  const runtime = await createClaudeRuntime(ops, db, computers, providers, usage, tools);
+  const runtime = await createClaudeRuntime(ops, db, computers, providers, usage, archive, tools);
   crossings = createCrossings(ops, db, cards, runtime);
   cards.connect(
     {

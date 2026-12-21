@@ -10,13 +10,13 @@ import { recordFiles } from "./files";
 import { createInstructions } from "./instructions";
 import { systemPrompt } from "./prompt";
 import { openQueue, type QueuedPart } from "./queue";
-import { recap } from "./recap";
+import { pastOf, recap, SUMMARIZER, type History } from "./recap";
 import { carryOn, evidence, MAX_ROUNDS, MAX_STALLS, REVIEWER, verdictFrom, type Verdict } from "./review";
 import { deleteSession } from "./sessions";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
 import { folderTools } from "./tools/folders";
-import type { BotTool } from "./tools/tool";
+import { ToolError, type BotTool } from "./tools/tool";
 import { workTools, type Crew } from "./tools/work";
 import { transcribe } from "./transcript";
 import { heldBy, moneyLeft } from "../limits";
@@ -53,7 +53,7 @@ interface Outcome {
 }
 
 /** Runs every bot's turns in Claude Code, one at a time per bot and within the owner's caps. */
-export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
+export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, history: History, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
   /** Subscriptions whose login has ended. */
@@ -65,7 +65,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   let limitTimer: NodeJS.Timeout | undefined;
   let closing = false;
 
-  const crew: Crew = { startSubchats, handOver: (bot, reason) => queue.saveHandover(bot.id, reason) };
+  const crew: Crew = { startSubchats, followUp, handOver: (bot, reason) => queue.saveHandover(bot.id, reason) };
   const instructions = createInstructions(computers);
   const onComputer = computerTools(computers, instructions);
   const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...folderTools(ops, computers, bot), ...workTools(ops, crew, bot), ...extraTools(bot)];
@@ -86,6 +86,24 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     const waiting = queue.parts().filter((part) => part.chatId === chat.id).length;
     if (waiting) ops.eventMessage(chat.id, `${waiting} more ${waiting === 1 ? "is" : "are"} queued on the board until there is room`);
     return waiting;
+  }
+
+  function followUp(chat: Bot, wanted: string, message: string): string {
+    const mine = ops.snap().bots.filter((bot) => bot.kind === "subchat" && bot.parentId === chat.id);
+    const sub = mine.find((bot) => bot.id === wanted) ?? mine.findLast((bot) => bot.name.toLowerCase() === wanted.toLowerCase());
+    if (!sub) throw new ToolError(`You have no sub-chat called ${wanted}. Yours: ${mine.map((bot) => `${bot.name} (${bot.id})`).join(", ") || "none"}.`);
+    if (!sub.archivedAt) throw new ToolError(`${sub.name} is still working. Wait for its report.`);
+    const { subchatCapPerChat, checkWork } = ops.snap().workspace;
+    if (ops.liveSubchats(chat.id).length >= subchatCapPerChat) throw new ToolError(`${subchatCapPerChat} sub-chats are at work, which is the most. End your turn and send this when they have reported.`);
+    const task = [sub.goal?.objective, message].filter(Boolean).join("\n\nLater it was also asked:\n");
+    ops.emit({ type: "bot_upsert", bot: { ...sub, archivedAt: null, state: "idle", currentAction: null, lastActivityAt: nowIso(), goal: checkWork ? newGoal(task) : null } });
+    const item = ops.snap().workItems.find((entry) => entry.id === sub.workItemId);
+    if (item) ops.emit({ type: "work_item_upsert", item: { ...item, status: "working", updatedAt: nowIso() } });
+    ops.record("action", chat.name, chat.projectId, chat.id, `Sent sub-chat ${sub.name} back to work`);
+    ops.post({ id: `m_${randomUUID()}`, kind: "text", threadId: sub.id, author: "bot", botId: chat.id, text: message, createdAt: nowIso(), streaming: false });
+    queue.addMail(sub.id, "message", message);
+    pump();
+    return sub.name;
   }
 
   function launch(chat: Bot, part: QueuedPart) {
@@ -149,7 +167,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     ops.eventMessage(chat.id, ok ? `${sub.name} finished and was archived` : `${sub.name} stopped before it was done`, ok ? "good" : "warn");
     ops.record("action", chat.name, chat.projectId, chat.id, `${ok ? "Finished" : "Stopped"} sub-chat ${sub.name}`);
     ops.touch(chat.id);
-    queue.addMail(chat.id, "report", `Report from your sub-chat "${sub.name}"${ok ? "" : ", which did not finish"}:\n${short(report, MAX_REPORT)}`);
+    queue.addMail(chat.id, "report", `Report from your sub-chat "${sub.name}" (${sub.id})${ok ? "" : ", which did not finish"}:\n${short(report, MAX_REPORT)}`);
   }
 
   // ---------- turns ----------
@@ -271,7 +289,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     const pass = toolServer.admit(bot.id, signal);
     const log = transcribe(ops, bot.id, toolsFor(bot));
     try {
-      const attempt = () => {
+      const attempt = async () => {
         // A conversation held in one program cannot be opened in the other, so the other is told how it went.
         const saved = queue.session(bot.id);
         const mark = sessionMark(access);
@@ -280,6 +298,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         const run = access.login === "codex" ? runCodexTurn : runTurn;
         const { settings } = ops.snap().director;
         if (known === undefined) instructions.forget(bot.id);
+        const before = known === undefined ? await broughtUp(bot, { ref, effort, access }, signal) : "";
         return run(
           {
             botId: bot.id,
@@ -289,7 +308,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
             compactAtPct: bot.kind === "director" && settings.autoCompact ? settings.autoCompactPct : undefined,
             systemPrompt: systemPrompt(ops, bot, access.anthropic),
             ontoOwnPrompt: access.anthropic && bot.kind !== "director",
-            prompt: known === undefined ? recap(ops, bot.id) + prompt : prompt,
+            prompt: before + prompt,
             sessionId,
             resume: known !== undefined,
             toolServer: pass,
@@ -318,6 +337,25 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     }
   }
 
+  /** One question to the bot's model outside its conversation, without tools. */
+  function aside(bot: Bot, { ref, access, effort }: Choice, instructions: string, prompt: string, signal: AbortSignal): Promise<TurnEnd> {
+    const sessionId = randomUUID();
+    const nothing = () => {};
+    return (access.login === "codex" ? runCodexTurn : runTurn)(
+      { botId: bot.id, access, effort: effort && "medium", maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null, systemPrompt: instructions, prompt, sessionId, resume: false, signal },
+      { started: nothing, thinking: nothing, compacted: nothing, textDelta: nothing, text: nothing, toolCall: nothing, toolResult: nothing, usage: (totals) => usage.record(bot, ref, access, sessionId, totals) },
+    );
+  }
+
+  /** The conversation so far, in words, for a model that cannot open it. A long one is summed up first. */
+  async function broughtUp(bot: Bot, choice: Choice, signal: AbortSignal): Promise<string> {
+    const past = pastOf(ops, history, bot);
+    if (!past || "whole" in past) return recap(past);
+    ops.setState(bot.id, "thinking", "Catching up on the conversation");
+    const end = await aside(bot, choice, SUMMARIZER, `<record>\n${past.older}\n</record>\n\nWrite the handover.`, signal);
+    return recap(past, end.kind === "done" && end.text ? end.text : undefined);
+  }
+
   /** Has a fresh pair of eyes judge the work of a bot that stopped with a goal. Leaves the end as it is when there is nothing to judge yet. */
   async function checked(botId: string, end: Extract<TurnEnd, { kind: "done" }>, { ref, access, effort }: Choice, since: string, signal: AbortSignal): Promise<TurnEnd> {
     const bot = ops.botById(botId);
@@ -327,15 +365,10 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     if (splitting || queue.handover(botId) || queue.asked(botId) || ops.awaitsOwner(botId) || queue.mail(botId).length > 0) return end;
     ops.settleThread(botId);
     ops.setState(botId, "thinking", "Checking the result");
-    const prompt = evidence(ops, bot, goal, end.text);
+    const prompt = evidence(ops, history, bot, goal, end.text);
     let problem = "The check gave no clear answer.";
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const sessionId = randomUUID();
-      const nothing = () => {};
-      const answer = await (access.login === "codex" ? runCodexTurn : runTurn)(
-        { botId, access, effort: effort && "medium", maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null, systemPrompt: REVIEWER, prompt, sessionId, resume: false, signal },
-        { started: nothing, thinking: nothing, compacted: nothing, textDelta: nothing, text: nothing, toolCall: nothing, toolResult: nothing, usage: (totals) => usage.record(bot, ref, access, sessionId, totals) },
-      );
+      const answer = await aside(bot, { ref, access, effort }, REVIEWER, prompt, signal);
       if (answer.kind === "stopped") return answer;
       const verdict = verdictFrom(answer);
       if (verdict) return { ...end, verdict: weighed(goal, verdict, bot, since) };
