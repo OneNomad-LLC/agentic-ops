@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { PLAN_MODELS } from "@agentic-ops/shared";
 import { ArrowUp } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { MODELS } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
@@ -12,7 +12,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
   const snap = useSnapshot();
   const setView = useUi((s) => s.setView);
   const [picked, setPicked] = useState(projectId ?? "");
-  const [model, setModel] = useState(MODELS[0] ?? "");
+  const [model, setModel] = useState(PLAN_MODELS[0] ?? "");
   const [text, setText] = useState("");
 
   if (!snap) return null;

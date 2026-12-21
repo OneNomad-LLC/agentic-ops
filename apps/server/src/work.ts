@@ -13,6 +13,8 @@ import { createEngine } from "./engine";
 import { startKeeper } from "./keeper";
 import type { Ops } from "./ops";
 import type { Computers } from "./sandbox/computers";
+import { createProviders, type Providers } from "./providers";
+import { createUsage, readClaudePlan, type Usage } from "./usage";
 import type { Runtime, Store } from "./types";
 import type { Vault } from "./vault";
 
@@ -20,11 +22,13 @@ export interface Work {
   engine: OpsBackend;
   runtime: Runtime;
   accounts: Accounts;
+  providers: Providers;
+  usage: Usage;
   close(): Promise<void>;
 }
 
 /** Everything that does work, joined up and running: bots, cards, the Director and the clock. */
-export async function createWork(store: Store, ops: Ops, db: Database, computers: Computers, vault: Vault): Promise<Work> {
+export async function createWork(store: Store, ops: Ops, db: Database, computers: Computers, vault: Vault, readPlan = readClaudePlan): Promise<Work> {
   const cards = createCards(ops, db);
   const accounts = createAccounts(ops, vault);
   const connections = { ops, cards, vault, accounts, computers };
@@ -33,7 +37,9 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     if (bot.kind === "director") return directorTools(ops, cards, runtime);
     return [...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
-  const runtime = await createClaudeRuntime(ops, db, computers, tools);
+  const providers = createProviders(ops, vault);
+  const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
+  const runtime = await createClaudeRuntime(ops, db, computers, providers, usage, tools);
   crossings = createCrossings(ops, db, cards, runtime);
   cards.connect(
     {
@@ -49,15 +55,19 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   const director = createDirector(ops, db, runtime);
   const engine = createEngine(store, ops, cards, runtime, director, vault);
   runtime.begin();
+  void usage.refresh();
   director.reschedule();
   const stopKeeper = startKeeper(ops, cards, runtime);
   return {
     engine,
     runtime,
     accounts,
+    providers,
+    usage,
     async close() {
       stopKeeper();
       director.close();
+      usage.close();
       await runtime.close();
     },
   };

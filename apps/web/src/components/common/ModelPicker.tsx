@@ -3,7 +3,8 @@ import * as Popover from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "../../lib/cn";
-import { MODELS, modelsByProvider } from "../../lib/states";
+import { useModels } from "../../hooks/useModels";
+import { modelsByProvider } from "../../lib/states";
 import { menuCls, triggerCls } from "./Select";
 
 interface ModelPickerProps {
@@ -25,7 +26,7 @@ const groupCls =
 export function ModelPicker({
   value,
   onChange,
-  models = MODELS,
+  models,
   ariaLabel = "Model",
   size = "field",
   disabled = false,
@@ -37,7 +38,9 @@ export function ModelPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   // Inside a dialog the menu has to render within it, or the dialog's focus trap takes the search box's focus.
   const [container, setContainer] = useState<HTMLElement | null>(null);
-  const offered = models.includes(value) || !value ? models : [value, ...models];
+  const known = useModels();
+  const list = models ?? known;
+  const offered = list.includes(value) || !value ? list : [value, ...list];
   const groups = modelsByProvider(offered);
 
   return (

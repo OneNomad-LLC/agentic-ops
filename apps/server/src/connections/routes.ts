@@ -1,12 +1,14 @@
-import { connectionKinds } from "@agentic-ops/shared";
+import { aiProviderKinds, connectionKinds } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireOwner } from "../auth";
 import { nid, nowIso, type Ops } from "../ops";
 import type { Vault } from "../vault";
+import type { Providers } from "../providers";
 import type { Accounts } from "./accounts";
 
 const connectBody = z.object({ kind: z.enum(connectionKinds), fields: z.record(z.string().max(40), z.string().max(8000)), replaceId: z.string().max(100).optional() });
+const providerBody = z.object({ kind: z.enum(aiProviderKinds), fields: z.record(z.string().max(40), z.string().max(8000)) });
 const secretBody = z.object({
   projectId: z.string().max(100),
   service: z.string().trim().toLowerCase().transform((site) => site.replace(/^https?:\/\//, "").replace(/\/.*$/, "")).pipe(z.string().regex(/^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,}$/)),
@@ -15,7 +17,7 @@ const secretBody = z.object({
 });
 
 /** Passwords and keys come in here and not over the socket, so they are in no event and no saved call. */
-export function createConnectionRoutes(ops: Ops, accounts: Accounts, vault: Vault) {
+export function createConnectionRoutes(ops: Ops, accounts: Accounts, vault: Vault, providers: Providers, recheck: () => void) {
   const routes = new Hono();
   routes.use(requireOwner);
 
@@ -49,5 +51,23 @@ export function createConnectionRoutes(ops: Ops, accounts: Accounts, vault: Vaul
     return c.json({ id: secret.id });
   });
 
-  return routes;
+  const models = new Hono();
+  models.use(requireOwner);
+  models.post("/", async (c) => {
+    const body = providerBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Those details could not be read." }, 400);
+    try {
+      const provider = await providers.connect(body.data.kind, body.data.fields);
+      recheck();
+      return c.json({ id: provider.id });
+    } catch (error) {
+      return c.json({ error: (error as Error).message }, 422);
+    }
+  });
+  models.delete("/:id", (c) => {
+    providers.remove(c.req.param("id"));
+    return c.json({ ok: true });
+  });
+
+  return { routes, models };
 }

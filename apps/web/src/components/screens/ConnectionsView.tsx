@@ -1,6 +1,17 @@
 import { useState } from "react";
 import { ExternalLink, Plus, Trash2 } from "lucide-react";
-import { CONNECT_FORMS, CONNECTION_KINDS, connectionKinds, type Connection, type ConnectionKind, type Snapshot } from "@agentic-ops/shared";
+import {
+  AI_PROVIDER_FORMS,
+  aiProviderKinds,
+  CONNECT_FORMS,
+  CONNECTION_KINDS,
+  connectionKinds,
+  type AiProvider,
+  type ConnectForm,
+  type Connection,
+  type ConnectionKind,
+  type Snapshot,
+} from "@agentic-ops/shared";
 import { ErrorText, Form } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
 import { useSnapshot } from "../../hooks/useSnapshot";
@@ -27,17 +38,22 @@ function usedBy(snap: Snapshot, grantedTo: string[]): string {
 }
 
 interface Target {
-  kind: ConnectionKind;
-  /** Signs in again to this one, keeping who may use it. */
-  replace?: Connection;
+  title: string;
+  form: ConnectForm;
+  path: string;
+  body: Record<string, unknown>;
 }
 
-function ConnectForm({ target: { kind, replace }, onDone }: { target: Target; onDone: () => void }) {
+/** replace signs in again to that one, keeping who may use it. */
+const accountTarget = (kind: ConnectionKind, replace?: Connection): Target | null => {
+  const form = CONNECT_FORMS[kind];
+  return form ? { title: CONNECTION_KINDS[kind].label, form, path: "/api/connections", body: { kind, replaceId: replace?.id } } : null;
+};
+
+function DetailsForm({ target: { form, path, body }, onDone }: { target: Target; onDone: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const { busy, error, run } = useAction();
-  const form = CONNECT_FORMS[kind];
-  if (!form) return null;
-  const submit = () => void run(() => send("/api/connections", { kind, fields: values, replaceId: replace?.id }), onDone);
+  const submit = () => void run(() => send(path, { ...body, fields: values }), onDone);
   return (
     <Form onSubmit={submit} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
@@ -72,6 +88,54 @@ function ConnectForm({ target: { kind, replace }, onDone }: { target: Target; on
         </button>
       </div>
     </Form>
+  );
+}
+
+function ModelProviders({ providers, onAdd }: { providers: AiProvider[]; onAdd: (target: Target) => void }) {
+  const { busy, error, run } = useAction();
+  return (
+    <>
+      <SectionTitle>Other models</SectionTitle>
+      <p className="mb-4 text-[12.5px] text-ink-soft">
+        Optional. Bots can run on these, or move to them when the plan runs out. The order is under Director, Settings.
+      </p>
+      <Panel>
+        {providers.map((provider) => (
+          <div key={provider.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium">
+                {provider.label} <span className="font-normal text-ink-faint">· {provider.paid ? "paid by use" : "free to use"}</span>
+              </span>
+              <span className="block truncate font-mono text-[11.5px] text-ink-faint">{provider.models.join(", ")}</span>
+            </span>
+            <button disabled={busy} onClick={() => void run(() => send(`/api/models/${provider.id}`, undefined, "DELETE"))} className={btnCls}>
+              Remove
+            </button>
+          </div>
+        ))}
+        {aiProviderKinds
+          .filter((kind) => kind === "server" || !providers.some((provider) => provider.kind === kind))
+          .map((kind) => {
+            const form = AI_PROVIDER_FORMS[kind];
+            return (
+              <div key={kind} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-ink-soft">{form.label}</span>
+                  <span className="block truncate text-[11.5px] text-ink-faint">{form.description}</span>
+                </span>
+                <button
+                  onClick={() => onAdd({ title: form.label, form, path: "/api/models", body: { kind } })}
+                  className={cn(btnCls, "inline-flex shrink-0 items-center gap-1.5")}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
+                </button>
+              </div>
+            );
+          })}
+      </Panel>
+      <ErrorText>{error}</ErrorText>
+    </>
   );
 }
 
@@ -145,6 +209,7 @@ export function ConnectionsView() {
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-4xl">
         <ClaudeAccountPanel />
+        {live && <ModelProviders providers={snap.aiProviders} onAdd={setTarget} />}
         <SectionTitle>Accounts</SectionTitle>
         <p className="mb-4 text-[12.5px] text-ink-soft">
           Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab. Chats with
@@ -153,7 +218,7 @@ export function ConnectionsView() {
         {snap.connections.length > 0 && (
           <Panel>
             {snap.connections.map((connection) => (
-              <ConnectionRow key={connection.id} snap={snap} connection={connection} onSignIn={() => setTarget({ kind: connection.kind, replace: connection })} />
+              <ConnectionRow key={connection.id} snap={snap} connection={connection} onSignIn={() => setTarget(accountTarget(connection.kind, connection))} />
             ))}
           </Panel>
         )}
@@ -174,7 +239,7 @@ export function ConnectionsView() {
                       <span className="block truncate text-[11.5px] text-ink-faint">{description}</span>
                     </span>
                     <button
-                      onClick={() => (live ? setTarget({ kind }) : backend.addConnection(kind))}
+                      onClick={() => (live ? setTarget(accountTarget(kind)) : backend.addConnection(kind))}
                       className={cn(btnCls, "inline-flex shrink-0 items-center gap-1.5")}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -190,10 +255,10 @@ export function ConnectionsView() {
       <Modal
         open={target !== null}
         onOpenChange={(open) => !open && setTarget(null)}
-        title={target ? CONNECTION_KINDS[target.kind].label : ""}
+        title={target?.title ?? ""}
         className="z-[60]"
       >
-        {target && <ConnectForm target={target} onDone={() => setTarget(null)} />}
+        {target && <DetailsForm target={target} onDone={() => setTarget(null)} />}
       </Modal>
     </div>
   );

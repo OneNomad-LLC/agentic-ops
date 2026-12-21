@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiProviderSchema, planStatusSchema } from "./ai";
 
 // ---------- bots ----------
 
@@ -472,6 +473,9 @@ export const snapshotSchema = z.object({
   connections: z.array(connectionSchema),
   activity: z.array(activityEntrySchema),
   usage: z.array(usageRowSchema),
+  aiProviders: z.array(aiProviderSchema),
+  /** Null until it has been read, or when no Claude plan is signed in. */
+  plan: planStatusSchema.nullable(),
   directorLog: z.array(directorLogEntrySchema),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;

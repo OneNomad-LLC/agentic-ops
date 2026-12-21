@@ -1,6 +1,7 @@
 import type { Bot, DirectorLogEntry, Project } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { DIRECTOR_ID } from "./initial";
+import { pingsGuarded } from "./limits";
 import { nid, nowIso, short, type Ops } from "./ops";
 import type { Runtime } from "./types";
 
@@ -124,6 +125,7 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
     const briefs = survey().flatMap((finding) => finding.brief ?? []);
     const seen = JSON.stringify(briefs);
     const changed = (readSeen.get() as { value: string } | undefined)?.value !== seen;
+    if (reason === "timer" && pingsGuarded(ops)) return setStatus({ lastPingAt: nowIso(), lastPingSummary: "Held back to save the plan" });
     // On the timer, a turn is only spent on something that is stopped and has changed since the last look.
     if (reason === "timer" && (busy || briefs.length === 0 || !changed)) {
       setStatus({ lastPingAt: nowIso(), lastPingSummary: briefs.length === 0 ? "Nothing was stopped" : "Nothing had changed" });

@@ -85,10 +85,10 @@ export function BudgetPanel({ snap, target, kind, readOnly, onChange }: Props) {
   const rows = snap.usage.filter((u) => u.date >= since && (kind === "project" ? u.projectId === target.id : u.botId === target.id));
   return (
     <Wrap>
-      <SectionTitle>This month</SectionTitle>
+      <SectionTitle>Used so far</SectionTitle>
       <Panel className="space-y-4 p-4">
-        <Meter used={target.spentMonthUsd} limit={target.budgetMonthlyUsd} label={`$${target.spentMonthUsd.toFixed(2)} pay-per-use`} />
-        <Meter used={target.planShareUsedPct} limit={target.planShareLimitPct} label={`${target.planShareUsedPct}% of the subscription plan`} />
+        <Meter used={target.spentMonthUsd} limit={target.budgetMonthlyUsd} label={`$${target.spentMonthUsd.toFixed(2)} pay-per-use this month`} />
+        <Meter used={target.planShareUsedPct} limit={target.planShareLimitPct} label={`${target.planShareUsedPct}% of this week's Claude plan`} />
       </Panel>
 
       <SectionTitle>Limits</SectionTitle>
@@ -104,7 +104,7 @@ export function BudgetPanel({ snap, target, kind, readOnly, onChange }: Props) {
         <LimitField
           key={`${target.id}-plan`}
           label="Subscription"
-          unit="percent of the plan"
+          unit="percent of the weekly plan"
           value={target.planShareLimitPct}
           disabled={readOnly}
           onChange={(planShareLimitPct) => change({ planShareLimitPct })}

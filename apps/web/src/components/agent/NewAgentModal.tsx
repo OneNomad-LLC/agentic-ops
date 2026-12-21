@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { AgentTemplate, BotIcon } from "@agentic-ops/shared";
+import { PLAN_MODELS, type AgentTemplate, type BotIcon } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
-import { MODELS, PALETTE } from "../../lib/states";
+import { PALETTE } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
@@ -11,7 +11,7 @@ import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, Chip, inputCls } from "../common/ui";
 import { ColorPicker, IconPicker, labelCls, ModelField } from "./BotEditor";
 
-const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIcon, model: MODELS[0]! };
+const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIcon, model: PLAN_MODELS[0]! };
 
 function NewAgentForm({ onDone }: { onDone: () => void }) {
   const snap = useSnapshot();

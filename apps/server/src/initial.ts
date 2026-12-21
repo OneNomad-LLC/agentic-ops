@@ -61,7 +61,6 @@ function defaultDirector(): DirectorState {
       models: [
         { model: "claude-opus-5-5", effort: "xhigh" },
         { model: "claude-sonnet-5-5", effort: "high" },
-        { model: "gpt-5.2", effort: "high" },
       ],
       scope: "all",
       scopeProjectIds: [],
@@ -110,6 +109,8 @@ export function emptySnapshot(): Snapshot {
     connections: [],
     activity: [],
     usage: [],
+    aiProviders: [],
+    plan: null,
     directorLog: [],
   };
 }

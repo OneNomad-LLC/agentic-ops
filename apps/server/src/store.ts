@@ -18,6 +18,8 @@ export function openStore(db: Database, initial: () => Snapshot): Store {
   const pruneCheckpoints = db.prepare(
     "DELETE FROM checkpoints WHERE seq NOT IN (SELECT seq FROM checkpoints ORDER BY seq DESC LIMIT ?)",
   );
+  /** Events older than every checkpoint are already in all of them. */
+  const pruneEvents = db.prepare("DELETE FROM events WHERE seq <= (SELECT MIN(seq) FROM checkpoints)");
 
   let snapshot: Snapshot;
   let seq = 0;
@@ -26,6 +28,7 @@ export function openStore(db: Database, initial: () => Snapshot): Store {
   const writeCheckpoint = db.transaction(() => {
     insertCheckpoint.run(seq, JSON.stringify(snapshot));
     pruneCheckpoints.run(CHECKPOINTS_KEPT);
+    pruneEvents.run();
     checkpointSeq = seq;
   });
 
@@ -36,7 +39,8 @@ export function openStore(db: Database, initial: () => Snapshot): Store {
 
   function load() {
     const checkpoint = db.prepare("SELECT seq, body FROM checkpoints ORDER BY seq DESC LIMIT 1").get() as Row | undefined;
-    snapshot = checkpoint ? (JSON.parse(checkpoint.body) as Snapshot) : initial();
+    // A list added to the snapshot since it was saved starts out empty.
+    snapshot = checkpoint ? { ...initial(), ...(JSON.parse(checkpoint.body) as Snapshot) } : initial();
     seq = checkpointSeq = checkpoint?.seq ?? 0;
     if (!checkpoint) writeCheckpoint();
     const later = db.prepare("SELECT seq, body FROM events WHERE seq > ? ORDER BY seq").all(seq) as Row[];

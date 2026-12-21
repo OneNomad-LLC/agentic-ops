@@ -23,7 +23,7 @@ const store = openStore(db, emptySnapshot);
 const ops = createOps(store);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir);
 const vault = openVault(db, config.dataDir);
-const { engine, runtime, accounts, close: closeWork } = await createWork(store, ops, db, computers, vault);
+const { engine, runtime, accounts, providers, usage, close: closeWork } = await createWork(store, ops, db, computers, vault);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -31,9 +31,14 @@ app.get("/api/setup", (c) =>
   c.json({ needsOwner: !hasOwner(), providers: { google: config.google !== null, github: config.github !== null, apple: config.apple !== null } }),
 );
 app.get("/api/health", (c) => c.json({ ok: true }));
-const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), runtime.retry);
+const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), () => {
+  runtime.retry();
+  void usage.refresh();
+});
 app.route("/api/claude", claude.routes);
-app.route("/api/connections", createConnectionRoutes(ops, accounts, vault));
+const connections = createConnectionRoutes(ops, accounts, vault, providers, runtime.recheck);
+app.route("/api/connections", connections.routes);
+app.route("/api/models", connections.models);
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);
 attachSocket(app, store, engine);

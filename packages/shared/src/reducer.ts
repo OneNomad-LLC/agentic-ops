@@ -1,5 +1,5 @@
 import type { OpsEvent } from "./events";
-import type { Snapshot } from "./model";
+import type { Snapshot, UsageRow } from "./model";
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   const index = list.findIndex((entry) => entry.id === item.id);
@@ -10,6 +10,8 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 }
 
 const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((entry) => entry.id !== id);
+
+const sameUse = (a: UsageRow, b: UsageRow) => a.date === b.date && a.botId === b.botId && a.projectId === b.projectId && a.model === b.model;
 
 export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Snapshot {
   let s = snapshot;
@@ -82,6 +84,18 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
         break;
       case "connection_removed":
         s = { ...s, connections: without(s.connections, ev.id) };
+        break;
+      case "ai_provider_upsert":
+        s = { ...s, aiProviders: upsert(s.aiProviders, ev.provider) };
+        break;
+      case "ai_provider_removed":
+        s = { ...s, aiProviders: without(s.aiProviders, ev.id) };
+        break;
+      case "plan_status":
+        s = { ...s, plan: ev.plan };
+        break;
+      case "usage_upsert":
+        s = { ...s, usage: [...s.usage.filter((row) => !sameUse(row, ev.row)), ev.row] };
         break;
       case "activity":
         s = { ...s, activity: [ev.entry, ...s.activity] };

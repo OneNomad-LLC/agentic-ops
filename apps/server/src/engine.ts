@@ -105,6 +105,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         if (patch.paused) freeze(bots(), "Paused");
         else thaw(bots());
       }
+      if (changed("budgetMonthlyUsd") || changed("planShareLimitPct") || changed("priority")) runtime.recheck();
       if (changed("status")) {
         const verb = patch.status === "archived" ? "Archived" : patch.status === "parked" ? "Parked" : "Reopened";
         record("project", "You", projectId, null, `${verb} ${project.name}`);
@@ -145,6 +146,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         if (patch.paused) freeze(family(bot), "Paused");
         else thaw(family(bot));
       }
+      if (patch.model || patch.priority || patch.budgetMonthlyUsd !== undefined || patch.planShareLimitPct !== undefined) runtime.recheck();
     },
 
     setBotArchived(botId, archived) {
@@ -271,7 +273,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     updateWorkspace(patch) {
       const before = snap().workspace;
       emit({ type: "workspace", workspace: { ...before, ...patch } });
-      if (patch.stopped === undefined || patch.stopped === before.stopped) return;
+      if (patch.stopped === undefined || patch.stopped === before.stopped) return runtime.recheck();
       record("safety", "You", null, null, patch.stopped ? "Stopped everything" : "Resumed everything");
       const bots = snap().bots.filter((b) => !b.archivedAt);
       if (patch.stopped) freeze(bots, "Stopped");
@@ -290,6 +292,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         record("director", "You", null, DIRECTOR_ID, `Turned ${directorName()} ${settings.enabled ? "on" : "off"}`);
       }
       director.reschedule();
+      runtime.recheck();
     },
 
     resetDirectorChat() {

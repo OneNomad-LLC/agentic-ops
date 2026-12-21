@@ -11,7 +11,7 @@ import {
   type Snapshot,
 } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { MODELS } from "../../lib/states";
+import { useModels } from "../../hooks/useModels";
 import { fmtRel } from "../../lib/time";
 import { backend } from "../../state/backend";
 import { BotTile } from "../common/BotTile";
@@ -202,7 +202,7 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
 
 function ModelList({ settings }: { settings: Settings }) {
   const { models } = settings;
-  const unused = MODELS.filter((m) => !models.some((entry) => entry.model === m));
+  const unused = useModels().filter((m) => !models.some((entry) => entry.model === m));
 
   const setAt = (index: number, patch: Partial<Settings["models"][number]>) =>
     update({ models: models.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
@@ -271,7 +271,7 @@ function ModelList({ settings }: { settings: Settings }) {
           <Plus className="h-3.5 w-3.5" /> Add fallback
         </button>
       )}
-      <Hint>Moves down the list when a model or plan hits a limit.</Hint>
+      <Hint>{"The Director starts at the top. Any bot moves down this list when its own model hits a limit. Paid models are used only while there is budget left."}</Hint>
     </div>
   );
 }

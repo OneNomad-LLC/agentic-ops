@@ -2,13 +2,16 @@ import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { claudeEnv } from "../claude";
 import { config } from "../config";
+import type { Access } from "../providers";
+import type { Totals } from "../usage";
 
 export interface TurnInput {
   botId: string;
-  model: string;
+  access: Access;
   effort?: string;
+  /** Dollars the turn may cost, when it is paid by use. */
+  maxUsd?: number | null;
   systemPrompt: string;
   prompt: string;
   sessionId: string;
@@ -25,13 +28,17 @@ export interface TurnEvents {
   text(full: string): void;
   toolCall(id: string, name: string, input: unknown): void;
   toolResult(id: string, output: string, failed: boolean): void;
+  /** What the whole conversation has used so far, this turn included. */
+  usage(totals: Totals): void;
 }
 
 export type TurnEnd =
   | { kind: "done"; text: string }
   | { kind: "stopped" }
   | { kind: "signed_out" }
-  | { kind: "limit"; resetsAt: Date | null }
+  /** family is set when only some models are out, such as "opus". */
+  | { kind: "limit"; resetsAt: Date | null; family?: string }
+  | { kind: "over_budget" }
   | { kind: "lost_session" }
   | { kind: "failed"; message: string };
 
@@ -47,7 +54,8 @@ interface Line {
   is_error?: boolean;
   result?: string;
   errors?: string[];
-  rate_limit_info?: { status?: string; resetsAt?: number };
+  rate_limit_info?: { status?: string; resetsAt?: number; rateLimitType?: string };
+  modelUsage?: Totals;
 }
 
 const runsDir = join(config.dataDir, "claude-runs");
@@ -64,6 +72,7 @@ function resultText(content: unknown): string {
 
 /** Runs one turn of a conversation in the published Claude Code. Its own tools are off, except web search. */
 export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
+  const { access } = input;
   const settings = join(runsDir, `${input.botId}.json`);
   const server = { type: "http", url: input.toolServer.url, headers: { Authorization: `Bearer ${input.toolServer.token}` } };
   // In a file, because arguments show up in the process list.
@@ -75,10 +84,12 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     "--output-format", "stream-json",
     "--include-partial-messages",
     "--verbose",
-    "--model", input.model,
-    ...(input.effort ? ["--effort", input.effort] : []),
-    "--tools", "WebSearch",
-    "--allowedTools", "WebSearch,mcp__ops",
+    "--model", access.model,
+    ...(input.effort && access.anthropic ? ["--effort", input.effort] : []),
+    ...(input.maxUsd && access.anthropic && access.pay === "money" ? ["--max-budget-usd", input.maxUsd.toFixed(2)] : []),
+    // Web search runs on Anthropic's side, so other providers do not have it.
+    "--tools", access.anthropic ? "WebSearch" : "",
+    "--allowedTools", access.anthropic ? "WebSearch,mcp__ops" : "mcp__ops",
     "--permission-mode", "dontAsk",
     "--mcp-config", settings,
     "--strict-mcp-config",
@@ -92,7 +103,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     cwd: homeDir,
     stdio: "pipe",
     env: {
-      ...claudeEnv,
+      ...access.env,
       ENABLE_TOOL_SEARCH: "false",
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
       DISABLE_AUTOUPDATER: "1",
@@ -106,6 +117,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
   let end: TurnEnd | null = null;
   let cause: string | undefined;
   let resetsAt: Date | null = null;
+  let family: string | undefined;
 
   function read(line: Line) {
     if (line.type === "system" && line.subtype === "init") on.started();
@@ -128,13 +140,18 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
     }
     if (line.type === "rate_limit_event" && line.rate_limit_info?.status === "rejected" && line.rate_limit_info.resetsAt) {
       resetsAt = new Date(line.rate_limit_info.resetsAt * 1000);
+      family = /^seven_day_(opus|sonnet|haiku|fable)$/.exec(line.rate_limit_info.rateLimitType ?? "")?.[1];
     }
     if (line.type === "result") {
+      if (line.modelUsage) on.usage(line.modelUsage);
       const message = line.result || line.errors?.join(" ") || "Claude Code stopped without saying why.";
       if (!line.is_error) end = { kind: "done", text: last };
-      else if (/no conversation found/i.test(message)) end = { kind: "lost_session" };
+      else if (line.subtype === "error_max_budget_usd") end = { kind: "over_budget" };
+      // A thought signed by one provider cannot be read by another, so the conversation starts over.
+      else if (/no conversation found|signature.{0,40}thinking|thinking.{0,40}signature/i.test(message)) end = { kind: "lost_session" };
       else if (cause === "authentication_failed" || cause === "oauth_org_not_allowed" || /not logged in/i.test(message)) end = { kind: "signed_out" };
-      else if (cause === "rate_limit" || (resetsAt && /limit/i.test(message))) end = { kind: "limit", resetsAt };
+      else if (cause === "rate_limit" || (resetsAt && /limit/i.test(message))) end = { kind: "limit", resetsAt, family };
+      else if (cause === "billing_error") end = { kind: "limit", resetsAt: new Date(Date.now() + 3_600_000) };
       else end = { kind: "failed", message };
     }
   }

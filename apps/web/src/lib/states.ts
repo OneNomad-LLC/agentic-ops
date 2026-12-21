@@ -48,21 +48,14 @@ export const PALETTE = [
   "#c084fc",
 ];
 
-export const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-5.2", "grok-4.1"];
+const PLAN = "Claude plan";
 
-/** In the order they're listed in model pickers. Anything unmatched, such as a local model, goes under "Other". */
-export const MODEL_PROVIDERS: { label: string; matches: (model: string) => boolean }[] = [
-  { label: "Anthropic", matches: (m) => m.startsWith("claude") },
-  { label: "OpenAI", matches: (m) => /^(gpt|o\d|codex)/.test(m) },
-  { label: "Google", matches: (m) => m.startsWith("gemini") },
-  { label: "xAI", matches: (m) => m.startsWith("grok") },
-];
+/** Anything not on the plan is written "provider/model". */
+const providerOf = (model: string): string => (model.includes("/") ? model.slice(0, model.indexOf("/")) : PLAN);
 
-export const providerOf = (model: string): string => MODEL_PROVIDERS.find((p) => p.matches(model))?.label ?? "Other";
-
-/** Models grouped by provider, providers in MODEL_PROVIDERS order, models in their given order. */
+/** Models grouped by who they run on, the plan first, each in its given order. */
 export function modelsByProvider(models: string[]): { provider: string; models: string[] }[] {
-  const order = [...MODEL_PROVIDERS.map((p) => p.label), "Other"];
+  const order = [...new Set([PLAN, ...models.map(providerOf)])];
   return order
     .map((provider) => ({ provider, models: models.filter((m) => providerOf(m) === provider) }))
     .filter((group) => group.models.length > 0);

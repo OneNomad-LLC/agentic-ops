@@ -322,15 +322,20 @@ function UsageView() {
           <div className="text-[11.5px] text-ink-faint">{ws.budgetMonthlyUsd ? `limit is $${ws.budgetMonthlyUsd} a month` : "no overall limit"}</div>
         </Panel>
         <Panel className="p-4">
-          <div className="text-[12px] text-ink-soft">Subscription plan used</div>
-          <div className="mt-1 text-[22px] font-semibold tabular-nums">{totalPct.toFixed(0)}%</div>
-          <div className="text-[11.5px] text-ink-faint">{ws.planShareLimitPct ? `everything pauses at ${ws.planShareLimitPct}%` : "no overall limit"}</div>
+          <div className="text-[12px] text-ink-soft">Claude plan used this week</div>
+          <div className="mt-1 text-[22px] font-semibold tabular-nums">{snap.plan ? `${Math.round(snap.plan.weekPct)}%` : "Not known"}</div>
+          <div className="text-[11.5px] text-ink-faint">
+            {snap.plan
+              ? `resets ${new Date(snap.plan.weekResetsAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}. ${totalPct.toFixed(1)}% of a week's plan went to bots in 14 days`
+              : "sign in to Claude under Connections"}
+          </div>
         </Panel>
       </div>
 
       <SectionTitle>Plan use by day</SectionTitle>
       <Panel className="p-4">
-        <div className="flex h-28 items-end gap-1.5">
+        {days.length === 0 && <Empty>Nothing used yet.</Empty>}
+        <div className={cn("h-28 items-end gap-1.5", days.length ? "flex" : "hidden")}>
           {days.map(([date, day]) => (
             <div key={date} className="flex h-full flex-1 flex-col justify-end" title={`${date}: ${day.pct.toFixed(1)}% of plan, $${day.usd.toFixed(2)}`}>
               <div className="rounded-t bg-accent/70" style={{ height: `${(day.pct / peak) * 100}%` }} />
@@ -361,6 +366,7 @@ function UsageView() {
         Breakdown
       </SectionTitle>
       <Panel>
+        {rows.length === 0 && <Empty>Nothing used yet.</Empty>}
         {rows.map(([name, group]) => (
           <div key={name} className="flex items-center gap-3 border-b border-line px-4 py-2.5 text-[13px] last:border-b-0">
             <span className={cn("min-w-0 flex-1 truncate", by === "model" && "font-mono text-[12px]")}>{name}</span>
@@ -373,12 +379,15 @@ function UsageView() {
       <SectionTitle>Limits across everything</SectionTitle>
       <Panel className="space-y-3 p-4">
         <LimitInput label="Pay-per-use" unit="dollars a month" value={ws.budgetMonthlyUsd} onChange={(budgetMonthlyUsd) => backend.updateWorkspace({ budgetMonthlyUsd })} />
-        <LimitInput label="Subscription" unit="percent of the plan" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
+        <LimitInput label="Subscription" unit="percent of the plan, counting your own use" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
         <CountInput label="Sub-chats" unit="at once in one chat" value={ws.subchatCapPerChat} onChange={(subchatCapPerChat) => backend.updateWorkspace({ subchatCapPerChat })} />
         <CountInput label="Running at once" unit="across everything" value={ws.runningCapGlobal} onChange={(runningCapGlobal) => backend.updateWorkspace({ runningCapGlobal })} />
         <CountInput label="Park projects after" unit="idle days" value={ws.parkAfterIdleDays} onChange={(parkAfterIdleDays) => backend.updateWorkspace({ parkAfterIdleDays })} />
         <CountInput label="Cards expire after" unit="days" value={ws.cardExpiryDays} onChange={(cardExpiryDays) => backend.updateWorkspace({ cardExpiryDays })} />
-        <p className="text-[12px] text-ink-faint">Leave a money or plan limit empty for none. Projects and agents have their own limits on their Budget tab.</p>
+        <p className="text-[12px] text-ink-faint">
+          Leave a money or plan limit empty for none. Low priority work stops at 85% of these limits, normal at 95% and high at the limit itself. Projects and
+          agents have their own limits on their Budget tab.
+        </p>
       </Panel>
     </Page>
   );

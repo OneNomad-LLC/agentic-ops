@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiProviderSchema, planStatusSchema } from "./ai";
 import {
   activityEntrySchema,
   agentTemplateSchema,
@@ -15,6 +16,7 @@ import {
   noteSchema,
   routineSchema,
   ruleSchema,
+  usageRowSchema,
   workItemSchema,
   workspaceSchema,
 } from "./model";
@@ -47,6 +49,10 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   removed("file_removed"),
   z.object({ type: z.literal("connection_upsert"), connection: connectionSchema }),
   removed("connection_removed"),
+  z.object({ type: z.literal("ai_provider_upsert"), provider: aiProviderSchema }),
+  removed("ai_provider_removed"),
+  z.object({ type: z.literal("plan_status"), plan: planStatusSchema.nullable() }),
+  z.object({ type: z.literal("usage_upsert"), row: usageRowSchema }),
   z.object({ type: z.literal("activity"), entry: activityEntrySchema }),
   z.object({ type: z.literal("director_log"), entry: directorLogEntrySchema }),
   z.object({ type: z.literal("director_settings"), settings: directorSettingsSchema }),

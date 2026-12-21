@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { PlanStatus } from "@agentic-ops/shared";
 import type { SandboxDriver } from "../src/sandbox/driver";
 import { startModel, type Reply, type Request } from "./model";
 
@@ -34,13 +35,13 @@ function localDriver(): SandboxDriver & { status: Map<string, string> } {
 }
 
 /** The whole server but its web side, with a scripted model behind the real Claude Code. */
-export async function startServer(answer: (request: Request) => Reply | Promise<Reply>) {
+export async function startServer(answer: (request: Request) => Reply | Promise<Reply>, readPlan: () => Promise<PlanStatus | null> = async () => null) {
   const dataDir = mkdtempSync(join(tmpdir(), "agentic-ops-test-"));
   const model = await startModel((request) => answer(request));
   const claudeBin = join(dataDir, "claude-with-test-model");
   // Two retries would only slow a test that expects an error.
-  const settings = `ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY=test CLAUDE_CODE_MAX_RETRIES=0`;
-  writeFileSync(claudeBin, `#!/bin/sh\nexec env ${settings} claude "$@"\n`);
+  const settings = `export ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY=test`;
+  writeFileSync(claudeBin, `#!/bin/sh\nexport CLAUDE_CODE_MAX_RETRIES=0\n[ -n "$ANTHROPIC_BASE_URL" ] || ${settings}\nexec claude "$@"\n`);
   chmodSync(claudeBin, 0o755);
   process.env.DATA_DIR = dataDir;
   process.env.CLAUDE_BIN = claudeBin;
@@ -58,7 +59,7 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
   const ops = createOps(store);
   const computers = createComputers(store, driver, dataDir);
   const vault = openVault(db, dataDir);
-  let work = await createWork(store, ops, db, computers, vault);
+  let work = await createWork(store, ops, db, computers, vault, readPlan);
 
   return {
     dataDir,
@@ -66,6 +67,12 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     ops,
     computers,
     vault,
+    get providers() {
+      return work.providers;
+    },
+    get usage() {
+      return work.usage;
+    },
     get accounts() {
       return work.accounts;
     },
@@ -84,7 +91,7 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     },
     async restart() {
       await work.close();
-      work = await createWork(store, ops, db, computers, vault);
+      work = await createWork(store, ops, db, computers, vault, readPlan);
     },
     async close() {
       await work.close();

@@ -30,5 +30,7 @@ export interface Runtime {
   thaw(): void;
   /** Something that was in the way, such as a missing sign-in, may be solved. */
   retry(): void;
+  /** A limit or a model has changed, so something that was waiting may be able to run. */
+  recheck(): void;
   close(): Promise<void>;
 }

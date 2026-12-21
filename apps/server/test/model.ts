@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 
 export type Reply = { text: string } | { tool: string; input: unknown } | { status: number; error: string };
@@ -10,6 +10,8 @@ export interface Request {
   last: string;
   /** Everything said so far, oldest first. */
   said: string[];
+  model: string;
+  headers: IncomingHttpHeaders;
 }
 
 interface Block {
@@ -29,14 +31,18 @@ export async function startModel(answer: (request: Request) => Reply | Promise<R
     request.on("data", (chunk) => (body += chunk));
     request.on("end", async () => {
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) return void response.writeHead(404).end("{}");
-      const { system, messages, tools } = JSON.parse(body);
+      const { system, messages, tools, stream, model } = JSON.parse(body);
       const said = (messages as { role: string; content: unknown }[]).filter((m) => m.role !== "system").map((m) => flatten(m.content));
-      const reply = await answer({ system: flatten(system), tools: (tools ?? []).map((t: { name: string }) => t.name), last: said.at(-1) ?? "", said });
+      const reply = await answer({ system: flatten(system), tools: (tools ?? []).map((t: { name: string }) => t.name), last: said.at(-1) ?? "", said, model, headers: request.headers });
       if ("status" in reply) {
         response.writeHead(reply.status, { "content-type": "application/json" });
         return void response.end(JSON.stringify({ type: "error", error: { type: reply.error, message: reply.error } }));
       }
       const id = ++count;
+      if (!stream) {
+        response.writeHead(200, { "content-type": "application/json" });
+        return void response.end(JSON.stringify({ id: `msg_${id}`, type: "message", role: "assistant", model, content: [], stop_reason: "max_tokens", usage: { input_tokens: 1, output_tokens: 1 } }));
+      }
       const send = (type: string, data: object) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       response.writeHead(200, { "content-type": "text/event-stream" });
       send("message_start", {

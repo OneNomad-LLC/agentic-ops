@@ -33,7 +33,9 @@ const dataDir = process.env.DATA_DIR;
 if (!dataDir) throw new Error("Set DATA_DIR to a scratch folder.");
 mkdirSync(dataDir, { recursive: true });
 const bin = join(dataDir, "claude-with-test-model");
-writeFileSync(bin, `#!/bin/sh\nexec env ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY=test claude "$@"\n`);
+// "auth status" and "get_usage" go to the real thing, which has no login here.
+writeFileSync(bin, `#!/bin/sh\n[ -n "$ANTHROPIC_BASE_URL" ] || export ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY=test\nexec claude "$@"\n`);
+console.log(`The scripted model is at ${model.url}`);
 chmodSync(bin, 0o755);
 process.env.CLAUDE_BIN = bin;
 await import("../src/index");

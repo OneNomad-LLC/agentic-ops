@@ -738,11 +738,11 @@ const directorLog: DirectorLogEntry[] = [
 // Chat or agent, project, model, pay per use, plan share: a typical day.
 const DAILY_USE: [string, string | null, string, number, number][] = [
   ["c_pricing", "p_acme", "claude-opus-5-5", 0, 1.4],
-  ["c_pricing", "p_acme", "gpt-5.2", 2.6, 0],
+  ["c_pricing", "p_acme", "openrouter/openai/gpt-5.2", 2.6, 0],
   ["c_sitemap", "p_acme", "claude-sonnet-5-5", 0, 0.1],
   ["c_harvest", "p_grv", "claude-sonnet-5-5", 0, 0.15],
   ["c_waves", "p_tower", "claude-opus-5-5", 0, 1.1],
-  ["c_embed", "p_embed", "gpt-5.2", 0.55, 0.2],
+  ["c_embed", "p_embed", "openrouter/openai/gpt-5.2", 0.55, 0.2],
   ["c_logo", "p_logo", "claude-sonnet-5-5", 0, 0.02],
   ["c_lisbon", null, "claude-sonnet-5-5", 0, 0.08],
   ["c_desk", null, "claude-haiku-5-5", 0, 0.02],
@@ -787,7 +787,7 @@ const director: DirectorState = {
     models: [
       { model: "claude-opus-5-5", effort: "xhigh" },
       { model: "claude-sonnet-5-5", effort: "high" },
-      { model: "gpt-5.2", effort: "high" },
+      { model: "openrouter/openai/gpt-5.2", effort: "high" },
     ],
     scope: "all",
     scopeProjectIds: [],
@@ -841,6 +841,14 @@ export function seedSnapshot(): Snapshot {
     connections,
     activity,
     usage,
+    aiProviders: [{ id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true }],
+    plan: {
+      weekPct: 41.5,
+      weekResetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      sessionPct: 22,
+      sessionResetsAt: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+      readAt: new Date().toISOString(),
+    },
     directorLog,
   });
 }

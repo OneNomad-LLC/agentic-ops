@@ -13,11 +13,22 @@ import { computerTools } from "./tools/computer";
 import type { BotTool } from "./tools/tool";
 import { workTools, type Crew } from "./tools/work";
 import { transcribe } from "./transcript";
+import { heldBy, moneyLeft } from "../limits";
+import type { Access, Providers } from "../providers";
+import type { Usage } from "../usage";
 import { runTurn, type TurnEnd } from "./turn";
 
 const MAX_REPORT = 20_000;
-/** When Claude does not say when a limit resets. */
-const LIMIT_WAIT_MS = 15 * 60_000;
+/** When nobody says when a limit resets. Limits on a key are usually per minute. */
+const PLAN_WAIT_MS = 15 * 60_000;
+const KEY_WAIT_MS = 60_000;
+
+/** The model a turn runs on. */
+interface Choice {
+  ref: string;
+  effort?: string;
+  access: Access;
+}
 
 interface Running {
   abort: AbortController;
@@ -30,11 +41,14 @@ interface Outcome {
 }
 
 /** Runs every bot's turns in Claude Code, one at a time per bot and within the owner's caps. */
-export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
+export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
   let signedOut = false;
-  let limitedUntil: Date | null = null;
+  /** Providers that have refused work, or "plan:opus" for one kind of model, and until when. */
+  const limits = new Map<string, Date>();
+  /** The stand-in model each bot was last told about. */
+  const standIns = new Map<string, string>();
   let limitTimer: NodeJS.Timeout | undefined;
   let closing = false;
 
@@ -72,7 +86,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         projectId: chat.projectId,
         color: chat.color,
         icon: "wrench",
-        model: part.model ?? chat.model,
+        // A chat that is not on the Claude plan keeps its parts off it too.
+        model: chat.model.includes("/") ? chat.model : (part.model ?? chat.model),
         instructions: "",
       }),
       parentId: chat.id,
@@ -132,8 +147,41 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     return mail.some((entry) => entry.kind === "message" || !splitting);
   }
 
+  const isLimited = (key: string) => (limits.get(key)?.getTime() ?? 0) > Date.now();
+  const clock = (at: Date) => at.toLocaleString("en-US", { timeZone: ops.snap().workspace.profile.timeZone, weekday: "short", hour: "numeric", minute: "2-digit" });
+
+  /** What keeps this bot from running on a model now, or null. */
+  function obstacle(bot: Bot, ref: string, access: Access | null): string | null {
+    if (!access) return `Waiting for a model: ${ref} is not connected`;
+    if (access.source === "plan" && signedOut) return "Waiting for you to sign in to Claude";
+    const name = access.source === "plan" ? "Claude plan" : (ops.snap().aiProviders.find((entry) => entry.id === access.source)?.label ?? access.source);
+    const family = [...limits.keys()].find((key) => key.startsWith("plan:") && access.source === "plan" && ref.includes(key.slice(5)) && isLimited(key));
+    const key = isLimited(access.source) ? access.source : family;
+    if (key) return `Waiting for the ${name} limit to reset, ${clock(limits.get(key) ?? new Date())}`;
+    return heldBy(ops, bot, access.pay, usage.monthUsd());
+  }
+
+  /** The bot's own model, or the next on the owner's list that can run now. */
+  function choose(bot: Bot): Choice | { wait: string } {
+    const chain = ops.snap().director.settings.models.map(({ model, effort }) => ({ ref: model, effort }));
+    const own: { ref: string; effort?: string }[] = bot.kind === "director" ? [] : [{ ref: bot.model }];
+    let wait: string | null = null;
+    for (const entry of [...own, ...chain.filter(({ ref }) => ref !== own[0]?.ref)]) {
+      const access = providers.access(entry.ref);
+      const reason = obstacle(bot, entry.ref, access);
+      if (!reason && access) {
+        if (wait && standIns.get(bot.id) !== entry.ref) ops.eventMessage(bot.id, `Running on ${entry.ref} for now. ${wait}.`, "warn");
+        if (wait) standIns.set(bot.id, entry.ref);
+        else standIns.delete(bot.id);
+        return { ...entry, access };
+      }
+      wait ??= reason;
+    }
+    return { wait: wait ?? "Waiting for a model" };
+  }
+
   function startReady() {
-    if (closing || signedOut || (limitedUntil && limitedUntil > new Date())) return;
+    if (closing) return;
     for (const botId of queue.waiting()) {
       const bot = ops.botById(botId);
       if (!bot || running.has(botId) || ops.holdReason(bot) || !hasWork(bot)) continue;
@@ -141,17 +189,22 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         if (bot.currentAction !== "Waiting for a free slot") ops.setState(botId, "idle", "Waiting for a free slot");
         continue;
       }
-      start(bot);
+      const choice = choose(bot);
+      if ("wait" in choice) {
+        if (bot.currentAction !== choice.wait) ops.setState(botId, "blocked", choice.wait);
+        continue;
+      }
+      start(bot, choice);
     }
   }
 
   function pump() {
     if (closing) return;
     startReady();
-    if (!signedOut) launchQueued();
+    launchQueued();
   }
 
-  function start(bot: Bot) {
+  function start(bot: Bot, choice: Choice) {
     const unfinished = queue.unfinished(bot.id);
     const fresh = queue.mail(bot.id).map((entry) => entry.text);
     const prompt = [
@@ -164,25 +217,21 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     queue.beginTurn(bot.id, [unfinished, ...fresh].filter(Boolean).join("\n\n"));
     ops.setState(bot.id, "thinking", "Getting started");
     const abort = new AbortController();
-    const ended = turn(bot, prompt, abort.signal)
+    const ended = turn(bot, choice, prompt, abort.signal)
       .catch((error): TurnEnd => {
         console.error(`A turn failed for ${bot.id}:`, error);
         return { kind: "failed", message: "Something went wrong on the server. Its log has the reason." };
       })
       .then((end) => {
         running.delete(bot.id);
-        settle(bot.id, end);
+        settle(bot.id, end, choice);
         pump();
       })
       .catch((error) => console.error(`Could not finish a turn for ${bot.id}:`, error));
     running.set(bot.id, { abort, ended });
   }
 
-  async function turn(bot: Bot, prompt: string, signal: AbortSignal): Promise<TurnEnd> {
-    // The Director has its own list of models, best first.
-    const choice = bot.kind === "director" ? ops.snap().director.settings.models.find((entry) => entry.model.startsWith("claude")) : undefined;
-    const model = choice?.model ?? bot.model;
-    if (!model.startsWith("claude")) return { kind: "failed", message: `${model} is not connected. Pick a Claude model.` };
+  async function turn(bot: Bot, { ref, effort, access }: Choice, prompt: string, signal: AbortSignal): Promise<TurnEnd> {
     const since = new Date();
     const pass = toolServer.admit(bot.id, signal);
     const log = transcribe(ops, bot.id, toolsFor(bot));
@@ -191,8 +240,19 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         const known = queue.session(bot.id);
         const sessionId = known ?? randomUUID();
         return runTurn(
-          { botId: bot.id, model, effort: choice?.effort, systemPrompt: systemPrompt(ops, bot), prompt, sessionId, resume: known !== undefined, toolServer: pass, signal },
-          { ...log, started: () => queue.saveSession(bot.id, sessionId) },
+          {
+            botId: bot.id,
+            access,
+            effort,
+            maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null,
+            systemPrompt: systemPrompt(ops, bot),
+            prompt,
+            sessionId,
+            resume: known !== undefined,
+            toolServer: pass,
+            signal,
+          },
+          { ...log, started: () => queue.saveSession(bot.id, sessionId), usage: (totals) => usage.record(bot, ref, access, sessionId, totals) },
         );
       };
       const end = await attempt();
@@ -207,7 +267,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     }
   }
 
-  function settle(botId: string, end: TurnEnd) {
+  function settle(botId: string, end: TurnEnd, { ref, access }: Choice) {
     const bot = ops.botById(botId);
     // The one who stopped it has already put its state right.
     if (!bot || end.kind === "stopped") return;
@@ -215,23 +275,26 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     ops.touch(botId);
     const current = ops.botById(botId) ?? bot;
 
-    if (end.kind === "signed_out") {
+    if (end.kind === "signed_out" && access.source === "plan") {
       signedOut = true;
-      ops.setState(botId, "blocked", "Waiting for you to sign in to Claude");
       ops.eventMessage(botId, "Claude is not signed in. Sign in under Settings, Connections, and this carries on by itself.", "warn");
       return;
     }
-    if (end.kind === "limit") {
-      waitForLimit(end.resetsAt ?? new Date(Date.now() + LIMIT_WAIT_MS));
-      const at = (limitedUntil ?? new Date()).toLocaleString("en-US", { timeZone: ops.snap().workspace.profile.timeZone, weekday: "short", hour: "numeric", minute: "2-digit" });
-      ops.setState(botId, "blocked", `Waiting for the Claude limit to reset, ${at}`);
-      ops.eventMessage(botId, `Your Claude plan has reached its limit. This carries on by itself at ${at}.`, "warn");
+    if (end.kind === "limit" || end.kind === "over_budget") {
+      // The unfinished turn stays queued. It goes to the next model on the list, or waits.
+      if (end.kind === "limit") {
+        const wait = access.source === "plan" ? PLAN_WAIT_MS : KEY_WAIT_MS;
+        waitForLimit(end.family ? `plan:${end.family}` : access.source, end.resetsAt ?? new Date(Date.now() + wait));
+      } else if (!obstacle(current, ref, access)) waitForLimit(access.source, new Date(Date.now() + 3_600_000));
+      const next = choose(current);
+      if ("wait" in next) ops.eventMessage(botId, `${next.wait}. This carries on by itself.`, "warn");
       return;
     }
 
     queue.endTurn(botId);
-    if (end.kind === "failed" || end.kind === "lost_session") {
-      const message = end.kind === "failed" ? end.message : "The conversation could not be reopened.";
+    if (end.kind === "failed" || end.kind === "lost_session" || end.kind === "signed_out") {
+      const message =
+        end.kind === "failed" ? end.message : end.kind === "signed_out" ? `The key for ${access.source} was not accepted. Connect it again in Settings.` : "The conversation could not be reopened.";
       answerAskers(bot, `It could not answer: ${message}`);
       ops.eventMessage(botId, `This stopped early: ${short(message, 300)}`, "warn");
       if (bot.kind === "subchat") finishSubchat(current, { ok: false, report: message });
@@ -261,13 +324,17 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     }
   }
 
-  function waitForLimit(until: Date) {
-    limitedUntil = until;
+  function waitForLimit(key: string, until: Date) {
+    limits.set(key, until);
     clearTimeout(limitTimer);
+    const next = Math.min(...[...limits.values()].map((at) => at.getTime()).filter((at) => at > Date.now()));
+    if (!Number.isFinite(next)) return;
     limitTimer = setTimeout(() => {
-      limitedUntil = null;
+      for (const [entry, at] of limits) if (at.getTime() <= Date.now()) limits.delete(entry);
+      const [following] = limits;
+      if (following) waitForLimit(...following);
       pump();
-    }, Math.max(1000, until.getTime() - Date.now() + 5000));
+    }, Math.min(2 ** 31 - 1, Math.max(1000, next - Date.now() + 5000)));
   }
 
   /** Ends running turns and waits for them, so a sandbox is not frozen with a command half stopped. */
@@ -339,6 +406,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       signedOut = false;
       pump();
     },
+    recheck: pump,
     async close() {
       closing = true;
       clearTimeout(limitTimer);
