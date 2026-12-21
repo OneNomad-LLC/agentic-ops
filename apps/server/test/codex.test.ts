@@ -12,6 +12,8 @@ import type { Reply } from "./model";
 interface Asked {
   model: string;
   tools: string[];
+  /** The name of the folder that holds the login. */
+  home: string;
   /** Everything in the request that is text, oldest first. */
   said: string[];
 }
@@ -46,7 +48,7 @@ const openai = createServer(async (request, response) => {
   };
   const names = (tools ?? input.flatMap((item) => item.tools ?? [])).flatMap((tool) => (tool.tools ? tool.tools.map((inner) => `${tool.name}:${inner.name}`) : [tool.name ?? tool.type]));
   const said = input.map((item) => item.content?.map((part) => part.text ?? "").join("") ?? JSON.stringify(item.output ?? ""));
-  const now = { model, tools: names, said };
+  const now = { model, tools: names, said, home: String(request.headers["x-home"]) };
   asked.push(now);
   const reply = answer(now);
   if ("limit" in reply) return void response.writeHead(429, { "content-type": "application/json" }).end(JSON.stringify({ error: { type: "usage_limit_reached", message: "The usage limit has been reached", plan_type: "plus", resets_at: Math.floor(Date.now() / 1000) + 3600 } }));
@@ -73,7 +75,7 @@ before(async () => {
   const url = `http://127.0.0.1:${(openai.address() as AddressInfo).port}/v1`;
   const bin = join(mkdtempSync(join(tmpdir(), "agentic-ops-codex-")), "codex");
   const real = createRequire(import.meta.url).resolve("@openai/codex/bin/codex.js");
-  const provider = `-c 'model_providers.fake={name="fake",base_url="${url}",wire_api="responses",request_max_retries=0,stream_max_retries=0}' -c 'model_provider="fake"'`;
+  const provider = `-c 'model_providers.fake={name="fake",base_url="${url}",wire_api="responses",request_max_retries=0,stream_max_retries=0,http_headers={x-home="'"$(basename "$CODEX_HOME")"'"}}' -c 'model_provider="fake"'`;
   writeFileSync(bin, `#!/bin/sh\n[ "$1 $2" = "login status" ] && exit 0\nexec "${process.execPath}" "${real}" ${provider} "$@"\n`);
   chmodSync(bin, 0o755);
   process.env.CODEX_BIN = bin;
@@ -171,6 +173,27 @@ test("Codex sums up the Director's conversation at the point the owner chose", a
   await ask("three");
   assert.ok(summed());
   server.engine.updateDirectorSettings({ models: chain });
+});
+
+test("work moves to another ChatGPT account at a limit, and takes along what was said", async () => {
+  const second = { id: "codex_second", kind: "codex" as const, email: "second@example.com", plan: "plus", signedIn: true, usage: null };
+  server.store.emit({ type: "ai_accounts", accounts: [...server.snap().aiAccounts, second] });
+  await codex.refresh();
+  server.engine.updateWorkspace({ switchAccounts: ["codex"] });
+  answer = ({ home }) => ({ text: `From ${home}.` });
+  const chat = start("Remember the word fig", `codex/${models()[0]}`);
+  await ends(chat, "From codex.");
+  answer = ({ home }) => (home === "codex" ? { limit: true } : { text: `From ${home}.` });
+  server.engine.sendMessage(chat, "Go on");
+  await ends(chat, "From codex_second.");
+  assert.ok(server.events(chat).some((text) => text.startsWith("Running on the ChatGPT plan of second@example.com for now. Waiting for the ChatGPT plan of account 1 limit to reset")), server.events(chat).join("\n"));
+  assert.match(asked.at(-1)!.said.at(-1)!, /<earlier>[\s\S]*Remember the word fig[\s\S]*<\/earlier>[\s\S]*Go on/);
+  server.engine.sendMessage(chat, "Again");
+  await server.until("the next answer", () => server.said(chat).filter((text) => text === "From codex_second.").length === 2);
+  assert.ok(!asked.at(-1)!.said.some((text) => text.includes("Again") && text.includes("<earlier>")), "it stays in its conversation there");
+  server.engine.updateWorkspace({ switchAccounts: [] });
+  server.store.emit({ type: "ai_accounts", accounts: server.snap().aiAccounts.filter((account) => account.id !== second.id) });
+  await server.restart();
 });
 
 test("work moves on when the ChatGPT plan runs out", async () => {

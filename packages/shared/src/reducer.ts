@@ -156,6 +156,9 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "ai_provider_removed":
         s = { ...s, aiProviders: without(s.aiProviders, ev.id) };
         break;
+      case "ai_accounts":
+        s = { ...s, aiAccounts: ev.accounts };
+        break;
       case "plan_status":
         s = { ...s, plan: ev.plan };
         break;

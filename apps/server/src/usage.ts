@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { Bot, PlanStatus } from "@agentic-ops/shared";
+import { accountsInUse, type Bot, type PlanStatus } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
-import { claudeEnv } from "./claude";
+import { accountEnv } from "./ai-accounts";
+import { readCodexPlan } from "./codex";
 import { config } from "./config";
 import { DIRECTOR_ID } from "./initial";
 import type { Ops } from "./ops";
@@ -25,18 +26,18 @@ export type Totals = Record<string, ModelUse>;
 export interface Usage {
   /** Counts a turn. The totals cover the whole conversation, so what is new is worked out here. */
   record(bot: Bot, ref: string, access: Access, sessionId: string, totals: Totals): void;
-  /** Reads how much of the plan is gone, unless that was done moments ago. */
-  refresh(): Promise<void>;
+  /** Reads how much of each subscription is gone, unless that was done moments ago. */
+  refresh(now?: boolean): Promise<void>;
   /** Spent on pay-per-use across everything this month. */
   monthUsd(): number;
   close(): void;
 }
 
-/** Asks Claude Code how much of the plan is used. It costs no model turn. Null when no plan is signed in. */
-export function readClaudePlan(): Promise<PlanStatus | null> {
+/** Asks Claude Code how much of an account's plan is used. It costs no model turn. Null when no plan is signed in. */
+export function readClaudePlan(account: string): Promise<PlanStatus | null> {
   return new Promise((resolve, reject) => {
     const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--tools", ""];
-    const child = spawn(config.claudeBin, args, { env: claudeEnv, stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
+    const child = spawn(config.claudeBin, args, { env: accountEnv("claude", account), stdio: ["pipe", "pipe", "ignore"], timeout: 30_000 });
     let found: PlanStatus | null | undefined;
     child.once("error", reject);
     child.once("close", () => (found === undefined ? reject(new Error("Claude Code did not say how much of the plan is used.")) : resolve(found)));
@@ -63,24 +64,41 @@ export function readClaudePlan(): Promise<PlanStatus | null> {
   });
 }
 
+/** Several plans as one, for the owner and the Director: how much of them all is gone, and when some of it comes back. */
+function together(plans: PlanStatus[]): PlanStatus | null {
+  const [first] = plans;
+  if (!first || plans.length === 1) return first ?? null;
+  const mean = (values: number[]) => values.reduce((total, value) => total + value, 0) / values.length;
+  const soonest = (times: (string | null)[]) => times.filter((time) => time !== null).sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+  return {
+    weekPct: mean(plans.map((plan) => plan.weekPct)),
+    weekResetsAt: soonest(plans.map((plan) => plan.weekResetsAt)) ?? first.weekResetsAt,
+    sessionPct: mean(plans.map((plan) => plan.sessionPct)),
+    sessionResetsAt: soonest(plans.map((plan) => plan.sessionResetsAt)),
+    readAt: first.readAt,
+  };
+}
+
 /**
  * Keeps what every bot uses. Money is counted per turn. The plan only says how much is gone in all, so whatever it
  * rose by since the last look is shared out over the turns in between by what each would have cost.
  */
-export function createUsage(ops: Ops, db: Database, readPlan: () => Promise<PlanStatus | null>, onRead: () => void): Usage {
+export function createUsage(ops: Ops, db: Database, readPlan: (account: string) => Promise<PlanStatus | null>, onRead: () => void): Usage {
   db.exec(`
     CREATE TABLE IF NOT EXISTS usage_turns (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, date TEXT NOT NULL, project_id TEXT, bot_id TEXT NOT NULL, model TEXT NOT NULL, weight REAL NOT NULL, usd REAL NOT NULL, plan_pct REAL);
     CREATE INDEX IF NOT EXISTS usage_turns_at ON usage_turns (at);
     CREATE TABLE IF NOT EXISTS usage_totals (session_id TEXT PRIMARY KEY, body TEXT NOT NULL);
   `);
-  const add = db.prepare("INSERT INTO usage_turns (at, date, project_id, bot_id, model, weight, usd, plan_pct) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  // Turns from before there could be several subscriptions were all on the first.
+  if (!(db.pragma("table_info(usage_turns)") as { name: string }[]).some(({ name }) => name === "account")) db.exec("ALTER TABLE usage_turns ADD COLUMN account TEXT NOT NULL DEFAULT 'claude'");
+  const add = db.prepare("INSERT INTO usage_turns (at, date, project_id, bot_id, model, weight, usd, plan_pct, account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const totalsFor = db.prepare("SELECT body FROM usage_totals WHERE session_id = ?");
   const saveTotals = db.prepare("INSERT OR REPLACE INTO usage_totals (session_id, body) VALUES (?, ?)");
-  const open = db.prepare("SELECT id, date, project_id, bot_id, model, weight FROM usage_turns WHERE plan_pct IS NULL");
+  const open = db.prepare("SELECT id, date, project_id, bot_id, model, weight FROM usage_turns WHERE plan_pct IS NULL AND account = ?");
   const setShare = db.prepare("UPDATE usage_turns SET plan_pct = ? WHERE id = ?");
   const day = db.prepare("SELECT SUM(usd) AS usd, SUM(COALESCE(plan_pct, 0)) AS pct FROM usage_turns WHERE date = ? AND project_id IS ? AND bot_id = ? AND model = ?");
   const month = db.prepare("SELECT project_id, bot_id, SUM(usd) AS total FROM usage_turns WHERE date >= ? GROUP BY project_id, bot_id");
-  const week = db.prepare("SELECT project_id, bot_id, SUM(COALESCE(plan_pct, 0)) AS total FROM usage_turns WHERE at >= ? GROUP BY project_id, bot_id");
+  const week = db.prepare("SELECT project_id, bot_id, SUM(COALESCE(plan_pct, 0)) AS total FROM usage_turns WHERE at >= ? AND account = ? GROUP BY project_id, bot_id");
   type Row = { id: number; date: string; project_id: string | null; bot_id: string; model: string; weight: number };
   type Sum = { project_id: string | null; bot_id: string; total: number };
 
@@ -91,6 +109,13 @@ export function createUsage(ops: Ops, db: Database, readPlan: () => Promise<Plan
   const monthStart = () => `${today().slice(0, 7)}-01`;
   const round = (value: number, digits: number) => Number(value.toFixed(digits));
 
+  /** The Claude accounts work runs on, with the last look at each. */
+  function claudeAccounts(): { id: string; usage: PlanStatus | null }[] {
+    const { aiAccounts, workspace, plan } = ops.snap();
+    const inUse = accountsInUse(aiAccounts, "claude", workspace.switchAccounts);
+    return inUse.length ? inUse : [{ id: "claude", usage: plan }];
+  }
+
   function publishDay({ date, project_id, bot_id, model }: Pick<Row, "date" | "project_id" | "bot_id" | "model">) {
     const { usd, pct } = day.get(date, project_id, bot_id, model) as { usd: number; pct: number };
     ops.emit({ type: "usage_upsert", row: { date, projectId: project_id, botId: bot_id, model, payPerUseUsd: round(usd, 4), planSharePct: round(pct, 3) } });
@@ -98,9 +123,10 @@ export function createUsage(ops: Ops, db: Database, readPlan: () => Promise<Plan
 
   /** Brings what each project and agent has used up to date. Also run now and then, for when a month or week turns. */
   function publishTotals() {
-    const { plan, projects, bots } = ops.snap();
+    const { projects, bots } = ops.snap();
     const money = month.all(monthStart()) as Sum[];
-    const share = week.all(plan ? new Date(new Date(plan.weekResetsAt).getTime() - WEEK_MS).toISOString() : new Date(Date.now() - WEEK_MS).toISOString()) as Sum[];
+    // Each plan has a week of its own.
+    const share = claudeAccounts().flatMap(({ id, usage }) => week.all(new Date((usage ? Date.parse(usage.weekResetsAt) : Date.now()) - WEEK_MS).toISOString(), id) as Sum[]);
     const sum = (rows: Sum[], own: (row: Sum) => boolean) => rows.filter(own).reduce((total, row) => total + row.total, 0);
     const totals = (own: (row: Sum) => boolean) => ({ spentMonthUsd: round(sum(money, own), 2), planShareUsedPct: round(sum(share, own), 1) });
     const changed = (before: { spentMonthUsd: number; planShareUsedPct: number }, now: ReturnType<typeof totals>) =>
@@ -118,12 +144,13 @@ export function createUsage(ops: Ops, db: Database, readPlan: () => Promise<Plan
     }
   }
 
-  function shareOut(before: PlanStatus | null, now: PlanStatus) {
-    const rows = open.all() as Row[];
+  /** Shares are of all the plans in use together, so they never add up to more than the whole. */
+  function shareOut(account: string, plans: number, before: PlanStatus | null, now: PlanStatus) {
+    const rows = open.all(account) as Row[];
     // Without an earlier look there is no telling what the rise was.
     if (!before || rows.length === 0) return;
     const sameWeek = Math.abs(new Date(before.weekResetsAt).getTime() - new Date(now.weekResetsAt).getTime()) < 3_600_000;
-    const rise = sameWeek ? now.weekPct - before.weekPct : now.weekPct;
+    const rise = (sameWeek ? now.weekPct - before.weekPct : now.weekPct) / plans;
     // Too small to show yet. These turns stay open until it does.
     if (rise <= 0) return;
     const weight = rows.reduce((total, row) => total + row.weight, 0);
@@ -138,19 +165,39 @@ export function createUsage(ops: Ops, db: Database, readPlan: () => Promise<Plan
     }
   }
 
+  function keep(id: string, usage: PlanStatus) {
+    const accounts = ops.snap().aiAccounts;
+    if (accounts.some((account) => account.id === id)) ops.emit({ type: "ai_accounts", accounts: accounts.map((account) => (account.id === id ? { ...account, usage } : account)) });
+  }
+
   async function read() {
     lastRead = Date.now();
-    const now = await readPlan();
-    const before = ops.snap().plan;
-    if (now) shareOut(before, now);
-    if (now || before) ops.emit({ type: "plan_status", plan: now });
+    const inUse = claudeAccounts();
+    const plans: PlanStatus[] = [];
+    let failed: unknown = null;
+    for (const { id, usage: before } of inUse) {
+      const now = await readPlan(id).catch((error) => ((failed = error), before));
+      if (!now) continue;
+      if (now !== before) shareOut(id, inUse.length, before, now);
+      plans.push(now);
+      keep(id, now);
+    }
+    if (failed && plans.length === 0) throw failed;
+    const plan = together(plans);
+    if (plan || ops.snap().plan) ops.emit({ type: "plan_status", plan });
+    // These are not needed for running bots, only to show them and to know when a limit ends.
+    for (const { id, kind, signedIn } of ops.snap().aiAccounts) {
+      if (!signedIn || inUse.some((account) => account.id === id)) continue;
+      const usage = await (kind === "codex" ? readCodexPlan(id) : readPlan(id)).catch(() => null);
+      if (usage) keep(id, usage);
+    }
     publishTotals();
     onRead();
   }
 
-  function refresh(): Promise<void> {
-    if (reading) return reading;
-    if (Date.now() - lastRead < READ_AFTER_TURN_MS) return Promise.resolve();
+  function refresh(now = false): Promise<void> {
+    if (reading) return now ? reading.then(() => refresh(true)) : reading;
+    if (!now && Date.now() - lastRead < READ_AFTER_TURN_MS) return Promise.resolve();
     reading = read()
       .catch((error) => console.error("Could not read the plan's usage:", error))
       .finally(() => (reading = null));
@@ -175,10 +222,10 @@ export function createUsage(ops: Ops, db: Database, readPlan: () => Promise<Plan
       saveTotals.run(sessionId, JSON.stringify({ ...before, ...totals }));
       if (cost <= 0 && access.pay !== "free") return;
       const row = { date: today(), project_id: bot.projectId, bot_id: bot.parentId ?? bot.id, model: ref };
-      add.run(new Date().toISOString(), row.date, row.project_id, row.bot_id, ref, cost, access.pay === "money" ? cost : 0, access.pay === "plan" ? null : 0);
+      add.run(new Date().toISOString(), row.date, row.project_id, row.bot_id, ref, cost, access.pay === "money" ? cost : 0, access.pay === "plan" ? null : 0, access.source);
       publishDay(row);
       publishTotals();
-      if (access.pay !== "plan") return;
+      if (!access.login) return;
       clearTimeout(soon);
       soon = setTimeout(() => void refresh(), Math.max(0, lastRead + READ_AFTER_TURN_MS - Date.now()));
     },

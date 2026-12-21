@@ -22,8 +22,12 @@ import type { Access, Providers } from "../providers";
 import type { Usage } from "../usage";
 import { runTurn, type TurnEnd } from "./turn";
 
-/** Marks a saved conversation as one of Codex's. */
-const CODEX_SESSION = "codex:";
+/**
+ * Marks a saved conversation as one of Codex's, and in which account's folder. Codex keeps parts of a conversation that
+ * only the account they were made on can read. Claude Code's conversations go along to any account.
+ */
+const sessionMark = ({ login, source }: Access) => (login !== "codex" ? "" : source === "codex" ? "codex:" : `codex@${source}:`);
+const SESSION_MARK = /^codex[^:]*:/;
 const MAX_REPORT = 20_000;
 /** When nobody says when a limit resets. Limits on a key are usually per minute. */
 const PLAN_WAIT_MS = 15 * 60_000;
@@ -50,11 +54,11 @@ interface Outcome {
 export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
-  /** The plan or Codex, when its login has ended. */
+  /** Subscriptions whose login has ended. */
   const signedOut = new Set<string>();
-  /** Providers that have refused work, or "plan:opus" for one kind of model, and until when. */
+  /** Subscriptions and providers that have refused work, or "claude:opus" for one kind of model, and until when. */
   const limits = new Map<string, Date>();
-  /** The stand-in model each bot was last told about. */
+  /** The stand-in model or account each bot was last told about. */
   const standIns = new Map<string, string>();
   let limitTimer: NodeJS.Timeout | undefined;
   let closing = false;
@@ -158,31 +162,47 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   const clock = (at: Date) => at.toLocaleString("en-US", { timeZone: ops.snap().workspace.profile.timeZone, weekday: "short", hour: "numeric", minute: "2-digit" });
 
   /** What keeps this bot from running on a model now, or null. */
-  function obstacle(bot: Bot, ref: string, access: Access | null): string | null {
-    if (!access) return `Waiting for a model: ${ref} is not connected, or its computer is offline`;
-    if (signedOut.has(access.source)) return `Waiting for you to sign in to ${access.codex ? "ChatGPT" : "Claude"}`;
-    const name = access.source === "plan" ? "Claude plan" : (ops.snap().aiProviders.find((entry) => entry.id === access.source)?.label ?? access.source);
-    const family = [...limits.keys()].find((key) => key.startsWith("plan:") && access.source === "plan" && ref.includes(key.slice(5)) && isLimited(key));
+  function obstacle(bot: Bot, ref: string, access: Access): string | null {
+    if (signedOut.has(access.source)) return `Waiting for you to sign in to ${nameOf(access)}`;
+    const own = `${access.source}:`;
+    const family = [...limits.keys()].find((key) => key.startsWith(own) && ref.includes(key.slice(own.length)) && isLimited(key));
     const key = isLimited(access.source) ? access.source : family;
-    if (key) return `Waiting for the ${name} limit to reset, ${clock(limits.get(key) ?? new Date())}`;
-    return heldBy(ops, bot, access.pay, usage.monthUsd());
+    if (key) return `Waiting for the ${nameOf(access)} limit to reset, ${clock(limits.get(key) ?? new Date())}`;
+    return heldBy(ops, bot, access, usage.monthUsd());
   }
 
-  /** The bot's own model, or the next on the owner's list that can run now. */
+  /** Names the account as well when there are several to tell apart. */
+  function nameOf({ login, source }: Access): string {
+    const { aiAccounts, aiProviders } = ops.snap();
+    if (!login) return aiProviders.find((entry) => entry.id === source)?.label ?? source;
+    const accounts = aiAccounts.filter((account) => account.kind === login);
+    const plan = login === "claude" ? "Claude plan" : "ChatGPT plan";
+    const at = accounts.findIndex((account) => account.id === source);
+    return accounts.length < 2 ? plan : `${plan} of ${accounts[at]?.email ?? `account ${at + 1}`}`;
+  }
+
+  /** The bot's own model on the first account that can run it now, or the next model on the owner's list. */
   function choose(bot: Bot): Choice | { wait: string } {
     const chain = ops.snap().director.settings.models.map(({ model, effort }) => ({ ref: model, effort }));
     const own: { ref: string; effort?: string }[] = bot.kind === "director" ? [] : [{ ref: bot.model }];
+    const [{ ref } = { ref: "" }] = [...own, ...chain];
     let wait: string | null = null;
     for (const entry of [...own, ...chain.filter(({ ref }) => ref !== own[0]?.ref)]) {
-      const access = providers.access(entry.ref);
-      const reason = obstacle(bot, entry.ref, access);
-      if (!reason && access) {
-        if (wait && standIns.get(bot.id) !== entry.ref) ops.eventMessage(bot.id, `Running on ${entry.ref} for now. ${wait}.`, "warn");
-        if (wait) standIns.set(bot.id, entry.ref);
+      const ways = providers.access(entry.ref);
+      if (ways.length === 0) wait ??= `Waiting for a model: ${entry.ref} is not connected, or its computer is offline`;
+      for (const access of ways) {
+        const reason = obstacle(bot, entry.ref, access);
+        if (reason) {
+          wait ??= reason;
+          continue;
+        }
+        const standIn = `${entry.ref} ${access.source}`;
+        const now = ways[0] === access || entry.ref !== ref ? entry.ref : `the ${nameOf(access)}`;
+        if (wait && standIns.get(bot.id) !== standIn) ops.eventMessage(bot.id, `Running on ${now} for now. ${wait}.`, "warn");
+        if (wait) standIns.set(bot.id, standIn);
         else standIns.delete(bot.id);
         return { ...entry, access };
       }
-      wait ??= reason;
     }
     return { wait: wait ?? "Waiting for a model" };
   }
@@ -246,9 +266,10 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       const attempt = () => {
         // A conversation held in one program cannot be opened in the other, so the other is told how it went.
         const saved = queue.session(bot.id);
-        const known = saved?.startsWith(CODEX_SESSION) === Boolean(access.codex) ? saved : undefined;
-        let sessionId = known?.replace(CODEX_SESSION, "") ?? randomUUID();
-        const run = access.codex ? runCodexTurn : runTurn;
+        const mark = sessionMark(access);
+        const known = (saved && (SESSION_MARK.exec(saved)?.[0] ?? "")) === mark ? saved : undefined;
+        let sessionId = known?.replace(SESSION_MARK, "") ?? randomUUID();
+        const run = access.login === "codex" ? runCodexTurn : runTurn;
         const { settings } = ops.snap().director;
         return run(
           {
@@ -268,7 +289,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
             ...log,
             started(id) {
               sessionId = id;
-              queue.saveSession(bot.id, access.codex ? CODEX_SESSION + id : id);
+              queue.saveSession(bot.id, mark + id);
             },
             usage: (totals) => usage.record(bot, ref, access, sessionId, totals),
           },
@@ -294,16 +315,16 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     ops.touch(botId);
     const current = ops.botById(botId) ?? bot;
 
-    if (end.kind === "signed_out" && (access.source === "plan" || access.codex)) {
+    if (end.kind === "signed_out" && access.login) {
       signedOut.add(access.source);
-      ops.eventMessage(botId, `${access.codex ? "ChatGPT" : "Claude"} is not signed in. Sign in under Settings, Connections, and this carries on by itself.`, "warn");
+      ops.eventMessage(botId, `The ${nameOf(access)} is not signed in. Sign in under Settings, Connections, and this carries on by itself.`, "warn");
       return;
     }
     if (end.kind === "limit" || end.kind === "over_budget") {
       // The unfinished turn stays queued. It goes to the next model on the list, or waits.
       if (end.kind === "limit") {
-        const wait = access.source === "plan" || access.codex ? PLAN_WAIT_MS : KEY_WAIT_MS;
-        waitForLimit(end.family ? `plan:${end.family}` : access.source, end.resetsAt ?? new Date(Date.now() + wait));
+        const wait = access.login ? PLAN_WAIT_MS : KEY_WAIT_MS;
+        waitForLimit(end.family ? `${access.source}:${end.family}` : access.source, end.resetsAt ?? knownReset(access.source) ?? new Date(Date.now() + wait));
       } else if (!obstacle(current, ref, access)) waitForLimit(access.source, new Date(Date.now() + 3_600_000));
       const next = choose(current);
       if ("wait" in next) ops.eventMessage(botId, `${next.wait}. This carries on by itself.`, "warn");
@@ -334,6 +355,14 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     } else if (bot.kind === "subchat") {
       finishSubchat(current, { ok: true, report: end.text || "It finished without a report." });
     } else ops.setState(botId, "idle", null);
+  }
+
+  /** When a full plan has room again, by the last look at it. */
+  function knownReset(source: string): Date | null {
+    const plan = ops.snap().aiAccounts.find((account) => account.id === source)?.usage;
+    if (!plan) return null;
+    const until = [plan.weekPct >= 100 ? plan.weekResetsAt : null, plan.sessionPct >= 100 ? plan.sessionResetsAt : null].map((at) => (at ? Date.parse(at) : 0));
+    return Math.max(...until) > Date.now() ? new Date(Math.max(...until)) : null;
   }
 
   function answerAskers(bot: Bot, answer: string) {
@@ -411,7 +440,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       pump();
     },
     async forget(botId) {
-      const session = queue.session(botId)?.replace(CODEX_SESSION, "");
+      const session = queue.session(botId)?.replace(SESSION_MARK, "");
       queue.clear(botId);
       queue.dropSession(botId);
       await halt([botId]);

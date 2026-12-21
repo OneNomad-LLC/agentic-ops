@@ -39,12 +39,15 @@ const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 app.route("/api/setup", createSetupRoutes());
 app.get("/api/health", (c) => c.json({ ok: true }));
-const claude = createClaudeRoutes((text) => ops.record("safety", "You", null, null, text), () => {
+const claude = createClaudeRoutes(ops, () => {
   runtime.retry();
-  void usage.refresh();
+  void usage.refresh(true);
 });
 app.route("/api/claude", claude.routes);
-const codex = createCodex(ops, runtime.retry);
+const codex = createCodex(ops, () => {
+  runtime.retry();
+  void usage.refresh(true);
+});
 app.route("/api/codex", codex.routes);
 const connections = createConnectionRoutes(ops, accounts, vault, providers, runtime.recheck);
 app.route("/api/connections", connections.routes);

@@ -278,6 +278,6 @@ test("bots can use a model on the laptop, through the one port its owner shared"
   await server.until("the answer", () => server.said(chat.id).length === 2);
   assert.equal(server.said(chat.id)[1], "Hello from the laptop");
   machine.rest();
-  await server.until("the laptop to leave", () => server.providers.access(`${provider.id}/small-one`) === null);
+  await server.until("the laptop to leave", () => server.providers.access(`${provider.id}/small-one`).length === 0);
   server.providers.remove(provider.id);
 });

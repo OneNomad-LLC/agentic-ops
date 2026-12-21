@@ -32,6 +32,7 @@ export const CALL_METHODS = [
   "addConnection",
   "setConnectionEnabled",
   "setConnectionGranted",
+  "useAccountFirst",
   "updateWorkspace",
   "runDirectorScan",
   "pingDirector",

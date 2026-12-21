@@ -20,7 +20,7 @@ import type {
   WorkItem,
   WorkStatus,
 } from "@agentic-ops/shared";
-import { applyEvents, CONNECTION_KINDS } from "@agentic-ops/shared";
+import { applyEvents, CONNECTION_KINDS, withFirst } from "@agentic-ops/shared";
 import { DIRECTOR_ID, PALETTE, seedSnapshot } from "./seed";
 
 let seq = 0;
@@ -1319,6 +1319,10 @@ export function createMockBackend(): OpsBackend {
         agent?.id ?? null,
         `${granted ? "Granted" : "Removed"} ${connection.label} ${granted ? "to" : "from"} ${name}`,
       );
+    },
+
+    useAccountFirst(accountId) {
+      emit({ type: "ai_accounts", accounts: withFirst(snap.aiAccounts, accountId) });
     },
 
     updateWorkspace(patch) {

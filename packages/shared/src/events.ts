@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiProviderSchema, planStatusSchema } from "./ai";
+import { aiAccountSchema, aiProviderSchema, planStatusSchema } from "./ai";
 import {
   activityEntrySchema,
   agentFolderSchema,
@@ -59,6 +59,8 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   removed("connection_removed"),
   z.object({ type: z.literal("ai_provider_upsert"), provider: aiProviderSchema }),
   removed("ai_provider_removed"),
+  /** The whole list, because its order counts. */
+  z.object({ type: z.literal("ai_accounts"), accounts: z.array(aiAccountSchema) }),
   z.object({ type: z.literal("plan_status"), plan: planStatusSchema.nullable() }),
   z.object({ type: z.literal("usage_upsert"), row: usageRowSchema }),
   z.object({ type: z.literal("activity"), entry: activityEntrySchema }),

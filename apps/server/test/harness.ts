@@ -36,12 +36,12 @@ function localDriver(): SandboxDriver & { status: Map<string, string> } {
 }
 
 /** The whole server but its web side, with a scripted model behind the real Claude Code. */
-export async function startServer(answer: (request: Request) => Reply | Promise<Reply>, readPlan: () => Promise<PlanStatus | null> = async () => null) {
+export async function startServer(answer: (request: Request) => Reply | Promise<Reply>, readPlan: (account: string) => Promise<PlanStatus | null> = async () => null) {
   const dataDir = mkdtempSync(join(tmpdir(), "agentic-ops-test-"));
   const model = await startModel((request) => answer(request));
   const claudeBin = join(dataDir, "claude-with-test-model");
   // Two retries would only slow a test that expects an error.
-  const settings = `export ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY=test`;
+  const settings = `export ANTHROPIC_BASE_URL=${model.url} ANTHROPIC_API_KEY="test-$(basename "$CLAUDE_CONFIG_DIR")"`;
   writeFileSync(claudeBin, `#!/bin/sh\nexport CLAUDE_CODE_MAX_RETRIES=0\n[ -n "$ANTHROPIC_BASE_URL" ] || ${settings}\nexec claude "$@"\n`);
   chmodSync(claudeBin, 0o755);
   process.env.DATA_DIR = dataDir;

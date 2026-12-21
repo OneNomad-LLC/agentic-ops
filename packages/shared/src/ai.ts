@@ -35,6 +35,35 @@ export const planStatusSchema = z.object({
 });
 export type PlanStatus = z.infer<typeof planStatusSchema>;
 
+/** Subscriptions that bots run on through a login: Claude's through Claude Code, ChatGPT's through Codex. */
+export const aiLoginSchema = z.enum(["claude", "codex"]);
+export type AiLogin = z.infer<typeof aiLoginSchema>;
+
+/** One signed-in subscription. The owner can have several of a kind, and they are used in the order they are kept in. */
+export const aiAccountSchema = z.object({
+  id: z.string(),
+  kind: aiLoginSchema,
+  email: z.string().nullable(),
+  /** Such as "max" or "plus". */
+  plan: z.string().nullable(),
+  signedIn: z.boolean(),
+  /** Null until it has been read. */
+  usage: planStatusSchema.nullable(),
+});
+export type AiAccount = z.infer<typeof aiAccountSchema>;
+
+/** The accounts bots may use now: all that are signed in when the owner lets work switch between them, or else the first. */
+export function accountsInUse(accounts: AiAccount[], kind: AiLogin, switching: AiLogin[]): AiAccount[] {
+  const mine = accounts.filter((account) => account.kind === kind);
+  return switching.includes(kind) ? mine.filter((account) => account.signedIn) : mine.slice(0, 1);
+}
+
+/** The list with one account ahead of the others of its kind. */
+export function withFirst(accounts: AiAccount[], id: string): AiAccount[] {
+  const chosen = accounts.find((account) => account.id === id);
+  return chosen ? [chosen, ...accounts.filter((account) => account !== chosen)] : accounts;
+}
+
 export const AI_PROVIDER_FORMS: Record<AiProviderKind, ConnectForm & { label: string; description: string }> = {
   anthropic: {
     label: "Anthropic API key",

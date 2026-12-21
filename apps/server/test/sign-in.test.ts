@@ -36,10 +36,10 @@ test("OpenAI sends the owner back to Codex by itself", async () => {
     const { link } = await codex.signIn();
     assert.equal(new URL(link).hostname, "auth.openai.com");
     assert.match(backOf(link).href, /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/);
-    assert.equal((await codex.account()).waiting, true);
+    assert.equal(codex.state().waiting, true);
     assert.equal(await handOn(link, "code=made-up&state=wrong"), false);
     codex.cancel();
-    assert.deepEqual(await codex.account(), { signedIn: false, waiting: false, problem: undefined });
+    assert.deepEqual(codex.state(), { waiting: false, problem: undefined });
   } finally {
     codex.close();
   }

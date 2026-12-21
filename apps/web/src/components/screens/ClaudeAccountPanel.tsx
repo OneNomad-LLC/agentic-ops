@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import type { ClaudeAccount } from "@agentic-ops/shared";
-import { ErrorText, Field, Form, linkCls } from "../../auth/fields";
+import type { ClaudeSignInState, Snapshot } from "@agentic-ops/shared";
+import { Field, Form, linkCls } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
 import { awaitReturn, openLater } from "../../lib/approval";
 import { BACKEND_MODE } from "../../state/backend";
 import { cn } from "../../lib/cn";
-import { btnCls, btnPrimaryCls, Panel, SectionTitle } from "../common/ui";
+import { send } from "../../lib/server";
+import { btnCls, btnPrimaryCls, SectionTitle } from "../common/ui";
+import { PlanAccounts } from "./PlanAccounts";
 
 const POLL_MS = 3000;
 
@@ -17,42 +19,22 @@ interface Approval {
   byCode: boolean;
 }
 
-type Reply<T> = { data?: T; error?: { message: string } };
+const load = () => send<ClaudeSignInState>("/api/claude/account", undefined, "GET");
 
-async function request<T>(path: string, body?: unknown): Promise<Reply<T>> {
-  const response = await fetch(`/api/claude/${path}`, {
-    method: body === undefined ? "GET" : "POST",
-    headers: { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const reply = await response.json();
-  return response.ok ? { data: reply as T } : { error: { message: (reply as { error: string }).error } };
-}
-
-const planName = (plan: string | undefined) => (plan ? `Claude ${plan.charAt(0).toUpperCase()}${plan.slice(1)}` : "Claude");
-
-function describe(account: ClaudeAccount | null) {
-  if (!account) return "Checking";
-  if (!account.installed) return "Claude Code is not installed on the server.";
-  if (account.signedIn) return account.email ?? "Signed in";
-  return "Your bots run on your own Claude plan, through Claude Code.";
-}
-
-function LiveClaudeAccount() {
-  const [account, setAccount] = useState<ClaudeAccount | null>(null);
+function LiveClaudeAccount({ snap }: { snap: Snapshot }) {
+  const [state, setState] = useState<ClaudeSignInState | null>(null);
   const [approval, setApproval] = useState<Approval | null>(null);
   const [code, setCode] = useState("");
   const { busy, error, run } = useAction();
 
-  const settle = useCallback((next: ClaudeAccount | undefined) => {
+  const settle = useCallback((next: ClaudeSignInState | undefined) => {
     if (!next) return;
-    setAccount(next);
-    if (next.signedIn || !next.waiting) {
+    setState(next);
+    if (!next.waiting) {
       setApproval(null);
       setCode("");
     }
   }, []);
-  const load = useCallback(() => request<ClaudeAccount>("account"), []);
 
   useEffect(() => void run(load, (reply) => settle(reply.data)), []);
   // Coming back from Claude ends the sign-in on the server, not on this page.
@@ -60,13 +42,13 @@ function LiveClaudeAccount() {
     if (!approval) return;
     const timer = setInterval(() => load().then((reply) => settle(reply.data), () => {}), POLL_MS);
     return () => clearInterval(timer);
-  }, [approval, load, settle]);
+  }, [approval, settle]);
 
-  function signIn() {
+  function signIn(account?: string) {
     const page = openLater();
     void run(
       async () => {
-        const reply = await request<Omit<Approval, "byCode">>("sign-in", {}).catch((failure) => {
+        const reply = await send<Omit<Approval, "byCode">>("/api/claude/sign-in", { account }).catch((failure) => {
           page.close();
           throw failure;
         });
@@ -91,7 +73,7 @@ function LiveClaudeAccount() {
   function finish() {
     void run(
       async () => {
-        const reply = await request<ClaudeAccount>("code", { code: code.trim() });
+        const reply = await send<ClaudeSignInState>("/api/claude/code", { code: code.trim() });
         // Claude ends the sign-in after a wrong code, so the next try starts from the button.
         if (reply.error) setApproval(null);
         setCode("");
@@ -104,27 +86,20 @@ function LiveClaudeAccount() {
   function cancel() {
     setApproval(null);
     setCode("");
-    void run(() => request("cancel", {}));
+    void run(() => send("/api/claude/cancel", {}));
   }
 
   return (
-    <Panel>
-      <div className="flex items-center gap-3 px-4 py-3">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">{account?.signedIn ? planName(account.plan) : "Claude"}</span>
-          <span className="block truncate text-[11.5px] text-ink-faint">{describe(account)}</span>
-        </span>
-        {account?.signedIn && (
-          <button disabled={busy} onClick={() => run(() => request<ClaudeAccount>("sign-out", {}), (r) => settle(r.data))} className={btnCls}>
-            Sign out
-          </button>
-        )}
-        {account?.installed && !account.signedIn && !approval && (
-          <button disabled={busy} onClick={signIn} className={btnPrimaryCls}>
-            Sign in with Claude
-          </button>
-        )}
-      </div>
+    <PlanAccounts
+      snap={snap}
+      kind="claude"
+      name="Claude"
+      about={!state ? "Checking" : state.installed ? "Your bots run on your own Claude plan, through Claude Code." : "Claude Code is not installed on the server."}
+      signIn={state?.installed && !approval ? signIn : null}
+      signOut={(account) => void run(() => send<ClaudeSignInState>("/api/claude/sign-out", { account }), (reply) => settle(reply.data))}
+      busy={busy}
+      error={error ?? (approval ? null : (state?.problem ?? null))}
+    >
       {approval && !approval.byCode && (
         <div className="space-y-3 border-t border-line px-4 py-3">
           <p className="text-[12.5px] text-ink-soft">Approve access on the Claude page. The rest happens by itself.</p>
@@ -160,22 +135,17 @@ function LiveClaudeAccount() {
           </div>
         </Form>
       )}
-      {(error ?? (!approval && account?.problem)) && (
-        <div className="px-4 pb-3">
-          <ErrorText>{error ?? account?.problem ?? null}</ErrorText>
-        </div>
-      )}
-    </Panel>
+    </PlanAccounts>
   );
 }
 
-/** The plan the bots run on. The sample-data build has no server to sign in from. */
-export function ClaudeAccountPanel() {
+/** The plans the bots run on. The sample-data build has no server to sign in from. */
+export function ClaudeAccountPanel({ snap }: { snap: Snapshot }) {
   if (BACKEND_MODE === "mock") return null;
   return (
     <>
-      <SectionTitle>AI plan</SectionTitle>
-      <LiveClaudeAccount />
+      <SectionTitle>AI plans</SectionTitle>
+      <LiveClaudeAccount snap={snap} />
     </>
   );
 }

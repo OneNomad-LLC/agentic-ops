@@ -220,8 +220,8 @@ export function ConnectionsView() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-4xl">
-        <ClaudeAccountPanel />
-        {live && <CodexAccountPanel />}
+        <ClaudeAccountPanel snap={snap} />
+        {live && <CodexAccountPanel snap={snap} />}
         {live && <ModelProviders providers={snap.aiProviders} onAdd={setTarget} />}
         <SectionTitle>Accounts</SectionTitle>
         <p className="mb-4 text-[12.5px] text-ink-soft">

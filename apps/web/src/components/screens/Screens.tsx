@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, Bot as BotIcon, Gauge, History, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, DatabaseBackup } from "lucide-react";
-import { ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type ActivityEntry, type Bot, type Message, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
+import { accountsInUse, ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type ActivityEntry, type Bot, type Message, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { activeAgents, botName, byRecent, projectName } from "../../lib/bots";
@@ -314,6 +314,7 @@ function UsageView() {
   }
   const rows = [...groups.entries()].sort(([, a], [, b]) => b.usd + b.pct - (a.usd + a.pct));
   const totalUsd = rows.reduce((sum, [, g]) => sum + g.usd, 0);
+  const plans = accountsInUse(snap.aiAccounts, "claude", snap.workspace.switchAccounts).length;
   const totalPct = rows.reduce((sum, [, g]) => sum + g.pct, 0);
   const peak = Math.max(1, ...days.map(([, d]) => d.pct));
   const ws = snap.workspace;
@@ -328,7 +329,7 @@ function UsageView() {
           <div className="text-[11.5px] text-ink-faint">{ws.budgetMonthlyUsd ? `limit is $${ws.budgetMonthlyUsd} a month` : "no overall limit"}</div>
         </Panel>
         <Panel className="p-4">
-          <div className="text-[12px] text-ink-soft">Claude plan used this week</div>
+          <div className="text-[12px] text-ink-soft">{plans > 1 ? `${plans} Claude plans used this week, together` : "Claude plan used this week"}</div>
           <div className="mt-1 text-[22px] font-semibold tabular-nums">{snap.plan ? `${Math.round(snap.plan.weekPct)}%` : "Not known"}</div>
           <div className="text-[11.5px] text-ink-faint">
             {snap.plan

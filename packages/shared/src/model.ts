@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiProviderSchema, planStatusSchema } from "./ai";
+import { aiAccountSchema, aiLoginSchema, aiProviderSchema, planStatusSchema } from "./ai";
 
 // ---------- bots ----------
 
@@ -479,6 +479,8 @@ export const workspaceSchema = z.object({
   cardExpiryDays: z.number(),
   notify: notifySchema,
   profile: profileSchema,
+  /** Subscriptions where work moves to the next account when one reaches its limit. */
+  switchAccounts: z.array(aiLoginSchema),
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
 
@@ -509,7 +511,8 @@ export const snapshotSchema = z.object({
   activity: z.array(activityEntrySchema),
   usage: z.array(usageRowSchema),
   aiProviders: z.array(aiProviderSchema),
-  /** Null until it has been read, or when no Claude plan is signed in. */
+  aiAccounts: z.array(aiAccountSchema),
+  /** Over all the Claude accounts in use. Null until it has been read, or when no Claude plan is signed in. */
   plan: planStatusSchema.nullable(),
   directorLog: z.array(directorLogEntrySchema),
 });

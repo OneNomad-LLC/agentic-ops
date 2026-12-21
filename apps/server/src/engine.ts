@@ -1,5 +1,6 @@
 import {
   CONNECTION_KINDS,
+  withFirst,
   type Bot,
   type OpsBackend,
 } from "@agentic-ops/shared";
@@ -280,6 +281,15 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         agent?.id ?? null,
         `${granted ? "Granted" : "Removed"} ${connection.label} ${granted ? "to" : "from"} ${name}`,
       );
+    },
+
+    useAccountFirst(accountId) {
+      const accounts = snap().aiAccounts;
+      const account = accounts.find((entry) => entry.id === accountId);
+      if (!account) return;
+      emit({ type: "ai_accounts", accounts: withFirst(accounts, accountId) });
+      record("safety", "You", null, null, `Put ${account.email ?? "an account"} first for ${account.kind === "claude" ? "Claude" : "ChatGPT"}`);
+      runtime.recheck();
     },
 
     updateWorkspace(patch) {

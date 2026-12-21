@@ -11,6 +11,7 @@ import { Upload } from "@aws-sdk/lib-storage";
 import { Encrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 import type { BackupStatus } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
+import { conversationFolders } from "./bots/sessions";
 import { config } from "./config";
 import { DIRECTOR_ID } from "./initial";
 import { nowIso, short, type Ops } from "./ops";
@@ -83,14 +84,14 @@ function placeOf(fields: Fields) {
 
 /**
  * Packs the database, the keys beside it, conversations and every folder, encrypted so that only the recovery key opens
- * it. The server keeps just the public half. Left out: the Claude login, and packages that can be installed again.
+ * it. The server keeps just the public half. Left out: the AI logins, and packages that can be installed again.
  */
 async function pack(db: Database, recipient: string, folder: string): Promise<string> {
   const staging = join(folder, "data");
   await mkdir(staging, { mode: 0o700 });
   await db.backup(join(staging, "agentic-ops.db"));
   for (const name of ["vault-key", "auth-secret"]) if (existsSync(join(config.dataDir, name))) await copyFile(join(config.dataDir, name), join(staging, name));
-  const folders = ["workspaces", "claude/projects", "codex/sessions"].filter((name) => existsSync(join(config.dataDir, name)));
+  const folders = [...(existsSync(join(config.dataDir, "workspaces")) ? ["workspaces"] : []), ...conversationFolders()];
 
   const file = join(folder, `agentic-ops-${nowIso().replaceAll(":", "").replace(/\.\d+Z$/, "Z")}.tar.gz.age`);
   const tar = spawn("tar", ["-czf", "-", "--exclude", "node_modules", "-C", staging, ".", ...(folders.length ? ["-C", config.dataDir, ...folders] : [])], { stdio: ["ignore", "pipe", "pipe"] });

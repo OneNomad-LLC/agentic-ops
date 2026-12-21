@@ -821,6 +821,7 @@ const workspace: Workspace = {
     writingStyle: "Plain and direct. Short sentences. No filler.",
     standingRules: "Nothing is sent, spent, deployed or deleted without my approval unless I've set a rule for it.",
   },
+  switchAccounts: [],
 };
 
 export function seedSnapshot(): Snapshot {
@@ -848,6 +849,7 @@ export function seedSnapshot(): Snapshot {
     earlier: {},
     activity,
     usage,
+    aiAccounts: [],
     aiProviders: [{ id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true }],
     plan: {
       weekPct: 41.5,

@@ -130,6 +130,9 @@ export interface OpsBackend {
   /** targetId is a project id or an agent id. */
   setConnectionGranted(connectionId: string, targetId: string, granted: boolean): void;
 
+  /** Puts a subscription ahead of the others of its kind. */
+  useAccountFirst(accountId: string): void;
+
   updateWorkspace(patch: Partial<Workspace>): void;
 
   /** Zero-token pass over what is in focus. Logs what it found. */

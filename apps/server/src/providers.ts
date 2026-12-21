@@ -1,8 +1,7 @@
-import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { AI_PROVIDER_FORMS, PLAN_MODELS, type AiProvider, type AiProviderKind } from "@agentic-ops/shared";
-import { claudeEnv } from "./claude";
-import { codexEnv } from "./codex";
+import { accountsInUse, AI_PROVIDER_FORMS, PLAN_MODELS, type AiLogin, type AiProvider, type AiProviderKind } from "@agentic-ops/shared";
+import { accountEnv, shareConversations } from "./ai-accounts";
+import { codexModels } from "./codex";
 import { config } from "./config";
 import type { Machines } from "./machines";
 import { nowIso, type Ops } from "./ops";
@@ -18,7 +17,7 @@ interface Price {
 
 /** How to run one model in Claude Code, and who pays. */
 export interface Access {
-  /** What it draws on, for telling limits apart: the plan or a provider's id. */
+  /** What it draws on, for telling limits apart: a subscription's id or a provider's. */
   source: string;
   pay: "plan" | "money" | "free";
   model: string;
@@ -26,16 +25,16 @@ export interface Access {
   /** Anthropic's own service, where web search and effort levels work and Claude Code knows the prices. */
   anthropic: boolean;
   price?: Price;
-  /** Set when Codex runs it in place of Claude Code. */
-  codex?: boolean;
+  /** Set when it runs on a subscription, in the program that goes with it. Everything else runs in Claude Code. */
+  login?: AiLogin;
 }
 
 export interface Providers {
   /** Tries the details, and saves them only if they work. */
   connect(kind: AiProviderKind, given: Fields): Promise<AiProvider>;
   remove(id: string): void;
-  /** Null when the model is not on offer. */
-  access(ref: string): Access | null;
+  /** Every way to run a model now, best first. More than one when there are several subscriptions. */
+  access(ref: string): Access[];
 }
 
 const list = (text: string) => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
@@ -62,12 +61,18 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
    * share their saved conversations, which lets a chat move from one to the other.
    */
   const configDir = join(config.dataDir, "claude-keys");
-  mkdirSync(configDir, { recursive: true, mode: 0o700 });
-  mkdirSync(join(claudeEnv.CLAUDE_CONFIG_DIR, "projects"), { recursive: true, mode: 0o700 });
-  try {
-    symlinkSync("../claude/projects", join(configDir, "projects"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  shareConversations(configDir);
+
+  function subscriptions(login: AiLogin, model: string): Access[] {
+    const { aiAccounts, workspace } = ops.snap();
+    const inUse = accountsInUse(aiAccounts, login, workspace.switchAccounts).map(({ id }) => id);
+    // Claude Code says itself that it is not signed in, which tells the owner what to do.
+    if (login === "claude") return (inUse.length ? inUse : [login]).map((id) => ({ source: id, login, pay: "plan", model, env: accountEnv(login, id), anthropic: true }));
+    const has = (id: string) => codexModels(id).includes(model);
+    const able = inUse.filter(has);
+    // A model that only another account has was picked for that account.
+    const ids = able.length ? able : aiAccounts.filter((account) => account.kind === login && account.signedIn && has(account.id)).map(({ id }) => id);
+    return ids.map((id) => ({ source: id, login, pay: "free", model, env: accountEnv(login, id), anthropic: false }));
   }
 
   /** Models that work, with their prices when the provider gives them. */
@@ -147,19 +152,19 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
     },
 
     access(ref) {
-      if (PLAN_MODELS.includes(ref)) return { source: "plan", pay: "plan", model: ref, env: claudeEnv, anthropic: true };
+      if (PLAN_MODELS.includes(ref)) return subscriptions("claude", ref);
       const at = ref.indexOf("/");
       const provider = ops.snap().aiProviders.find((entry) => entry.id === ref.slice(0, at));
       const model = ref.slice(at + 1);
-      if (provider?.kind === "codex" && provider.models.includes(model)) return { source: provider.id, pay: "free", model, env: codexEnv, anthropic: false, codex: true };
+      if (provider?.kind === "codex") return subscriptions("codex", model);
       const saved = provider && vault.get(`ai_${provider.id}`);
-      if (!provider || !saved || !provider.models.includes(model)) return null;
+      if (!provider || !saved || !provider.models.includes(model)) return [];
       const url = saved.machine ? machines.relays.urlOf(saved.machine, portOf(new URL(saved.url ?? ""))) : (saved.url ?? "");
-      if (url === null) return null;
+      if (url === null) return [];
       const common = { source: provider.id, pay: provider.paid ? ("money" as const) : ("free" as const), model };
-      const base = { ...claudeEnv, CLAUDE_CONFIG_DIR: configDir };
-      if (provider.kind === "anthropic") return { ...common, env: { ...base, ANTHROPIC_API_KEY: saved.key ?? "" }, anthropic: true };
-      return {
+      const base = { ...accountEnv("claude", "claude"), CLAUDE_CONFIG_DIR: configDir };
+      if (provider.kind === "anthropic") return [{ ...common, env: { ...base, ANTHROPIC_API_KEY: saved.key ?? "" }, anthropic: true }];
+      return [{
         ...common,
         anthropic: false,
         price: (JSON.parse(saved.prices ?? "{}") as Record<string, Price>)[model],
@@ -174,7 +179,7 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
           CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1",
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
         },
-      };
+      }];
     },
   };
 }

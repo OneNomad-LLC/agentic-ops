@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, ExternalLink } from "lucide-react";
-import type { CodexAccount } from "@agentic-ops/shared";
-import { ErrorText, linkCls } from "../../auth/fields";
+import type { SignInState, Snapshot } from "@agentic-ops/shared";
+import { linkCls } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
 import { awaitReturn, openLater, returnsByItself } from "../../lib/approval";
 import { cn } from "../../lib/cn";
 import { send } from "../../lib/server";
-import { btnCls, btnPrimaryCls, Panel } from "../common/ui";
+import { btnCls, btnPrimaryCls } from "../common/ui";
+import { PlanAccounts } from "./PlanAccounts";
 
 const POLL_MS = 3000;
 
@@ -14,22 +15,22 @@ interface Approval {
   link: string;
   /** To type on OpenAI's page, when it cannot send the owner back by itself. */
   code?: string;
+  /** The account that is signed in to again. None for a new one. */
+  account?: string;
 }
 
-const load = () => send<CodexAccount>("/api/codex/account", undefined, "GET");
+const load = () => send<SignInState>("/api/codex/account", undefined, "GET");
 
-/** The owner's ChatGPT plan, which bots can use through Codex. */
-export function CodexAccountPanel() {
-  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+/** The owner's ChatGPT plans, which bots can use through Codex. */
+export function CodexAccountPanel({ snap }: { snap: Snapshot }) {
   const [pending, setPending] = useState<Approval | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
-  const settle = useCallback((account: CodexAccount | undefined) => {
-    if (!account) return;
-    setSignedIn(account.signedIn);
-    setProblem(account.problem ?? null);
-    if (account.signedIn || !account.waiting) setPending(null);
+  const settle = useCallback((state: SignInState | undefined) => {
+    if (!state) return;
+    setProblem(state.problem ?? null);
+    if (!state.waiting) setPending(null);
   }, []);
 
   useEffect(() => void run(load, (reply) => settle(reply.data)), []);
@@ -39,14 +40,14 @@ export function CodexAccountPanel() {
     return () => clearInterval(timer);
   }, [pending, settle]);
 
-  const ask = (byCode: boolean) => send<Approval>("/api/codex/sign-in", { byCode });
-  const getCode = () => void run(() => ask(true), ({ data }) => data && setPending(data));
-  function signIn() {
-    if (!returnsByItself) return getCode();
+  const ask = (byCode: boolean, account?: string) => send<Approval>("/api/codex/sign-in", { byCode, account });
+  const getCode = (account?: string) => void run(() => ask(true, account), ({ data }) => data && setPending({ ...data, account }));
+  function signIn(account?: string) {
+    if (!returnsByItself) return getCode(account);
     const page = openLater();
     void run(
       async () => {
-        const reply = await ask(false).catch((failure) => {
+        const reply = await ask(false, account).catch((failure) => {
           page.close();
           throw failure;
         });
@@ -57,40 +58,27 @@ export function CodexAccountPanel() {
         if (!data) return;
         if (await awaitReturn("codex", data.link)) {
           page.go(data.link);
-          return setPending(data);
+          return setPending({ ...data, account });
         }
         page.close();
-        const { data: withCode } = await ask(true);
-        if (withCode) setPending(withCode);
+        const { data: withCode } = await ask(true, account);
+        if (withCode) setPending({ ...withCode, account });
       },
     );
   }
 
   return (
     <div className="mt-3">
-      <Panel>
-        <div className="flex items-center gap-3 px-4 py-3">
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">ChatGPT</span>
-            <span className="block truncate text-[11.5px] text-ink-faint">
-              {signedIn === null ? "Checking" : signedIn ? "Signed in. Its models are on every model list." : "Optional. Bots can also run on your ChatGPT plan, through Codex."}
-            </span>
-          </span>
-          {signedIn && (
-            <button disabled={busy} onClick={() => void run(() => send<CodexAccount>("/api/codex/sign-out", {}), (reply) => settle(reply.data))} className={btnCls}>
-              Sign out
-            </button>
-          )}
-          {signedIn === false && !pending && (
-            <button
-              disabled={busy}
-              onClick={signIn}
-              className={btnCls}
-            >
-              Sign in with ChatGPT
-            </button>
-          )}
-        </div>
+      <PlanAccounts
+        snap={snap}
+        kind="codex"
+        name="ChatGPT"
+        about="Optional. Bots can also run on your ChatGPT plan, through Codex."
+        signIn={pending ? null : signIn}
+        signOut={(account) => void run(() => send<SignInState>("/api/codex/sign-out", { account }), (reply) => settle(reply.data))}
+        busy={busy}
+        error={error ?? problem}
+      >
         {pending && (
           <div className="space-y-3 border-t border-line px-4 py-3">
             {pending.code ? (
@@ -120,19 +108,14 @@ export function CodexAccountPanel() {
                 Cancel
               </button>
               {!pending.code && (
-                <button disabled={busy} onClick={getCode} className={cn(linkCls, "ml-auto")}>
+                <button disabled={busy} onClick={() => getCode(pending.account)} className={cn(linkCls, "ml-auto")}>
                   Did not come back? Use a code
                 </button>
               )}
             </div>
           </div>
         )}
-        {(error ?? problem) && (
-          <div className="px-4 pb-3">
-            <ErrorText>{error ?? problem}</ErrorText>
-          </div>
-        )}
-      </Panel>
+      </PlanAccounts>
     </div>
   );
 }

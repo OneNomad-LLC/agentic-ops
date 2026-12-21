@@ -7,9 +7,11 @@ import type { Access } from "./providers";
 const PART: Record<Priority, number> = { low: 0.85, normal: 0.95, high: 1 };
 
 /** Why this bot has to hold off on this way of paying, or null. The words go in its status line. */
-export function heldBy(ops: Ops, bot: Bot, pay: Access["pay"], monthUsd: number): string | null {
+export function heldBy(ops: Ops, bot: Bot, { pay, source }: Access, monthUsd: number): string | null {
   if (pay === "free") return null;
-  const { workspace, plan } = ops.snap();
+  const { workspace, aiAccounts } = ops.snap();
+  const account = aiAccounts.find((entry) => entry.id === source);
+  const plan = account ? account.usage : ops.snap().plan;
   const owner = ops.projectById(bot.projectId) ?? ops.botById(bot.parentId) ?? bot;
   const priority: Priority = bot.id === DIRECTOR_ID ? "high" : owner.priority;
   const rank = priority === "high" ? "" : ` for ${priority} priority`;

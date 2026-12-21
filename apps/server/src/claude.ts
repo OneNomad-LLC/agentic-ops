@@ -1,13 +1,12 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import type { ClaudeAccount } from "@agentic-ops/shared";
+import type { ClaudeSignInState } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { z } from "zod";
+import { accountEnv, createAiAccounts, prepareHome, type Login } from "./ai-accounts";
 import { requireOwner } from "./auth";
 import { createNotedBrowser, handOn, returnedSchema } from "./callback";
 import { config } from "./config";
+import type { Ops } from "./ops";
 
 const LINK_WAIT_MS = 20_000;
 const BROWSER_WAIT_MS = 3000;
@@ -29,33 +28,32 @@ interface SignIn {
   finished: Promise<string | null>;
 }
 
-const configDir = join(config.dataDir, "claude");
-mkdirSync(configDir, { recursive: true, mode: 0o700 });
+const FIRST = "claude";
+prepareHome("claude", FIRST);
 
-/**
- * Claude Code keeps its own login here and nothing in this server reads it. The environment is built from scratch so a
- * key set for the server is never used by accident.
- */
-export const claudeEnv = {
-  HOME: homedir(),
-  PATH: process.env.PATH ?? "",
-  CLAUDE_CONFIG_DIR: configDir,
-};
-
-function readStatus(): Promise<Omit<ClaudeAccount, "waiting">> {
+function readStatus(id: string): Promise<Login & { installed: boolean }> {
+  const nobody = { signedIn: false, email: null, plan: null, identity: null };
   return new Promise((resolve, reject) => {
-    execFile(config.claudeBin, ["auth", "status"], { env: claudeEnv, timeout: 15_000 }, (error, stdout) => {
-      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return resolve({ installed: false, signedIn: false });
+    execFile(config.claudeBin, ["auth", "status"], { env: accountEnv("claude", id), timeout: 15_000 }, (error, stdout) => {
+      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return resolve({ installed: false, ...nobody });
       try {
         // It exits with 1 when signed out, and still prints the status.
-        const status = JSON.parse(stdout) as { loggedIn?: boolean; email?: string; subscriptionType?: string };
-        resolve({ installed: true, signedIn: status.loggedIn === true, email: status.email, plan: status.subscriptionType });
+        const status = JSON.parse(stdout) as { loggedIn?: boolean; email?: string; orgId?: string; subscriptionType?: string };
+        if (!status.loggedIn) return resolve({ installed: true, ...nobody });
+        // One address can have a plan of its own and one with a team.
+        const identity = status.email ? `${status.email} ${status.orgId ?? ""}` : null;
+        resolve({ installed: true, signedIn: true, email: status.email ?? null, plan: status.subscriptionType ?? null, identity });
       } catch {
         reject(error ?? new Error("Claude Code gave a status that could not be read."));
       }
     });
   });
 }
+
+const signOut = (id: string) =>
+  new Promise<void>((resolve, reject) =>
+    execFile(config.claudeBin, ["auth", "logout"], { env: accountEnv("claude", id), timeout: 15_000 }, (error) => (error ? reject(error) : resolve())),
+  );
 
 const withTimeout = <T>(promise: Promise<T>, ms: number, message: string) => {
   let timer: NodeJS.Timeout;
@@ -64,9 +62,10 @@ const withTimeout = <T>(promise: Promise<T>, ms: number, message: string) => {
 };
 
 /** Runs Claude Code's own login, which waits for the owner to come back from Claude or for a code from there. */
-export function beginSignIn(): SignIn {
+export function beginSignIn(id = FIRST): SignIn {
+  prepareHome("claude", id);
   const browser = createNotedBrowser();
-  const child = spawn(config.claudeBin, ["auth", "login", "--claudeai"], { env: { ...claudeEnv, BROWSER: browser.command }, stdio: "pipe" });
+  const child = spawn(config.claudeBin, ["auth", "login", "--claudeai"], { env: { ...accountEnv("claude", id), BROWSER: browser.command }, stdio: "pipe" });
   const expiry = setTimeout(() => child.kill(), SIGN_IN_LIFETIME_MS);
   let output = "";
   let problems = "";
@@ -95,11 +94,14 @@ export function beginSignIn(): SignIn {
   return { child, link, codeLink, finished };
 }
 
-export function createClaudeRoutes(record: (text: string) => void, onSignedIn: () => void) {
+export function createClaudeRoutes(ops: Ops, onSignedIn: () => void) {
   const routes = new Hono();
-  let current: SignIn | null = null;
+  const accounts = createAiAccounts(ops, "claude", { read: readStatus, signOut });
+  const record = (text: string) => ops.record("safety", "You", null, null, text);
+  /** `settled` is why it failed, or null once the account is on the list. */
+  let current: (SignIn & { settled: Promise<string | null> }) | null = null;
   let problem: string | undefined;
-  const account = async (): Promise<ClaudeAccount> => ({ ...(await readStatus()), waiting: current !== null, problem });
+  const state = async (): Promise<ClaudeSignInState> => ({ installed: (await readStatus(FIRST)).installed, waiting: current !== null, problem });
   const cancel = () => {
     current?.child.kill();
     current = null;
@@ -112,22 +114,34 @@ export function createClaudeRoutes(record: (text: string) => void, onSignedIn: (
     return c.json({ error: "Something went wrong on the server. Its log has the reason." }, 500);
   });
 
-  routes.get("/account", async (c) => c.json(await account()));
+  routes.get("/account", async (c) => {
+    if (!current) await accounts.look();
+    return c.json(await state());
+  });
 
   routes.post("/sign-in", async (c) => {
-    if (!(await readStatus()).installed) throw new ClaudeError("Claude Code is not installed on the server.");
+    if (!(await readStatus(FIRST)).installed) throw new ClaudeError("Claude Code is not installed on the server.");
+    const { account } = (await c.req.json().catch(() => ({}))) as { account?: unknown };
+    const id = accounts.place(account);
+    if (!id) throw new ClaudeError("That account is not there any more.");
     cancel();
-    const attempt = (current = beginSignIn());
+    const begun = beginSignIn(id);
+    const settled = begun.finished
+      .then((reason) => reason ?? accounts.adopt(id))
+      .catch((error: Error) => error.message)
+      .then((reason) => {
+        if (reason === null) {
+          record(`Signed in to Claude as ${accounts.find(id)?.email ?? "the owner"}`);
+          onSignedIn();
+        } else accounts.abandon(id);
+        if (current === attempt) {
+          current = null;
+          problem = reason ?? undefined;
+        }
+        return reason;
+      });
+    const attempt = (current = { ...begun, settled });
     problem = undefined;
-    void attempt.finished.then((reason) => {
-      if (reason === null) {
-        record("Signed in to Claude");
-        onSignedIn();
-      }
-      if (current !== attempt) return;
-      current = null;
-      problem = reason ?? undefined;
-    });
     try {
       const codeLink = await withTimeout(attempt.codeLink, LINK_WAIT_MS, "Claude did not give a sign-in link. Try again.");
       return c.json({ link: await attempt.link, codeLink });
@@ -150,12 +164,12 @@ export function createClaudeRoutes(record: (text: string) => void, onSignedIn: (
     if (!current) throw new ClaudeError("That sign-in has ended. Start again.");
     const attempt = current;
     attempt.child.stdin?.write(`${body.data.code}\n`);
-    const failure = await withTimeout(attempt.finished, CODE_WAIT_MS, "Claude did not answer. Try again.").catch((error) => {
+    const failure = await withTimeout(attempt.settled, CODE_WAIT_MS, "Claude did not answer. Try again.").catch((error) => {
       attempt.child.kill();
       throw error;
     });
     if (failure !== null) throw new ClaudeError(failure);
-    return c.json(await account());
+    return c.json(await state());
   });
 
   routes.post("/cancel", (c) => {
@@ -164,13 +178,16 @@ export function createClaudeRoutes(record: (text: string) => void, onSignedIn: (
   });
 
   routes.post("/sign-out", async (c) => {
+    const { account } = (await c.req.json().catch(() => ({}))) as { account?: unknown };
+    const known = accounts.find(String(account));
+    if (!known) throw new ClaudeError("That account is not there any more.");
     cancel();
-    await new Promise<void>((resolve, reject) =>
-      execFile(config.claudeBin, ["auth", "logout"], { env: claudeEnv, timeout: 15_000 }, (error) => (error ? reject(error) : resolve())),
-    );
-    record("Signed out of Claude");
-    return c.json(await account());
+    await accounts.remove(known.id);
+    record(`Signed out of Claude${known.email ? ` as ${known.email}` : ""}`);
+    return c.json(await state());
   });
+
+  accounts.look().catch((error) => console.error("Could not look at the Claude accounts:", error));
 
   return { routes, close: cancel };
 }
