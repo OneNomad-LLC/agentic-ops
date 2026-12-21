@@ -7,6 +7,8 @@ import type { Computers } from "../sandbox/computers";
 import type { Vault } from "../vault";
 import type { Accounts } from "./accounts";
 import { addressOf, callApi, onlyReads, SERVICES, type ApiCall } from "./api";
+import { inWorkspace } from "../bots/tools/computer";
+import { balances, MAX_DAYS, transactions } from "./bank";
 import { listEvents } from "./calendar";
 import { pull, push, type Remote } from "./git";
 import { readMail, searchMail, sendMail } from "./mail";
@@ -20,6 +22,15 @@ const HOST = /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,}$/;
 
 const clip = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\n[cut here]` : text);
 const account = z.string().max(200).describe("Which account, by its name");
+
+const saveAs = z.string().min(1).max(500).optional().describe("Save the whole answer to this file, relative to /workspace, and read it from there. For anything long or not text");
+
+/** Written by a program in the sandbox, so a link a bot made there leads nowhere else. */
+async function save(computers: Computers, bot: Bot, path: string, content: Buffer, signal: AbortSignal): Promise<string> {
+  const { code, stderr } = await computers.run(bot.id, ["bash", "-c", 'mkdir -p -- "$(dirname -- "$1")" && cat > "$1"', "save", inWorkspace(path)], { input: content, signal });
+  if (code !== 0) throw new ToolError(`Could not save it: ${stderr.trim()}`);
+  return `Saved ${content.length} bytes to ${path}.`;
+}
 
 /** A web request as it is shown on a card, and read back from it once the owner has approved or changed it. */
 const writeCall = (call: ApiCall) => `${call.method} ${call.path}${call.body ? `\n\n${call.body}` : ""}`;
@@ -122,6 +133,35 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
     );
   }
 
+  if (has(["bank"])) {
+    tools.push(
+      defineTool({
+        name: "bank_balances",
+        description: `See the balance of each bank account. Updated about once a day. Accounts: ${list(["bank"])}`,
+        input: { account },
+        view: () => ({ name: "bank", summary: "Looked at the bank balances" }),
+        run: (asker, { account: name }) => balances(accounts.open(asker, name, ["bank"]).fields),
+      }),
+      defineTool({
+        name: "bank_transactions",
+        description: "List bank transactions, newest first, one per line with tabs between the columns. Money out is negative. For totals, save the lines to a file and add them up there.",
+        input: {
+          account,
+          from: z.iso.date().describe("First day, YYYY-MM-DD"),
+          days: z.number().int().min(1).max(MAX_DAYS).default(30),
+          bank_account: z.string().max(200).optional().describe("Part of a bank's or bank account's name"),
+          text: z.string().max(200).optional().describe("Part of the description"),
+          save_as: saveAs,
+        },
+        view: ({ from, days }) => ({ name: "bank", summary: `Looked at bank transactions for ${days} days from ${from}` }),
+        async run(asker, { account: name, from, days, bank_account, text, save_as }, signal) {
+          const found = await transactions(accounts.open(asker, name, ["bank"]).fields, { from, days, account: bank_account, text });
+          return save_as ? save(computers, asker, save_as, Buffer.from(`${found}\n`), signal) : clip(found);
+        },
+      }),
+    );
+  }
+
   const services = usable.filter((connection) => SERVICES[connection.kind]);
   if (services.length > 0) {
     tools.push(
@@ -133,10 +173,11 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
           method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
           path: z.string().min(1).max(4000).describe("Starts with /, with any query"),
           body: z.string().max(200_000).optional().describe("JSON"),
+          save_as: saveAs,
           why: z.string().max(300).optional().describe("For a change: one sentence for the owner"),
         },
         view: ({ account: name, method, path }) => ({ name: "web", summary: `${name}: ${method} ${short(path, 90)}` }),
-        async run(asker, { account: name, method, path, body, why }) {
+        async run(asker, { account: name, method, path, body, save_as, why }, signal) {
           const { connection, fields } = accounts.open(asker, name);
           const service = SERVICES[connection.kind];
           if (!service) throw new ToolError(`${connection.label} is not used this way.`);
@@ -148,9 +189,9 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
           }
           const call: ApiCall = { method, path, ...(body ? { body } : {}) };
           if (onlyReads(service, call)) {
-            const { ok, status, text } = await callApi(service, fields, call);
+            const { ok, status, text, bytes } = await callApi(service, fields, call);
             if (!ok) throw new ToolError(`${status}: ${clip(text)}`);
-            return clip(text);
+            return save_as ? save(computers, asker, save_as, bytes, signal) : clip(text);
           }
           const action = service.action(call);
           return cards.ask({

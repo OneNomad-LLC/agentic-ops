@@ -61,6 +61,16 @@ export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
     link: "https://dash.cloudflare.com/profile/api-tokens",
     fields: [token("API token")],
   },
+  drive: {
+    help: "In a Google Cloud project, turn on the Drive, Sheets and Docs APIs, create a service account and give it a JSON key. Then share the folders bots may use with the service account's address. Bots see nothing else in your Drive.",
+    link: "https://console.cloud.google.com/iam-admin/serviceaccounts",
+    fields: [{ name: "key", label: "Everything in the key's .json file", secret: true, placeholder: '{"type": "service_account", ...}' }],
+  },
+  bank: {
+    help: "Link your banks at SimpleFIN Bridge, a small paid service that can read accounts and never move money, and paste the token it gives you. A token works once.",
+    link: "https://beta-bridge.simplefin.org/simplefin/create",
+    fields: [token("SimpleFIN token")],
+  },
   digitalocean: { help: "Create a token with only the scopes bots need.", link: "https://cloud.digitalocean.com/account/api/tokens", fields: [token("API token")] },
   mcp: {
     help: "Any MCP server this server can reach over HTTPS. Tools that change something ask you first.",

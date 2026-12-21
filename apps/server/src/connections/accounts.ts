@@ -3,6 +3,7 @@ import { ToolError } from "../bots/tools/tool";
 import { nid, type Ops } from "../ops";
 import type { Fields, Vault } from "../vault";
 import { checkApi, SERVICES } from "./api";
+import { checkBank, claimBank } from "./bank";
 import { checkCalendar } from "./calendar";
 import { checkMail } from "./mail";
 import { checkMcp } from "./mcp";
@@ -33,6 +34,7 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
     if (service) return checkApi(service, fields);
     if (kind === "gmail" || kind === "imap") return checkMail(fields);
     if (kind === "calendar") return checkCalendar(fields);
+    if (kind === "bank") return checkBank(fields);
     if (kind === "mcp") return checkMcp(fields);
     throw new Error("That cannot be connected yet.");
   }
@@ -64,6 +66,10 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
       }
       // Google shows app passwords in groups of four with spaces.
       if (kind === "gmail" && fields.password) fields.password = fields.password.replaceAll(" ", "");
+      if (kind === "bank") {
+        Object.assign(fields, await claimBank(fields.token ?? ""));
+        delete fields.token;
+      }
       const account = await check(kind, fields);
       const before = snap().connections.find((entry) => entry.id === replaceId && entry.kind === kind);
       const connection: Connection = {

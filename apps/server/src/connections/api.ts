@@ -1,5 +1,6 @@
 import type { CardAction, ConnectionKind } from "@agentic-ops/shared";
 import type { Fields } from "../vault";
+import { googleToken } from "./google";
 
 const TIMEOUT_MS = 30_000;
 const MAX_REPLY = 2 * 1024 * 1024;
@@ -13,6 +14,10 @@ export interface ApiCall {
 
 interface Service {
   base: string;
+  /** Parts of the service with an address of their own, by how their paths start. */
+  parts?: Record<string, string>;
+  /** Set where the token has to be fetched with what the owner gave. */
+  token?(fields: Fields): Promise<string>;
   headers?: Record<string, string>;
   scheme?: string;
   /** A call that proves the token works, and how to name the account from its answer. */
@@ -68,6 +73,15 @@ export const SERVICES: Partial<Record<ConnectionKind, Service>> = {
     action: (call) => (deletes(call) ? "delete" : /workers|pages/.test(call.path) ? "deploy" : "change"),
     hint: "Cloudflare's v4 API, such as /zones and /zones/ID/dns_records",
   },
+  drive: {
+    base: "https://www.googleapis.com",
+    parts: { "/v4/spreadsheets": "https://sheets.googleapis.com", "/v1/documents": "https://docs.googleapis.com" },
+    token: googleToken,
+    whoami: "/drive/v3/about?fields=user",
+    account: (reply: { user: { emailAddress: string } }) => reply.user.emailAddress,
+    action: (call) => (deletes(call) ? "delete" : /\/permissions/.test(call.path) ? "message" : "change"),
+    hint: "Google Drive, Sheets and Docs. Find files with GET /drive/v3/files?q=QUERY&fields=files(id,name,mimeType,modifiedTime), read a Doc with GET /drive/v3/files/ID/export?mimeType=text/markdown, a sheet with GET /v4/spreadsheets/ID/values/RANGE, and any other file with GET /drive/v3/files/ID?alt=media and save_as. Change them with PUT /v4/spreadsheets/ID/values/RANGE?valueInputOption=USER_ENTERED and POST /v1/documents/ID:batchUpdate. It cannot create files, only change ones shared with it",
+  },
   digitalocean: {
     base: "https://api.digitalocean.com",
     whoami: "/v2/account",
@@ -79,8 +93,10 @@ export const SERVICES: Partial<Record<ConnectionKind, Service>> = {
 
 /** The full address, or an error if the path tries to leave the service. */
 export function addressOf(service: Service, path: string): URL {
-  const url = new URL(`${service.base}${path.startsWith("/") ? path : `/${path}`}`);
-  const base = new URL(service.base);
+  const full = path.startsWith("/") ? path : `/${path}`;
+  const start = Object.keys(service.parts ?? {}).find((entry) => full.startsWith(entry));
+  const base = new URL(start ? service.parts![start]! : service.base);
+  const url = new URL(`${base.origin}${base.pathname.replace(/\/$/, "")}${full}`);
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) throw new Error("That path leads outside the service.");
   return url;
 }
@@ -89,12 +105,13 @@ export function addressOf(service: Service, path: string): URL {
 export const onlyReads = (service: Service, call: ApiCall) =>
   call.method === "GET" && (service.reads?.(addressOf(service, call.path).pathname) ?? true);
 
-export async function callApi(service: Service, fields: Fields, call: ApiCall): Promise<{ status: number; ok: boolean; text: string }> {
+export async function callApi(service: Service, fields: Fields, call: ApiCall): Promise<{ status: number; ok: boolean; text: string; bytes: Buffer }> {
+  const token = service.token ? await service.token(fields) : fields.token;
   const response = await fetch(addressOf(service, call.path), {
     method: call.method,
     headers: {
       ...service.headers,
-      Authorization: `${service.scheme ?? "Bearer"} ${fields.token}`,
+      Authorization: `${service.scheme ?? "Bearer"} ${token}`,
       "User-Agent": "agentic-ops",
       ...(call.body ? { "Content-Type": "application/json" } : {}),
     },
@@ -103,11 +120,11 @@ export async function callApi(service: Service, fields: Fields, call: ApiCall): 
     redirect: "manual",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  const bytes = Buffer.from(await response.arrayBuffer()).subarray(0, MAX_REPLY);
-  const text = bytes.toString("utf8");
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const text = bytes.subarray(0, MAX_REPLY).toString("utf8");
   // Slack answers 200 and says in the body that it failed.
   const refused = service.base.startsWith("https://slack.com") && /^\s*\{\s*"ok":\s*false/.test(text);
-  return { status: response.status, ok: response.ok && !refused, text };
+  return { status: response.status, ok: response.ok && !refused, text, bytes };
 }
 
 export async function checkApi(service: Service, fields: Fields): Promise<string> {

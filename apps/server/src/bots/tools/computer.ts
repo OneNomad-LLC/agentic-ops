@@ -21,7 +21,7 @@ function middleOut(value: string): string {
   return `${value.slice(0, half)}\n[${value.length - MAX_TEXT} characters left out]\n${value.slice(-half)}`;
 }
 
-const inWorkspace = (path: string) => posix.resolve("/workspace", path.replace(/^~(?=\/|$)/, "/home/agent"));
+export const inWorkspace = (path: string) => posix.resolve("/workspace", path.replace(/^~(?=\/|$)/, "/home/agent"));
 
 const pathInput = z.string().min(1).max(4000).describe("Absolute, or relative to /workspace");
 

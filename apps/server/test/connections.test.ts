@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createVerify, generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -290,4 +291,83 @@ test("calendar events come out in the owner's time zone, repeats included", asyn
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("Drive signs in with the owner's key, saves files to the computer and asks before changing one", async () => {
+  const { SERVICES } = await import("../src/connections/api");
+  const { GOOGLE } = await import("../src/connections/google");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+  const picture = Buffer.from([0, 255, 1, 254]);
+  const calls: string[] = [];
+  const url = await listen(async (request, response) => {
+    const body = await bodyOf(request);
+    if (request.url === "/token") {
+      const [head = "", claims = "", signature = ""] = new URLSearchParams(body).get("assertion")!.split(".");
+      const real = createVerify("RSA-SHA256").update(`${head}.${claims}`).verify(publicKey, signature, "base64url");
+      const { iss, aud } = JSON.parse(Buffer.from(claims, "base64url").toString());
+      return void response.writeHead(real && iss === "bot@proj.iam" && aud === GOOGLE.token ? 200 : 400).end(JSON.stringify({ access_token: "short-lived", expires_in: 3600 }));
+    }
+    if (request.headers.authorization !== "Bearer short-lived") return void response.writeHead(401).end("{}");
+    calls.push(`${request.method} ${request.url}`);
+    response.end(request.url!.includes("alt=media") ? picture : JSON.stringify({ user: { emailAddress: "bot@proj.iam" } }));
+  });
+  GOOGLE.token = `${url}/token`;
+  Object.assign(SERVICES.drive!, { base: url, parts: { "/v4/spreadsheets": `${url}/sheets` } });
+  await assert.rejects(server.accounts.connect("drive", { key: "{}" }), /not a service account key/);
+  const connection = await server.accounts.connect("drive", { key: JSON.stringify({ client_email: "bot@proj.iam", private_key: privateKey }) });
+  assert.equal(connection.account, "bot@proj.iam");
+
+  const projectId = newProject("Files");
+  server.engine.setConnectionGranted(connection.id, projectId, true);
+  useTool("call_service", { account: "Google Drive", method: "GET", path: "/drive/v3/files/one?alt=media", save_as: "in/logo.png" });
+  const chat = server.engine.startChat({ projectId, firstMessage: "Get the logo" }).id;
+  await server.until("the file", () => server.said(chat).at(-1)?.includes("Saved 4 bytes"));
+  const { stdout } = await server.computers.run(chat, ["head", "-c", "99", "/workspace/in/logo.png"]);
+  assert.deepEqual(stdout, picture);
+
+  useTool("call_service", { account: "Google Drive", method: "PUT", path: "/v4/spreadsheets/s1/values/A1?valueInputOption=USER_ENTERED", body: '{"values":[[1]]}' });
+  server.engine.sendMessage(chat, "Fill it in");
+  await server.until("the card", () => pending().length === 1);
+  server.engine.decideCard(pending()[0]!.id, "approved");
+  await server.until("the result", () => server.said(chat).at(-1)?.includes("answered 200"));
+  assert.equal(calls.at(-1), "PUT /sheets/v4/spreadsheets/s1/values/A1?valueInputOption=USER_ENTERED");
+});
+
+test("bank data is claimed once, filtered, and not asked for more than the bridge allows", async (t) => {
+  const { transactions } = await import("../src/connections/bank");
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  const now = Math.floor(Date.now() / 1000);
+  let claimed = false;
+  let asked = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.host !== "bank.test") return real(input, init);
+    if (url.pathname === "/claim/one") return claimed ? new Response("", { status: 403 }) : ((claimed = true), new Response("https://user:pass%21@bank.test/sfin"));
+    assert.equal(new Headers(init?.headers).get("authorization"), `Basic ${Buffer.from("user:pass!").toString("base64")}`);
+    asked++;
+    const item = (days: number, amount: string, description: string) => ({ posted: now - days * 86_400, amount, description });
+    return Response.json({
+      errlist: [{ msg: "One bank <b>needs</b> you" }],
+      connections: [{ conn_id: "c", name: "My Bank" }],
+      accounts: [{ id: "1", name: "Checking", conn_id: "c", currency: "USD", balance: "10.00", "balance-date": now, transactions: [item(1, "-5.00", "Coffee"), item(20, "-7.00", "Coffee"), item(2, "-9.00", "Tea")] }],
+    });
+  };
+  const token = Buffer.from("https://bank.test/claim/one").toString("base64");
+  const connection = await server.accounts.connect("bank", { token });
+  assert.equal(connection.account, "My Bank");
+  await assert.rejects(server.accounts.connect("bank", { token }), /already used/);
+
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  const fields = { url: "https://user:pass%21@bank.test/sfin" };
+  const found = await transactions(fields, { from: day(5), days: 6, text: "coffee" });
+  assert.match(found, /-5\.00/);
+  assert.doesNotMatch(found, /-7\.00|-9\.00|<b>/);
+  assert.match(found, /SimpleFIN says: One bank/);
+  await transactions(fields, { from: day(30), days: 31 });
+  assert.equal(asked, 2, "recent questions share one answer");
+  await assert.rejects(async () => {
+    for (let ago = 100; ago < 130; ago++) await transactions(fields, { from: day(ago), days: 1 });
+  }, /too often today/);
+  assert.ok(asked <= 20);
 });
