@@ -3,9 +3,9 @@
 An operations platform where a Director keeps bots working on many projects at
 once, alongside permanent agents. `docs/SOW.md` is the spec.
 
-It runs on your own server, with your own Claude plan or API keys. Bots work
-in separate Linux computers, and anything that changes the world outside waits
-for your approval.
+It runs on your own server, with your own Claude or ChatGPT plan, API keys or
+local models. Bots work in separate Linux computers, and anything that changes
+the world outside waits for your approval.
 
 ## Layout
 
