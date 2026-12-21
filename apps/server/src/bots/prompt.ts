@@ -21,7 +21,8 @@ export function systemPrompt(ops: Ops, bot: Bot): string {
   const project = ops.projectById(bot.projectId);
   const parent = ops.botById(bot.parentId);
 
-  const place = project
+  const agents = ops.snap().bots.filter((other) => other.kind === "agent" && !other.archivedAt && other.id !== bot.id);
+  const place = bot.kind === "director" ? null : project
     ? join(
         `# The project: ${project.name}`,
         project.brief || "It has no written brief yet.",
@@ -44,13 +45,23 @@ Keep the board true: it shows the owner what is being worked on. Sub-chats are a
     ),
     subchat: `You are a sub-chat. The chat "${parent?.name ?? "above you"}" started you to do one part of its work. You cannot talk to the owner. Do the task and stop. Your last message is your report to that chat, so make it complete: what you did, where it is, what you checked, and anything left undone or in doubt. If you cannot do the task, say exactly what stopped you.`,
     agent: join(`You are ${bot.name}, a permanent agent working for the owner. Your role: ${bot.title}.`, bot.instructions),
-    director: bot.instructions,
+    director: join(
+      `You are ${bot.name}, the one bot over all of the owner's projects, chats and agents. This conversation is the owner's command line: they ask what is going on, start projects here and tell you what to change.`,
+      bot.instructions,
+      `# How you work
+You have no computer. You get things done by starting chats and telling chats and agents what to do. Look with overview and read_conversation before you act or answer: never guess at the state of something.
+
+When you are woken, spend as little as you can. Move what can be moved, leave the rest, and end with one or two sentences on what you did. If nothing needed you, say so in one line. Do not invent new work: ideas on a board wait for the owner.
+
+Notes are your memory. Save what you learn about how the owner wants things run.`,
+    ),
   }[bot.kind];
 
   return join(
     role,
     place,
-    COMPUTER,
+    bot.kind !== "agent" && agents.length > 0 && `# The owner's agents\n${agents.map((agent) => `- ${agent.name}: ${agent.title}`).join("\n")}`,
+    bot.kind !== "director" && COMPUTER,
     LIMITS,
     STYLE,
     `# About the owner

@@ -50,23 +50,20 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
   const { emptySnapshot } = await import("../src/initial");
   const { createOps } = await import("../src/ops");
   const { createComputers } = await import("../src/sandbox/computers");
-  const { createClaudeRuntime } = await import("../src/bots/runtime");
-  const { createEngine } = await import("../src/engine");
+  const { createWork } = await import("../src/work");
 
   const driver = localDriver();
   const store = openStore(db, emptySnapshot);
   const ops = createOps(store);
   const computers = createComputers(store, driver, dataDir);
-  let runtime = await createClaudeRuntime(ops, db, computers);
-  let engine = createEngine(store, ops, runtime);
-  runtime.begin();
+  let work = await createWork(store, ops, db, computers);
 
   return {
     dataDir,
     driver,
     ops,
     get engine() {
-      return engine;
+      return work.engine;
     },
     snap: () => store.snapshot(),
     said: (botId: string) => store.snapshot().threads.flatMap((m) => (m.threadId === botId && m.kind === "text" ? [m.text] : [])),
@@ -79,13 +76,11 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
       }
     },
     async restart() {
-      await runtime.close();
-      runtime = await createClaudeRuntime(ops, db, computers);
-      engine = createEngine(store, ops, runtime);
-      runtime.begin();
+      await work.close();
+      work = await createWork(store, ops, db, computers);
     },
     async close() {
-      await runtime.close();
+      await work.close();
       model.close();
       store.close();
       db.close();

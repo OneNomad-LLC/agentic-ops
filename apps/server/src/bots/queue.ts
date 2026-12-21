@@ -22,6 +22,7 @@ export function openQueue(db: Database) {
     CREATE TABLE IF NOT EXISTS bot_turns (bot_id TEXT PRIMARY KEY, prompt TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_sessions (bot_id TEXT PRIMARY KEY, session_id TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS bot_handovers (bot_id TEXT PRIMARY KEY, reason TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS bot_relays (id INTEGER PRIMARY KEY AUTOINCREMENT, from_id TEXT NOT NULL, to_id TEXT NOT NULL, taken INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS queued_subchats (item_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, part TEXT NOT NULL);
   `);
   const addMail = db.prepare("INSERT INTO bot_mail (bot_id, kind, text) VALUES (?, ?, ?)");
@@ -44,6 +45,12 @@ export function openQueue(db: Database) {
   const dropPart = db.prepare("DELETE FROM queued_subchats WHERE item_id = ?");
   const dropParts = db.prepare("DELETE FROM queued_subchats WHERE chat_id = ?");
 
+  const addRelay = db.prepare("INSERT INTO bot_relays (from_id, to_id) VALUES (?, ?)");
+  const takeRelays = db.prepare("UPDATE bot_relays SET taken = 1 WHERE to_id = ?");
+  const answered = db.prepare("DELETE FROM bot_relays WHERE to_id = ? AND taken = 1 RETURNING from_id");
+  const openRelay = db.prepare("SELECT to_id FROM bot_relays WHERE from_id = ? LIMIT 1");
+  const dropRelays = db.prepare("DELETE FROM bot_relays WHERE from_id = ?");
+
   return {
     addMail: (botId: string, kind: MailKind, text: string) => void addMail.run(botId, kind, text),
     mail: (botId: string) => mailFor.all(botId) as Mail[],
@@ -55,6 +62,7 @@ export function openQueue(db: Database) {
       saveTurn.run(botId, prompt);
       dropMail.run(botId);
       dropHandover.run(botId);
+      takeRelays.run(botId);
     }),
     endTurn: (botId: string) => void dropTurn.run(botId),
     session: (botId: string) => (sessionFor.get(botId) as { session_id: string } | undefined)?.session_id,
@@ -75,6 +83,12 @@ export function openQueue(db: Database) {
       dropTurn.run(botId);
       dropHandover.run(botId);
       dropParts.run(botId);
+      dropRelays.run(botId);
     }),
+    addRelay: (fromId: string, toId: string) => void addRelay.run(fromId, toId),
+    /** Who asked for what the bot has just finished. Clears them. */
+    askersOf: (botId: string) => [...new Set((answered.all(botId) as { from_id: string }[]).map((row) => row.from_id))],
+    /** Who the bot is waiting to hear back from, if anyone. */
+    asked: (botId: string) => (openRelay.get(botId) as { to_id: string } | undefined)?.to_id,
   };
 }

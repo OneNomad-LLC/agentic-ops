@@ -4,11 +4,9 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { auth, hasOwner } from "./auth";
-import { createClaudeRuntime } from "./bots/runtime";
 import { createClaudeRoutes } from "./claude";
 import { config } from "./config";
 import { db } from "./db";
-import { createEngine } from "./engine";
 import { addFileRoutes } from "./files";
 import { emptySnapshot } from "./initial";
 import { createOps } from "./ops";
@@ -17,12 +15,12 @@ import { createDockerDriver } from "./sandbox/docker";
 import { addScreenRoutes, isScreenUpgrade, upgradeScreen } from "./screens";
 import { attachSocket } from "./socket";
 import { openStore } from "./store";
+import { createWork } from "./work";
 
 const store = openStore(db, emptySnapshot);
 const ops = createOps(store);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir);
-const runtime = await createClaudeRuntime(ops, db, computers);
-const engine = createEngine(store, ops, runtime);
+const { engine, runtime, close: closeWork } = await createWork(store, ops, db, computers);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -49,14 +47,12 @@ server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
   else upgradeHono.call(server, request, socket, head);
 });
 
-runtime.begin();
-
 let stopping = false;
 async function shutdown() {
   if (stopping) return;
   stopping = true;
   claude.close();
-  await runtime.close();
+  await closeWork();
   for (const client of wss.clients) client.terminate();
   server.close();
   store.close();

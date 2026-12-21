@@ -17,6 +17,8 @@ export interface Runtime {
   begin(): void;
   /** Gives the bot a message. It waits if the bot is busy, paused or out of slots. */
   deliver(botId: string, text: string): void;
+  /** Carries a request to another bot. Its answer goes back to the one who asked. */
+  relay(fromId: string, toId: string, request: string): void;
   /** Ends the bot's turn and drops whatever it still had to do. */
   stop(botId: string): void;
   /** Ends a sub-chat for good and tells the chat that started it. */

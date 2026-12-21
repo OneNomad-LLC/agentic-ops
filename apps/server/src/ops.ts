@@ -1,7 +1,26 @@
 import { randomUUID } from "node:crypto";
-import type { ActivityEntry, Bot, BotIcon, BotState, Card, Message, OpsEvent, WorkItem } from "@agentic-ops/shared";
+import {
+  nextRun,
+  parseSchedule,
+  type ActivityEntry,
+  type Bot,
+  type BotIcon,
+  type BotState,
+  type Card,
+  type CreateAgentInput,
+  type CreateProjectInput,
+  type CreateRoutineInput,
+  type Message,
+  type OpsEvent,
+  type Project,
+  type Routine,
+  type StartChatInput,
+  type WorkItem,
+} from "@agentic-ops/shared";
 import { DIRECTOR_ID, PALETTE } from "./initial";
 import type { Store } from "./types";
+
+const CHAT_MODEL = "claude-opus-5-5";
 
 export const nid = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
 export const claimId = (prefix: string, wanted: string | undefined, taken: { id: string }[]) =>
@@ -69,8 +88,8 @@ export function createOps(store: Store) {
   const directorName = () => botById(DIRECTOR_ID)?.name ?? "Director";
   const liveSubchats = (chatId: string) =>
     snap().bots.filter((b) => b.kind === "subchat" && !b.archivedAt && b.parentId === chatId);
-  const pendingOwn = (botId: string) =>
-    snap().cards.some((c) => c.status === "pending" && c.botId === botId && !c.raisedById);
+  /** Whether the bot is waiting for the owner to answer a card it raised. */
+  const awaitsOwner = (botId: string) => snap().cards.some((c) => c.status === "pending" && (c.raisedById ?? c.botId) === botId);
   /** A chat and its live sub-chats, or just the bot. */
   const family = (bot: Bot) => [bot, ...(bot.kind === "chat" ? liveSubchats(bot.id) : [])];
 
@@ -137,14 +156,108 @@ export function createOps(store: Store) {
     return item;
   }
 
+  function makeProject(input: CreateProjectInput, actor: string): Project {
+    const repo = input.repo?.trim() || null;
+    const project: Project = {
+      id: claimId("p", input.id, snap().projects),
+      name: input.name.trim() || "New project",
+      color: colorAt(snap().projects.length * 3),
+      brief: input.brief?.trim() ?? "",
+      repo,
+      localFolder: repo && /^[~/]/.test(repo) ? repo : null,
+      localOffline: false,
+      status: "active",
+      paused: false,
+      pinned: false,
+      priority: "normal",
+      secrets: [],
+      budgetMonthlyUsd: null,
+      planShareLimitPct: null,
+      spentMonthUsd: 0,
+      planShareUsedPct: 0,
+      lastActivityAt: nowIso(),
+      createdAt: nowIso(),
+    };
+    emit({ type: "project_upsert", project });
+    record("project", actor, project.id, null, `Created project ${project.name}`);
+    return project;
+  }
+
+  /** Makes the chat. The caller hands it its first message. */
+  function makeChat(input: StartChatInput, actor: string): Bot {
+    const project = projectById(input.projectId);
+    if (project?.status === "parked") emit({ type: "project_upsert", project: { ...project, status: "active" } });
+    const chat = newBot({
+      id: claimId("c", input.id, snap().bots),
+      kind: "chat",
+      name: titleFrom(input.firstMessage),
+      title: short(input.firstMessage.replace(/\s+/g, " ").trim(), 90),
+      projectId: project?.id ?? null,
+      color: project?.color ?? colorAt(snap().bots.length),
+      icon: "message-square",
+      model: input.model ?? CHAT_MODEL,
+      instructions: "",
+    });
+    emit({ type: "bot_upsert", bot: chat });
+    record("action", actor, chat.projectId, chat.id, `Started the chat ${chat.name}`);
+    return chat;
+  }
+
+  function makeAgent(input: CreateAgentInput, actor: string): Bot {
+    const template = snap().templates.find((t) => t.id === input.templateId);
+    const title = input.title.trim() || template?.title || "Agent";
+    const agent = newBot({
+      id: claimId("b", input.id, snap().bots),
+      kind: "agent",
+      name: input.name.trim() || template?.name || "New agent",
+      title,
+      projectId: null,
+      color: input.color ?? colorAt(snap().bots.filter((b) => b.kind === "agent").length * 3 + 2),
+      icon: input.icon ?? template?.icon ?? iconFor(title),
+      model: input.model ?? template?.model ?? CHAT_MODEL,
+      instructions: input.instructions ?? template?.instructions ?? "",
+    });
+    emit({ type: "bot_upsert", bot: agent });
+    record("agent", actor, null, agent.id, `Created the agent ${agent.name}`);
+    return agent;
+  }
+
+  /** When a schedule in plain words next comes round. Throws, in words for the owner, when it can't be read. */
+  function nextRunOf(words: string): string {
+    const schedule = parseSchedule(words);
+    if (!schedule) throw new Error(`"${words}" is not a schedule this understands. Try "Every weekday at 7:30" or "Mondays at 9:00".`);
+    return nextRun(schedule, new Date(), snap().workspace.profile.timeZone).toISOString();
+  }
+
+  function addRoutine(input: CreateRoutineInput): Routine {
+    const schedule = input.schedule.trim();
+    const routine: Routine = {
+      id: nid("rt"),
+      projectId: input.projectId,
+      agentId: input.agentId,
+      name: input.name.trim() || "New routine",
+      schedule,
+      paused: false,
+      lastRunAt: null,
+      nextRunAt: nextRunOf(schedule),
+    };
+    emit({ type: "routine_upsert", routine });
+    return routine;
+  }
+
   return {
+    makeProject,
+    makeChat,
+    makeAgent,
+    nextRunOf,
+    addRoutine,
     snap,
     emit,
     botById,
     projectById,
     directorName,
     liveSubchats,
-    pendingOwn,
+    awaitsOwner,
     family,
     setState,
     touch,

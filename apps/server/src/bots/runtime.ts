@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Bot } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
+import { DIRECTOR_ID } from "../initial";
 import { newBot, nowIso, short, type Ops } from "../ops";
 import type { Computers } from "../sandbox/computers";
 import type { Runtime } from "../types";
@@ -9,6 +10,7 @@ import { systemPrompt } from "./prompt";
 import { openQueue, type QueuedPart } from "./queue";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
+import type { BotTool } from "./tools/tool";
 import { workTools, type Crew } from "./tools/work";
 import { transcribe } from "./transcript";
 import { runTurn, type TurnEnd } from "./turn";
@@ -28,7 +30,7 @@ interface Outcome {
 }
 
 /** Runs every bot's turns in Claude Code, one at a time per bot and within the owner's caps. */
-export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers): Promise<Runtime> {
+export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
   let signedOut = false;
@@ -38,7 +40,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
 
   const crew: Crew = { startSubchats, handOver: (bot, reason) => queue.saveHandover(bot.id, reason) };
   const onComputer = computerTools(computers);
-  const toolsFor = (bot: Bot) => [...onComputer, ...workTools(ops, crew, bot)];
+  const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...workTools(ops, crew, bot), ...extraTools(bot)];
   const toolServer = await startToolServer(ops.botById, toolsFor);
 
   // ---------- sub-chats ----------
@@ -177,7 +179,10 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   }
 
   async function turn(bot: Bot, prompt: string, signal: AbortSignal): Promise<TurnEnd> {
-    if (!bot.model.startsWith("claude")) return { kind: "failed", message: `${bot.model} is not connected. Pick a Claude model for this chat.` };
+    // The Director has its own list of models, best first.
+    const choice = bot.kind === "director" ? ops.snap().director.settings.models.find((entry) => entry.model.startsWith("claude")) : undefined;
+    const model = choice?.model ?? bot.model;
+    if (!model.startsWith("claude")) return { kind: "failed", message: `${model} is not connected. Pick a Claude model.` };
     const since = new Date();
     const pass = toolServer.admit(bot.id, signal);
     const log = transcribe(ops, bot.id, toolsFor(bot));
@@ -186,7 +191,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         const known = queue.session(bot.id);
         const sessionId = known ?? randomUUID();
         return runTurn(
-          { botId: bot.id, model: bot.model, systemPrompt: systemPrompt(ops, bot), prompt, sessionId, resume: known !== undefined, toolServer: pass, signal },
+          { botId: bot.id, model, effort: choice?.effort, systemPrompt: systemPrompt(ops, bot), prompt, sessionId, resume: known !== undefined, toolServer: pass, signal },
           { ...log, started: () => queue.saveSession(bot.id, sessionId) },
         );
       };
@@ -198,7 +203,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     } finally {
       log.close();
       pass.revoke();
-      await recordFiles(ops, bot, computers.workspaceOf(bot.id), since).catch((error) => console.error("Could not list files:", error));
+      if (bot.kind !== "director") await recordFiles(ops, bot, computers.workspaceOf(bot.id), since).catch((error) => console.error("Could not list files:", error));
     }
   }
 
@@ -227,19 +232,33 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     queue.endTurn(botId);
     if (end.kind === "failed" || end.kind === "lost_session") {
       const message = end.kind === "failed" ? end.message : "The conversation could not be reopened.";
+      answerAskers(bot, `It could not answer: ${message}`);
       ops.eventMessage(botId, `This stopped early: ${short(message, 300)}`, "warn");
       if (bot.kind === "subchat") finishSubchat(current, { ok: false, report: message });
       else ops.setState(botId, "blocked", "Stopped by an error");
       return;
     }
+    answerAskers(bot, end.text || "It finished without saying anything.");
     const handover = queue.handover(botId);
+    const asked = ops.botById(queue.asked(botId));
     if (handover) {
       ops.setState(botId, "waiting", handover);
       const chat = ops.botById(bot.parentId);
       if (chat) ops.eventMessage(chat.id, `${bot.name} needs you to take over its screen: ${handover}`, "warn");
+    } else if (ops.awaitsOwner(botId)) {
+      ops.setState(botId, "waiting", "Waiting for your approval");
+    } else if (asked) {
+      ops.setState(botId, "idle", `Waiting for ${asked.name} to answer`);
     } else if (bot.kind === "subchat") {
       finishSubchat(current, { ok: true, report: end.text || "It finished without a report." });
-    } else ops.setState(botId, ops.pendingOwn(botId) ? "waiting" : "idle", ops.pendingOwn(botId) ? "Waiting on you" : null);
+    } else ops.setState(botId, "idle", null);
+  }
+
+  function answerAskers(bot: Bot, answer: string) {
+    for (const askerId of queue.askersOf(bot.id)) {
+      ops.eventMessage(askerId, `${bot.name} answered`, "good");
+      queue.addMail(askerId, "message", `Answer from ${bot.name} to your request:\n${short(answer, MAX_REPORT)}`);
+    }
   }
 
   function waitForLimit(until: Date) {
@@ -280,8 +299,18 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     },
     deliver(botId, text) {
       queue.addMail(botId, "message", text);
-      // The owner may have signed in since. If not, the turn says so again.
-      signedOut = false;
+      pump();
+    },
+    relay(fromId, toId, request) {
+      const from = ops.botById(fromId);
+      const to = ops.botById(toId);
+      if (!from || !to) return;
+      const place = ops.projectById(from.projectId);
+      const text = `From ${from.name}${place ? ` in ${place.name}` : ""}: ${request}`;
+      ops.post({ id: `m_${randomUUID()}`, kind: "text", threadId: toId, author: "director", botId: DIRECTOR_ID, text, createdAt: nowIso(), streaming: false });
+      queue.addRelay(fromId, toId);
+      if (!running.has(fromId)) ops.setState(fromId, "idle", `Waiting for ${to.name} to answer`);
+      queue.addMail(toId, "message", `A request the Director carried to you. Your last message is sent back as the answer, so give only what was asked for.\n${text}`);
       pump();
     },
     stop(botId) {

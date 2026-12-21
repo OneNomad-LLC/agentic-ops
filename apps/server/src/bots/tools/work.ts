@@ -33,7 +33,7 @@ export function workTools(ops: Ops, crew: Crew, bot: Bot): BotTool[] {
   const notes = [
     defineTool({
       name: "read_notes",
-      description: "Read the saved notes: the project's, or your own memory if you are an agent. Give words to search for, or leave query out for all of them.",
+      description: "Read the saved notes: the project's, or your own memory if you are an agent or the Director. Give words to search for, or leave query out for all of them.",
       input: { query: z.string().max(200).optional() },
       view: ({ query }) => ({ name: "search_notes", summary: query ? `Searched the notes for "${short(query, 60)}"` : "Read the notes" }),
       run(owner, { query }) {
@@ -151,6 +151,7 @@ export function workTools(ops: Ops, crew: Crew, bot: Bot): BotTool[] {
   });
 
   // A chat in no project has nowhere of its own to keep notes.
-  const keeps = bot.projectId || bot.kind === "agent";
+  const keeps = bot.projectId || bot.kind === "agent" || bot.kind === "director";
+  if (bot.kind === "director") return notes;
   return [...(keeps ? notes : []), ...(bot.kind === "subchat" ? [] : board), handOver, ...(bot.kind === "chat" ? [subchats] : [])];
 }
