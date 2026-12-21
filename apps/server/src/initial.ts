@@ -131,6 +131,7 @@ function defaultWorkspace(): Workspace {
     checkWork: true,
     tidyNotes: true,
     switchAccounts: [],
+    autoUpdate: false,
   };
 }
 

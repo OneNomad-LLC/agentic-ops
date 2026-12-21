@@ -514,6 +514,8 @@ export const workspaceSchema = z.object({
   tidyNotes: z.boolean(),
   /** Subscriptions where work moves to the next account when one reaches its limit. */
   switchAccounts: z.array(aiLoginSchema),
+  /** Whether the server installs a new version by itself. */
+  autoUpdate: z.boolean(),
 });
 export type Workspace = z.infer<typeof workspaceSchema>;
 

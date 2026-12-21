@@ -24,6 +24,7 @@ import { createSetupRoutes } from "./setup";
 import { attachSocket } from "./socket";
 import { openStore } from "./store";
 import { openVault } from "./vault";
+import { createUpdates } from "./updates";
 import { createVoiceRoutes } from "./voice";
 import { createWork } from "./work";
 
@@ -55,6 +56,9 @@ app.route("/api/models", connections.models);
 app.route("/api/sign-in-return", connections.back);
 app.route("/api/backups", createBackupRoutes(backups));
 app.route("/api/earlier", archive.routes);
+const updates = createUpdates(ops);
+app.route("/api/updates", updates.routes);
+void updates.check();
 app.route("/api/voice", createVoiceRoutes());
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);
@@ -80,6 +84,7 @@ let stopping = false;
 async function shutdown() {
   if (stopping) return;
   stopping = true;
+  updates.close();
   claude.close();
   codex.close();
   machineSocket.close();

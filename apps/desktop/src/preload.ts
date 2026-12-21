@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("desktop", {
   shareFolder: (agentId: string) => ipcRenderer.invoke("share-folder", agentId),
   shareModel: (port: number) => ipcRenderer.invoke("share-model", port),
   catchCallback: (provider: string, link: string) => ipcRenderer.invoke("catch-callback", { provider, link }),
+  updates: (ask?: string) => ipcRenderer.invoke("updates", ask),
   onStep(listener: (text: string | null) => void) {
     const read = (_event: unknown, text: string | null) => listener(text);
     ipcRenderer.on("step", read);

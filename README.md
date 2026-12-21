@@ -43,6 +43,11 @@ Without a name the app only listens on the server itself. Reach it with
 `update` and `restore <file>`. Data is in `/var/lib/agentic-ops`. Turn on nightly backups
 under Settings, Backups.
 
+New versions show up under Settings, Updates, with a button to install them. It
+can also install them by itself, which is off until you turn it on. An update
+builds the new version on the server, so it takes a few minutes. If the new one
+does not start, the old one and its data are put back.
+
 If you forget your password, "Forgot your password?" on the sign-in page emails
 you a link, once a mailbox is connected under Settings, Connections. Without one,
 `agentic-ops reset-link` prints a link on the server. In a development copy that
@@ -86,6 +91,23 @@ Sandboxes use Docker's own runtime unless `SANDBOX_RUNTIME=runsc` is set, which
 runs them under gVisor and needs Linux. `SANDBOX_MEMORY` and `SANDBOX_CPUS` set
 the limits for each one. A running sandbox keeps its old image and limits until
 it is stopped.
+
+## Release
+
+Servers and desktop apps look for new versions in the GitHub releases of the
+`repository` in `package.json`, which has to be public. A fork changes it there
+and in `apps/desktop/package.json`.
+
+```sh
+pnpm release 0.2.0                # sets the version, commits and tags
+git push origin HEAD v0.2.0       # builds the desktop apps into a draft release
+```
+
+Publish the draft on GitHub once its files are there. That is when it is offered.
+macOS only lets a signed app replace itself. For that the repository needs the
+secrets `MAC_CERTIFICATE` (a Developer ID certificate as base64),
+`MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
+`APPLE_TEAM_ID`.
 
 ## License
 

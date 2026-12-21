@@ -7,12 +7,15 @@ set -euo pipefail
 
 # The Claude Code this version was tested with.
 CLAUDE_VERSION=2.1.352
+# How this ends if the app was installed and does not run. agentic-ops reads it.
+DID_NOT_START=3
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 settings=/etc/agentic-ops.env
 data=/var/lib/agentic-ops
 port=8787
+updates=/run/agentic-ops-update
 domain=${1:-$(sed -n "s#^PUBLIC_URL=https://##p" "$settings" 2>/dev/null || true)}
 
 fail() { echo "$*" >&2 && exit 1; }
@@ -53,7 +56,7 @@ Wants=network-online.target docker.service
 User=1000
 SupplementaryGroups=docker
 WorkingDirectory=$repo/apps/server
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$port DATA_DIR=$data SANDBOX_RUNTIME=runsc HOME=$data DISABLE_AUTOUPDATER=1
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=$port DATA_DIR=$data UPDATE_DIR=$updates SANDBOX_RUNTIME=runsc HOME=$data DISABLE_AUTOUPDATER=1
 EnvironmentFile=$settings
 ExecStart=/usr/bin/node --import tsx src/index.ts
 Restart=always
@@ -70,12 +73,43 @@ ProtectSystem=full
 [Install]
 WantedBy=multi-user.target
 UNIT
-sed "s|@REPO@|$repo|" "$here/agentic-ops" >/usr/local/bin/agentic-ops
-chmod 755 /usr/local/bin/agentic-ops
+# The app cannot replace itself. It leaves a request, and this installs the latest release.
+cat >/etc/systemd/system/agentic-ops-update.service <<UNIT
+[Unit]
+Description=Update Agentic Ops
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStartPre=/usr/bin/rm -rf $data/update-request
+ExecStart=/usr/local/bin/agentic-ops update
+UNIT
+cat >/etc/systemd/system/agentic-ops-update.path <<UNIT
+[Unit]
+Description=Watch for a request to update Agentic Ops
+
+[Path]
+PathExists=$data/update-request
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+# Put in place whole, because an update runs from the old one.
+sed "s|@REPO@|$repo|" "$here/agentic-ops" >/usr/local/bin/.agentic-ops.new
+chmod 755 /usr/local/bin/.agentic-ops.new
+mv /usr/local/bin/.agentic-ops.new /usr/local/bin/agentic-ops
 systemctl daemon-reload
 systemctl enable --quiet agentic-ops
-systemctl restart agentic-ops
-curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null "http://127.0.0.1:$port/api/health" 2>/dev/null || fail "It did not start. See: agentic-ops logs"
+systemctl enable --quiet --now agentic-ops-update.path
+systemctl stop agentic-ops
+# As it was before this version touched it, for an update that has to be taken back.
+setpriv --reuid 1000 --regid "$(id -g 1000)" --clear-groups bash -c 'umask 077; cd "$0"; rm -rf before-update; mkdir before-update; [[ ! -e agentic-ops.db ]] || cp agentic-ops.db* before-update/' "$data"
+systemctl start agentic-ops
+if ! curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null "http://127.0.0.1:$port/api/health" 2>/dev/null; then
+  echo "It did not start. See: agentic-ops logs" >&2
+  exit "$DID_NOT_START"
+fi
 
 if [[ -n $domain ]]; then
   step "Setting up HTTPS"

@@ -32,6 +32,7 @@ import { useUi, type SidebarSection, type View } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { StateDot } from "../common/StateBadge";
 import { ProfileMenu } from "./ProfileMenu";
+import { UpdateNotice } from "./UpdateNotice";
 
 const RECENTS_SHOWN = 10;
 
@@ -457,6 +458,7 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-line px-2 py-2">
+        <UpdateNotice />
         <ProfileMenu />
       </div>
     </aside>

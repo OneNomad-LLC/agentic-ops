@@ -9,6 +9,7 @@ import { startMachine, type Machine } from "./machine";
 import { dockerRuns, findDocker, imageName, prepareImage } from "./sandbox-image";
 import { openSettings } from "./settings";
 import { unsafe } from "./unsafe";
+import { createUpdater } from "./updates";
 
 const SCHEME = "agentic-ops";
 const DOCKER_HELP = "https://docs.docker.com/get-started/get-docker/";
@@ -316,13 +317,21 @@ app.on("open-url", (event, link) => {
   void app.whenReady().then(() => openLink(link));
 });
 app.on("activate", show);
+/** Its computers are stopped with it, so they do not go on using memory. From here on its window really closes. */
+async function leave() {
+  quitting = true;
+  const late = new Promise<void>((done) => setTimeout(done, 10_000));
+  await Promise.race([machine?.close(), late]).catch(() => {});
+}
+function stay() {
+  quitting = false;
+  machine?.reconnect();
+  show();
+}
 app.on("before-quit", (event) => {
   if (quitting) return;
-  // Its computers are stopped with it, so they do not go on using memory.
   event.preventDefault();
-  quitting = true;
-  const late = new Promise((done) => setTimeout(done, 10_000));
-  void Promise.race([machine?.close(), late]).finally(() => app.quit());
+  void leave().then(() => app.quit());
 });
 
 void app.whenReady().then(() => {
@@ -343,6 +352,8 @@ void app.whenReady().then(() => {
   handle("share-folder", isServer, shareFolder);
   handle("share-model", isServer, shareModel);
   handle("catch-callback", isServer, awaitApproval);
+  const updater = createUpdater({ auto: () => settings.autoUpdate, setAuto: settings.setAutoUpdate, leave, stay });
+  handle("updates", isServer, updater.answer);
   handle("server", isOwnPage, () => settings.server);
   handle("set-server", isOwnPage, setServer);
   setMenu();

@@ -1,6 +1,8 @@
 {
   "name": "agentic-ops",
+  "version": "0.1.0",
   "private": true,
+  "repository": "github:OneNomad-LLC/agentic-ops",
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.18.0",
   "engines": {
@@ -13,7 +15,8 @@
     "dev:mock": "pnpm --filter @agentic-ops/web dev:mock",
     "sandbox:build": "infra/sandbox/build.sh",
     "restore": "pnpm --filter @agentic-ops/server restore",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "turbo": "^2.3.3",

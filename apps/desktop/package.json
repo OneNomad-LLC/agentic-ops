@@ -5,6 +5,7 @@
   "desktopName": "agentic-ops.desktop",
   "homepage": "https://onenomad.dev",
   "private": true,
+  "repository": "github:OneNomad-LLC/agentic-ops",
   "description": "Agentic Ops on your own computer",
   "author": "OneNomad",
   "license": "Apache-2.0",
@@ -12,16 +13,18 @@
   "scripts": {
     "start": "node build.mjs && electron .",
     "typecheck": "tsc --noEmit",
-    "pack:dir": "node build.mjs && electron-builder --dir -c.mac.identity=- -c.mac.hardenedRuntime=false",
-    "dist": "node build.mjs && electron-builder -c.mac.identity=- -c.mac.hardenedRuntime=false",
-    "dist:signed": "node build.mjs && electron-builder"
+    "pack:dir": "node build.mjs && electron-builder --dir --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false",
+    "dist": "node build.mjs && electron-builder --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false",
+    "dist:signed": "node build.mjs && electron-builder --publish never"
   },
   "devDependencies": {
     "@agentic-ops/sandbox": "workspace:*",
+    "@agentic-ops/shared": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3",
     "ws": "^8.23.4"

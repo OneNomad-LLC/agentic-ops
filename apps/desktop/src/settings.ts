@@ -9,11 +9,13 @@ interface Saved {
   /** Kept per server, because an id means nothing to another one. */
   folders: Record<string, Folder[]>;
   modelPorts: Record<string, number[]>;
+  /** Whether this app updates itself. */
+  autoUpdate: boolean;
 }
 
 /** What this app remembers, in one small file that holds no secret. */
 export function openSettings(file: string) {
-  let saved: Saved = { machineId: `mc_${randomUUID().replaceAll("-", "").slice(0, 16)}`, server: null, folders: {}, modelPorts: {} };
+  let saved: Saved = { machineId: `mc_${randomUUID().replaceAll("-", "").slice(0, 16)}`, server: null, folders: {}, modelPorts: {}, autoUpdate: false };
   try {
     saved = { ...saved, ...(JSON.parse(readFileSync(file, "utf8")) as Partial<Saved>) };
   } catch {
@@ -34,6 +36,10 @@ export function openSettings(file: string) {
       return saved.server;
     },
     setServer: (server: string | null) => save({ server }),
+    get autoUpdate() {
+      return saved.autoUpdate;
+    },
+    setAutoUpdate: (autoUpdate: boolean) => save({ autoUpdate }),
     portsOf: (server: string) => saved.modelPorts[server] ?? [],
     sharePort: (server: string, port: number) => save({ modelPorts: { ...saved.modelPorts, [server]: [...new Set([...(saved.modelPorts[server] ?? []), port])] } }),
     foldersOf(server: string): Folders {

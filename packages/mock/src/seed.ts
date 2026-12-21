@@ -824,6 +824,7 @@ const workspace: Workspace = {
   checkWork: true,
   tidyNotes: true,
   switchAccounts: [],
+  autoUpdate: false,
 };
 
 export function seedSnapshot(): Snapshot {

@@ -27,8 +27,56 @@ case ${1:-} in
       -E NODE_ENV=production -E DATA_DIR="$data" -E HOME="$data" /usr/bin/node --import tsx src/reset-link.ts
     ;;
   update)
-    git -C "$repo" pull --ff-only
-    exec "$repo/infra/server/install.sh"
+    cd "$repo"
+    state=/run/agentic-ops-update
+    mkdir -p "$state"
+    exec 9>"$state/lock"
+    flock --nonblock 9 || { echo "An update is already under way." >&2 && exit 1; }
+    tag=
+    ended=
+    # The app shows this to the owner: how it is going, the version, and what went wrong.
+    say() {
+      printf '%s\n' "$1" "${tag#v}" "${2:-}" >"$state/state.new"
+      mv "$state/state.new" "$state/state"
+    }
+    give_up() {
+      ended=1
+      say failed "$1"
+      echo "$1" >&2
+      exit 1
+    }
+    trap '[[ -n $ended ]] || say failed "The update was cut short. On the server, run: agentic-ops update"' EXIT
+    read_json() { node -e 'const all = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(all[process.argv[1]] ?? "")' "$1"; }
+    source=$(read_json repository <package.json)
+    source=${source#github:}
+    tag=$(curl -fsS --retry 3 --max-time 30 -A agentic-ops "https://api.github.com/repos/$source/releases/latest" | read_json tag_name) || give_up "GitHub has no release to install, or could not be reached."
+    [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || give_up "The latest release has no version that can be read."
+    now=v$(read_json version <package.json)
+    if [[ $(printf '%s\n' "$tag" "$now" | sort -V | tail -1) == "$now" ]]; then
+      ended=1
+      say "done"
+      echo "$now is the latest version."
+      exit 0
+    fi
+    say installing
+    old=$(git rev-parse HEAD)
+    git fetch --quiet --depth 1 "https://github.com/$source.git" "+refs/tags/$tag:refs/tags/$tag" || give_up "The new version could not be downloaded."
+    [[ v$(git show "$tag:package.json" | read_json version) == "$tag" ]] || give_up "The release does not hold the version it is named after."
+    git checkout --quiet --detach "$tag" || give_up "Files in $repo have been changed by hand, so the new version was not put over them."
+    result=0
+    infra/server/install.sh || result=$?
+    if [[ $result -ne 0 ]]; then
+      git checkout --quiet --detach "$old"
+      if [[ $result -eq 3 ]]; then
+        systemctl stop agentic-ops
+        setpriv --reuid 1000 --regid "$(id -g 1000)" --clear-groups bash -c 'cd "$0"; [[ ! -e before-update/agentic-ops.db ]] || { rm -f agentic-ops.db*; cp before-update/* .; }' "$data"
+      fi
+      infra/server/install.sh || give_up "$tag did not work, and neither did going back to $now. On the server, see: journalctl -u agentic-ops-update"
+      give_up "$tag did not work, so $now was put back. On the server, see: journalctl -u agentic-ops-update"
+    fi
+    ended=1
+    say "done"
+    exit 0
     ;;
   restore)
     file=$(realpath -e "${2:?Name the backup file: agentic-ops restore <file>}")

@@ -29,7 +29,14 @@ function appleProvider() {
   return clientId && clientSecret ? { clientId, clientSecret, appBundleIdentifier: APPLE_APP_BUNDLE_IDENTIFIER } : null;
 }
 
+const { version, repository } = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as { version: string; repository: string };
+
 export const config = {
+  version,
+  /** Where new versions are published on GitHub, as owner/name. */
+  repository: repository.replace(/^github:/, ""),
+  /** Set by the installer. It says there how an update is going. */
+  updateDir: env.UPDATE_DIR || null,
   port: Number(env.PORT) || 8787,
   /** Only this machine. The web server in front of it, or Vite, is what others reach. */
   host: env.HOST || "127.0.0.1",

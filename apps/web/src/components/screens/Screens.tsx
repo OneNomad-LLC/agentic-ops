@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Bot as BotIcon, Gauge, History, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, DatabaseBackup } from "lucide-react";
+import { ArrowUpRight, Bot as BotIcon, Gauge, History, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, CircleArrowUp, DatabaseBackup } from "lucide-react";
 import { accountsInUse, ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type ActivityEntry, type Bot, type Message, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
@@ -21,6 +21,7 @@ import { AboutView } from "./AboutView";
 import { BackupsView } from "./BackupsView";
 import { ConnectionsView } from "./ConnectionsView";
 import { NotificationsView } from "./NotificationsView";
+import { UpdatesView } from "./UpdatesView";
 import { SecuritySettings } from "../../auth/SecuritySettings";
 import { Dot, Select } from "../common/Select";
 
@@ -501,6 +502,7 @@ const SETTINGS_LABEL: Record<SettingsTab, { label: string; icon: LucideIcon }> =
   notifications: { label: "Notifications", icon: Bell },
   security: { label: "Security", icon: Shield },
   backups: { label: "Backups", icon: DatabaseBackup },
+  updates: { label: "Updates", icon: CircleArrowUp },
   usage: { label: "Usage", icon: Gauge },
   activity: { label: "Activity", icon: History },
   appearance: { label: "Appearance", icon: Palette },
@@ -573,6 +575,7 @@ export function SettingsModal() {
             {tab === "agents" && <AgentsView />}
             {tab === "notifications" && <NotificationsView />}
             {tab === "backups" && <BackupsView />}
+            {tab === "updates" && <UpdatesView />}
             {tab === "connections" && <ConnectionsView />}
             {tab === "security" && <SecuritySettings />}
             {tab === "usage" && <UsageView />}

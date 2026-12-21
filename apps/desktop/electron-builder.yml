@@ -2,6 +2,10 @@ appId: studio.onenomad.agentic-ops
 productName: Agentic Ops
 executableName: agentic-ops
 artifactName: agentic-ops-${version}-${os}-${arch}.${ext}
+# Where the app looks for new versions, taken from package.json. Building does not upload anything by itself.
+publish:
+  provider: github
+  releaseType: draft
 directories:
   output: release
   buildResources: assets

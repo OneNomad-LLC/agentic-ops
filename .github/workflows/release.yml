@@ -1,0 +1,58 @@
+# Builds the desktop app for a version tag and puts it in a draft release. Publishing that draft is what offers the
+# version to servers and desktop apps.
+name: release
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag and the version agree
+        run: '[[ "$GITHUB_REF_NAME" == "v$(node -p "require(''./package.json'').version")" ]]'
+      - run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+  desktop:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, args: --mac --arm64 --x64 }
+          - { os: windows-latest, args: --win }
+          - { os: ubuntu-latest, args: --linux }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Without a certificate the Mac app still runs, but macOS does not let it update itself.
+      - name: Signing
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -n $CSC_LINK ]]; then
+            for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+              printf '%s<<END_OF_VALUE\n%s\nEND_OF_VALUE\n' "$name" "${!name}" >>"$GITHUB_ENV"
+            done
+          else
+            echo "UNSIGNED=-c.mac.identity=- -c.mac.hardenedRuntime=false" >>"$GITHUB_ENV"
+          fi
+      - run: node build.mjs && pnpm exec electron-builder ${{ matrix.args }} --publish always $UNSIGNED
+        working-directory: apps/desktop
