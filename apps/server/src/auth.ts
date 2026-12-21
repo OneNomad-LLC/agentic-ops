@@ -3,6 +3,7 @@ import { APIError } from "better-auth/api";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
 import { twoFactor } from "better-auth/plugins";
+import type { MiddlewareHandler } from "hono";
 import { config } from "./config";
 import { db } from "./db";
 
@@ -50,6 +51,13 @@ export async function getSessionUser(headers: Headers) {
 
 /** Browsers always send Origin on a socket or a POST, so a missing one is refused too. */
 export const sameOrigin = (origin: string | undefined) => origin === config.publicUrl;
+
+/** Lets a request through only from the signed-in owner, and a change only from this app's own pages. */
+export const requireOwner: MiddlewareHandler = async (c, next) => {
+  if (!(await getSessionUser(c.req.raw.headers))) return c.json({ error: "Sign in first." }, 401);
+  if (c.req.method !== "GET" && !sameOrigin(c.req.header("origin"))) return c.json({ error: "Forbidden" }, 403);
+  await next();
+};
 
 /** Calls back once the session behind these headers has ended. Returns a function that stops checking. */
 export function onSignedOut(headers: Headers, callback: () => void): () => void {

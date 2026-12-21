@@ -2,7 +2,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import type { Hono } from "hono";
-import { getSessionUser, onSignedOut, sameOrigin } from "./auth";
+import { getSessionUser, onSignedOut, requireOwner, sameOrigin } from "./auth";
 import { config } from "./config";
 import type { Computers } from "./sandbox/computers";
 import { SandboxError } from "./sandbox/driver";
@@ -85,12 +85,8 @@ async function relay(request: IncomingMessage, socket: Duplex, head: Buffer, scr
 }
 
 export function addScreenRoutes(app: Hono, computers: Computers) {
-  app.use("/api/screens/*", async (c, next) => {
-    if (!(await getSessionUser(c.req.raw.headers))) return c.json({ error: "Sign in first." }, 401);
-    await next();
-  });
+  app.use("/api/screens/*", requireOwner);
   app.post("/api/screens/:botId", async (c) => {
-    if (!sameOrigin(c.req.header("origin"))) return c.json({ error: "Forbidden" }, 403);
     try {
       await computers.start(c.req.param("botId"));
       return c.json({ ok: true });

@@ -37,6 +37,8 @@ export const config = {
   google: googleProvider(),
   github: githubProvider(),
   apple: appleProvider(),
+  /** The published Claude Code, unmodified. */
+  claudeBin: env.CLAUDE_BIN || "claude",
   viewerDir: join(repoRoot, "infra/sandbox/viewer"),
   sandbox: {
     image: env.SANDBOX_IMAGE || "agentic-ops-sandbox",

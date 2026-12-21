@@ -14,6 +14,7 @@ import { BotTile } from "../common/BotTile";
 import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, SectionTitle, Toggle } from "../common/ui";
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
+import { ClaudeAccountPanel } from "./ClaudeAccountPanel";
 import { SecuritySettings } from "../../auth/SecuritySettings";
 import { Dot, Select } from "../common/Select";
 
@@ -438,11 +439,13 @@ function ConnectionsView() {
   const available = connectionKinds.filter((kind) => !snap.connections.some((c) => c.kind === kind));
   return (
     <Page>
+      <ClaudeAccountPanel />
+      <SectionTitle>Accounts</SectionTitle>
       <p className="mb-4 text-[12.5px] text-ink-soft">
         Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab. Chats with
         no project can use any account that is on.
       </p>
-      <Panel>
+      {snap.connections.length > 0 && <Panel>
         {snap.connections.map((connection) => {
           const Icon = CONNECTION_ICONS[connection.kind];
           return (
@@ -474,7 +477,7 @@ function ConnectionsView() {
             </div>
           );
         })}
-      </Panel>
+      </Panel>}
       {available.length > 0 && (
         <>
           <SectionTitle>Not connected</SectionTitle>

@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { WebSocketServer } from "ws";
 import { auth, hasOwner } from "./auth";
+import { createClaudeRoutes } from "./claude";
 import { config } from "./config";
 import { db } from "./db";
 import { createEngine } from "./engine";
@@ -26,6 +28,13 @@ app.get("/api/setup", (c) =>
   c.json({ needsOwner: !hasOwner(), providers: { google: config.google !== null, github: config.github !== null, apple: config.apple !== null } }),
 );
 app.get("/api/health", (c) => c.json({ ok: true }));
+const claude = createClaudeRoutes((text) =>
+  store.emit({
+    type: "activity",
+    entry: { id: `ac_${randomUUID()}`, at: new Date().toISOString(), kind: "safety", actor: "You", projectId: null, botId: null, text },
+  }),
+);
+app.route("/api/claude", claude.routes);
 addScreenRoutes(app, computers);
 attachSocket(app, store, engine);
 
@@ -43,6 +52,7 @@ server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
 });
 
 function shutdown() {
+  claude.close();
   for (const client of wss.clients) client.terminate();
   server.close();
   store.close();
