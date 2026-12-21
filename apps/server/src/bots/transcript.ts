@@ -50,12 +50,12 @@ export function transcribe(ops: Ops, botId: string, tools: BotTool[]): Omit<Turn
       buffer += text;
       timer ??= setTimeout(flush, FLUSH_MS);
     },
-    text(full) {
+    text(full, model) {
       const done = open();
       clearTimeout(timer);
       timer = undefined;
       buffer = "";
-      ops.post({ ...done, text: full, streaming: false });
+      ops.post({ ...done, text: full, streaming: false, model });
       message = null;
     },
     toolCall(id, name, input) {

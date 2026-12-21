@@ -70,7 +70,7 @@ export function runCodexTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd>
   function read({ type, thread_id, item, usage, error, message }: Line) {
     if (type === "thread.started" && thread_id) on.started(thread_id);
     if (type === "turn.started") on.thinking();
-    if (type === "item.completed" && item?.type === "agent_message" && item.text) on.text((last = item.text));
+    if (type === "item.completed" && item?.type === "agent_message" && item.text) on.text((last = item.text), input.access.model);
     if (item?.type === "web_search" && type === "item.completed") {
       on.toolCall(item.id, "WebSearch", { query: item.query });
       on.toolResult(item.id, "", false);

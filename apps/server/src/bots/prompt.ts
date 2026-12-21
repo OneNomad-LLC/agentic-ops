@@ -28,8 +28,8 @@ Carry on until the task is done or you are blocked by something only the owner c
 const STYLE = `# How to talk
 Write plainly and briefly. Lead with the outcome. Say what you checked and what you did not. Never claim something works unless you have seen it work.`;
 
-/** ownInstructions says that the program adds this to instructions it already gives its model. */
-export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean): string {
+/** ownInstructions says that the program adds this to instructions it already gives its model, and model is the one it runs on. */
+export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean, model: string): string {
   const { profile, subchatCapPerChat } = ops.snap().workspace;
   const project = ops.projectById(bot.projectId);
   const parent = ops.botById(bot.parentId);
@@ -84,6 +84,7 @@ Notes are your memory. Save what you learn about how the owner wants things run.
     bot.kind !== "director" && !ownInstructions && WORKING,
     limits(rulesMark(bot.id)),
     STYLE,
+    `# Your model\nYou are running on ${model} now. If the owner asks which model you are, say so. It can change between messages, and each of your messages shows the one that wrote it.`,
     `# About the owner
 ${profile.name ? `Name: ${profile.name}\n` : ""}Time zone: ${profile.timeZone}
 How to write: ${profile.writingStyle}

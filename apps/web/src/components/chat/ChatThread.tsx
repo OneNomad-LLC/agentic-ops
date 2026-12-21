@@ -61,7 +61,8 @@ export function ChatThread({ bot, messages: latest, cards, bots }: ChatThreadPro
             <BotTile bot={bot} size={48} className="mx-auto mb-3" />
             <p className="text-[13.5px] font-medium">Say something to {bot.name}</p>
             <p className="mt-1 text-[12px] text-ink-soft">
-              {bot.title} · {bot.model}
+              {bot.title}
+              {bot.kind !== "director" && ` · ${bot.model}`}
             </p>
           </div>
         </div>

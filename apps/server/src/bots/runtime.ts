@@ -310,7 +310,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
             effort,
             maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null,
             compactAtPct: bot.kind === "director" && settings.autoCompact ? settings.autoCompactPct : undefined,
-            systemPrompt: systemPrompt(ops, bot, access.anthropic),
+            systemPrompt: systemPrompt(ops, bot, access.anthropic, ref),
             ontoOwnPrompt: access.anthropic && bot.kind !== "director",
             prompt: before + prompt,
             sessionId,

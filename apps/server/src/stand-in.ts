@@ -46,7 +46,7 @@ export async function startModel(answer: (request: Request) => Reply | Promise<R
       const send = (type: string, data: object) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       response.writeHead(200, { "content-type": "text/event-stream" });
       send("message_start", {
-        message: { id: `msg_${id}`, type: "message", role: "assistant", model: "claude-opus-5-6", content: [], stop_reason: null, usage: { input_tokens: "text" in reply ? (reply.tokens ?? 1) : 1, output_tokens: 1 } },
+        message: { id: `msg_${id}`, type: "message", role: "assistant", model, content: [], stop_reason: null, usage: { input_tokens: "text" in reply ? (reply.tokens ?? 1) : 1, output_tokens: 1 } },
       });
       if ("text" in reply) {
         send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });

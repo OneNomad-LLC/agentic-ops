@@ -53,6 +53,21 @@ test("a chat splits its goal, its sub-chats do the work, and it reports back", a
   await server.until("the chat to be idle", () => bot(chat).state === "idle");
 });
 
+test("a bot knows its model, and every answer says which one wrote it", async () => {
+  const asked: string[] = [];
+  answer = (request) => {
+    asked.push(request.model);
+    return { text: /You are running on (\S+) now/.exec(request.system)?.[1] ?? "I cannot tell" };
+  };
+  const { id } = server.engine.startChat({ projectId: null, firstMessage: "Which model are you?", model: "claude-haiku-5-5" });
+  const answers = () => server.snap().threads.flatMap((m) => (m.threadId === id && m.kind === "text" && m.author === "bot" && !m.streaming ? [m] : []));
+  await server.until("the first answer", () => answers().length === 1 && bot(id).state === "idle");
+  server.engine.updateBot(id, { model: "claude-sonnet-5-6" });
+  server.engine.sendMessage(id, "And now?");
+  await server.until("the second answer", () => answers().length === 2);
+  for (const list of [asked, answers().map(({ text }) => text), answers().map(({ model }) => model)]) assert.deepEqual(list, ["claude-haiku-5-5", "claude-sonnet-5-6"]);
+});
+
 test("a paused project stops mid-command and carries on when resumed", async () => {
   const projectId = project("Pause");
   let resumedWith = "";

@@ -39,6 +39,11 @@ function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text
         <div className="mb-0.5 flex items-baseline gap-2">
           <span className="text-[12.5px] font-semibold">{bot?.name ?? "Bot"}</span>
           <span className="text-[11px] text-ink-faint">{fmtClock(message.createdAt)}</span>
+          {message.model && (
+            <span title="The model that wrote this" className="font-mono text-[10.5px] text-ink-faint">
+              {message.model}
+            </span>
+          )}
         </div>
         <div
           className={cn(

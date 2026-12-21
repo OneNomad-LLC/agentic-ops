@@ -56,11 +56,10 @@ function BotForm({ bot, onDone }: { bot: Bot; onDone: () => void }) {
   const save = () => {
     backend.updateBot(bot.id, {
       name: name.trim(),
-      ...(director ? {} : { title: title.trim() || bot.title }),
+      ...(director ? {} : { title: title.trim() || bot.title, model }),
       icon,
       color,
       instructions: instructions.trim(),
-      model,
     });
     onDone();
   };
@@ -89,7 +88,7 @@ function BotForm({ bot, onDone }: { bot: Bot; onDone: () => void }) {
         Instructions
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className={cn(inputCls, "mt-1.5 font-normal")} />
       </label>
-      <ModelField value={model} onChange={setModel} />
+      {director ? <p className="text-[12px] text-ink-faint">Its models are on its page, under Settings.</p> : <ModelField value={model} onChange={setModel} />}
       <div className="flex justify-end gap-2">
         <button onClick={onDone} className={btnCls}>
           Cancel

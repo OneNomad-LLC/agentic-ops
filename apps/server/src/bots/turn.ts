@@ -37,7 +37,8 @@ export interface TurnEvents {
   compacted(): void;
   thinking(): void;
   textDelta(text: string): void;
-  text(full: string): void;
+  /** With the model that wrote it, as the answer itself says. */
+  text(full: string, model: string): void;
   toolCall(id: string, name: string, input: unknown): void;
   toolResult(id: string, output: string, failed: boolean): void;
   /** What the whole conversation has used so far, this turn included. */
@@ -61,7 +62,7 @@ interface Line {
   type: string;
   subtype?: string;
   event?: { type: string; delta?: { type: string; text?: string } };
-  message?: { content?: Block[] | string };
+  message?: { model?: string; content?: Block[] | string };
   error?: string;
   is_error?: boolean;
   result?: string;
@@ -148,7 +149,7 @@ export function runTurn(input: TurnInput, on: TurnEvents): Promise<TurnEnd> {
       if (line.error) cause = line.error;
       else
         for (const block of Array.isArray(line.message?.content) ? line.message.content : []) {
-          if (block.type === "text" && block.text) on.text((last = block.text));
+          if (block.type === "text" && block.text) on.text((last = block.text), line.message?.model ?? access.model);
           if (block.type === "tool_use" && block.id && block.name) on.toolCall(block.id, block.name, block.input);
         }
     }

@@ -268,6 +268,8 @@ export const messageSchema = z.discriminatedUnion("kind", [
     text: z.string(),
     createdAt: z.string(),
     streaming: z.boolean(),
+    /** What wrote it, by the program that ran it, not by what was chosen. */
+    model: z.string().optional(),
   }),
   z.object({
     id: z.string(),
