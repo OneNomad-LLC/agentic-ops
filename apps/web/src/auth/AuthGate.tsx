@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { btnCls } from "../components/common/ui";
-import { authClient, loadSetup, type Setup } from "./client";
+import { authClient, loadSetup, resetToken, type Setup } from "./client";
 import { AuthCard } from "./AuthCard";
 import { CreateOwner } from "./CreateOwner";
 import { DesktopApproval, takeChallenge } from "./DesktopApproval";
+import { NewPassword } from "./ResetPassword";
 import { SignIn } from "./SignIn";
 
 function useSetup() {
@@ -34,6 +35,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (signedIn) ownerCreated();
   }, [signedIn]);
 
+  if (resetToken) return <NewPassword token={resetToken} />;
   if (signedIn) return challenge ? <DesktopApproval challenge={challenge} onDone={() => setChallenge(null)} /> : children;
 
   if (failed || (sessionLoaded && session.error && session.error.status !== 401)) {

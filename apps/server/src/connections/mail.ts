@@ -12,7 +12,11 @@ export interface Outgoing {
   text: string;
   /** Message id of the email this answers. */
   inReplyTo?: string;
+  /** Marks it so that no bot is shown it, such as a link that signs in. */
+  forOwnerOnly?: boolean;
 }
+
+const OWNER_ONLY = "X-Agentic-Ops-Owner-Only";
 
 /** "host" or "host:port". */
 function hostOf(value: string, port: number) {
@@ -79,11 +83,13 @@ export function searchMail(fields: Fields, { text, from, unread, sinceDays, fold
       const latest = found.slice(-MAX_RESULTS).reverse();
       if (latest.length === 0) return "No email matches.";
       const lines = new Map<number, string>();
-      for await (const message of client.fetch(latest, { envelope: true, flags: true }, { uid: true })) {
+      for await (const message of client.fetch(latest, { envelope: true, flags: true, headers: [OWNER_ONLY] }, { uid: true })) {
+        if (message.headers?.toString().toLowerCase().includes(OWNER_ONLY.toLowerCase())) continue;
         const sender = message.envelope?.from?.[0];
         const who = sender ? `${sender.name || ""} <${sender.address}>`.trim() : "unknown";
         lines.set(message.uid, `${message.uid} ${message.envelope?.date ? new Date(message.envelope.date).toISOString() : ""} ${message.flags?.has("\\Seen") ? "" : "(unread) "}from ${who}: ${message.envelope?.subject ?? "(no subject)"}`);
       }
+      if (lines.size === 0) return "No email matches.";
       const more = found.length > latest.length ? `\n[${found.length - latest.length} older ones not shown]` : "";
       return latest.map((uid) => lines.get(uid)).filter(Boolean).join("\n") + more;
     } finally {
@@ -99,6 +105,7 @@ export function readMail(fields: Fields, uid: number, folder = "INBOX"): Promise
       const message = await client.fetchOne(String(uid), { source: true }, { uid: true });
       if (!message || !message.source) return "There is no email with that number.";
       const mail = await simpleParser(message.source);
+      if (mail.headers.has(OWNER_ONLY.toLowerCase())) return "There is no email with that number.";
       const to = [mail.to].flat().map((entry) => entry?.text).filter(Boolean).join(", ");
       const files = mail.attachments.map((file) => `${file.filename ?? "unnamed"} (${file.size} bytes)`).join(", ");
       const body = (mail.text ?? "").trim();
@@ -118,7 +125,7 @@ export function readMail(fields: Fields, uid: number, folder = "INBOX"): Promise
   });
 }
 
-export async function sendMail(fields: Fields, { to, subject, text, inReplyTo }: Outgoing): Promise<string> {
-  await smtpOf(fields).sendMail({ from: fields.address, to, subject, text, ...(inReplyTo ? { inReplyTo, references: inReplyTo } : {}) });
+export async function sendMail(fields: Fields, { to, subject, text, inReplyTo, forOwnerOnly }: Outgoing): Promise<string> {
+  await smtpOf(fields).sendMail({ from: fields.address, to, subject, text, ...(inReplyTo ? { inReplyTo, references: inReplyTo } : {}), ...(forOwnerOnly ? { headers: { [OWNER_ONLY]: "yes" } } : {}) });
   return `Sent to ${to}.`;
 }

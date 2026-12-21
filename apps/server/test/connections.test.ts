@@ -248,6 +248,32 @@ test("an email is found, read, answered and sent only with the owner's words", {
   const got = await readMail(details("ann"), 1);
   assert.match(got, /Friday at ten works\./);
   assert.match(got, /From: me@example.com/);
+
+  const { canEmailReset, emailReset, resetLink, startResetMail } = await import("../src/password-reset");
+  startResetMail(server.ops, server.vault);
+  assert.ok(canEmailReset());
+  emailReset("me@example.com", "the-token");
+  const { ImapFlow } = await import("imapflow");
+  const [host, imapPort] = port(3143).split(":");
+  const client = new ImapFlow({ host: host!, port: Number(imapPort), secure: false, auth: { user: "me@example.com", pass: "pw" }, logger: false });
+  await client.connect();
+  let uid = 0;
+  for (let tries = 0; !uid && tries < 40; tries++) {
+    await client.mailboxOpen("INBOX");
+    [uid = 0] = (await client.search({ subject: "Reset your" }, { uid: true })) || [];
+    if (!uid) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const reset = await client.fetchOne(String(uid), { source: true }, { uid: true });
+  const { simpleParser } = await import("mailparser");
+  assert.ok(reset && (await simpleParser(reset.source!)).text?.includes(resetLink("the-token")), "the owner gets the link");
+  emailReset("me@example.com", "another");
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await client.mailboxOpen("INBOX");
+  assert.equal(((await client.search({ subject: "Reset your" }, { uid: true })) || []).length, 1, "asking again at once sends nothing more");
+  await client.logout();
+  assert.equal(await searchMail(details("me"), { text: "Reset your" }), "No email matches.", "bots do not see it");
+  assert.ok(!(await searchMail(details("me"), {})).includes("Reset your"));
+  assert.equal(await readMail(details("me"), uid), "There is no email with that number.");
 });
 
 test("a project's secret goes only to its site, and an echo does not give it away", async () => {

@@ -7,6 +7,7 @@ import type { MiddlewareHandler } from "hono";
 import { config } from "./config";
 import { db } from "./db";
 import { desktopSignIn } from "./desktop-sign-in";
+import { emailReset, passwordWasReset, RESET_LIFETIME_S } from "./password-reset";
 import { FIRST_OWNER, forgetSetupCode, prepareSetupCode, setupCodeFits } from "./setup-code";
 
 const APP_NAME = "Agentic Ops";
@@ -27,7 +28,13 @@ const options = {
   baseURL: config.publicUrl,
   basePath: "/api/auth",
   secret: config.authSecret,
-  emailAndPassword: { enabled: true },
+  emailAndPassword: {
+    enabled: true,
+    revokeSessionsOnPasswordReset: true,
+    resetPasswordTokenExpiresIn: RESET_LIFETIME_S,
+    sendResetPassword: async ({ user, token }) => emailReset(user.email, token),
+    onPasswordReset: async () => passwordWasReset(),
+  },
   socialProviders: {
     ...(config.google && { google: config.google }),
     ...(config.github && { github: config.github }),

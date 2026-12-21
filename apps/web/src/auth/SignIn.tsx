@@ -7,16 +7,19 @@ import { authClient, redirectError, type Setup } from "./client";
 import { SocialButtons } from "./SocialButtons";
 import { AuthCard } from "./AuthCard";
 import { CodeStep } from "./CodeStep";
-import { ErrorText, Field, Form } from "./fields";
+import { ErrorText, Field, Form, linkCls } from "./fields";
+import { ForgotPassword } from "./ResetPassword";
 import { useAction } from "./useAction";
 
 export function SignIn({ setup }: { setup: Setup }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [forgot, setForgot] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
   const [returnedError] = useState(redirectError);
   const { busy, error, run } = useAction();
 
+  if (forgot) return <ForgotPassword setup={setup} email={email} onBack={() => setForgot(false)} />;
   if (needsCode) return <CodeStep onBack={() => setNeedsCode(false)} />;
 
   const signInWithPassword = () =>
@@ -42,6 +45,9 @@ export function SignIn({ setup }: { setup: Setup }) {
         <ErrorText>{error ?? returnedError}</ErrorText>
         <button type="submit" disabled={busy} className={cn(btnPrimaryCls, "w-full py-2")}>
           Sign in
+        </button>
+        <button type="button" onClick={() => setForgot(true)} className={linkCls}>
+          Forgot your password?
         </button>
       </Form>
       {!desktop && (

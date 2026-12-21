@@ -21,6 +21,11 @@ case ${1:-} in
       echo "Open $address"
     fi
     ;;
+  reset-link)
+    # Read by systemd, as for the service itself, because the settings are not written for a shell.
+    exec systemd-run --quiet --pipe --wait -p User=1000 -p WorkingDirectory="$repo/apps/server" -p EnvironmentFile=/etc/agentic-ops.env \
+      -E NODE_ENV=production -E DATA_DIR="$data" -E HOME="$data" /usr/bin/node --import tsx src/reset-link.ts
+    ;;
   update)
     git -C "$repo" pull --ff-only
     exec "$repo/infra/server/install.sh"
@@ -45,7 +50,7 @@ case ${1:-} in
     systemctl start agentic-ops
     ;;
   *)
-    echo "Usage: agentic-ops status | logs | setup-link | update | restore <file>" >&2
+    echo "Usage: agentic-ops status | logs | setup-link | reset-link | update | restore <file>" >&2
     exit 1
     ;;
 esac

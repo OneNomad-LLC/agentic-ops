@@ -83,6 +83,8 @@ test("the daily brief says what is done, moving and waiting, once a day", async 
     return new Date(guess.getTime() + (1440 - gap) * 60_000 * (gap ? 1 : 0));
   };
   const briefs = () => server.said("b_director").filter((text) => text.startsWith("Your brief for"));
+  // The running server may have marked today already, depending on the time of day.
+  server.db.prepare("DELETE FROM settings WHERE key = 'brief_day'").run();
   notices.briefWhenDue(at(-1, "08:00"));
   assert.equal(briefs().length, 0, "nothing on the first day");
   notices.briefWhenDue(at(1, "07:00"));

@@ -1,6 +1,8 @@
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import { inputCls } from "../components/common/ui";
 
+export const linkCls = "text-[12px] text-accent-ink hover:underline";
+
 export function Field({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="block text-[12px] text-ink-soft">

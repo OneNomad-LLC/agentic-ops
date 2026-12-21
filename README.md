@@ -39,9 +39,14 @@ sign in to Claude under Settings, Connections.
 Without a name the app only listens on the server itself. Reach it with
 `ssh -L 8787:localhost:8787 root@<server>` and open http://localhost:8787.
 
-`agentic-ops` looks after it: `status`, `logs`, `setup-link`, `update` and
-`restore <file>`. Data is in `/var/lib/agentic-ops`. Turn on nightly backups
+`agentic-ops` looks after it: `status`, `logs`, `setup-link`, `reset-link`,
+`update` and `restore <file>`. Data is in `/var/lib/agentic-ops`. Turn on nightly backups
 under Settings, Backups.
+
+If you forget your password, "Forgot your password?" on the sign-in page emails
+you a link, once a mailbox is connected under Settings, Connections. Without one,
+`agentic-ops reset-link` prints a link on the server. In a development copy that
+is `pnpm --filter @agentic-ops/server reset-link`.
 
 To offer sign-in with Google, GitHub or Apple, put `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET`, or the same for `GITHUB` or `APPLE`, in

@@ -14,8 +14,17 @@ export interface Setup {
   needsOwner: boolean;
   /** Nobody can create the owner until the setup link has been opened. */
   locked: boolean;
+  /** Whether a mailbox is connected that can send a link for a forgotten password. */
+  resetByEmail: boolean;
   providers: Record<SocialProvider, boolean>;
 }
+
+/** The code from a link for a forgotten password, taken out of the address bar. */
+export const resetToken = ((): string | null => {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get("reset");
+  if (token) window.history.replaceState(null, "", window.location.pathname);
+  return token;
+})();
 
 /** Hands in the code from a setup link once, and takes it out of the address bar. */
 async function openSetupLink() {

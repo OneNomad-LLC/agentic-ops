@@ -3,10 +3,8 @@ import { btnPrimaryCls } from "../components/common/ui";
 import { cn } from "../lib/cn";
 import { authClient } from "./client";
 import { AuthCard } from "./AuthCard";
-import { CodeField, ErrorText, Field, Form } from "./fields";
+import { CodeField, ErrorText, Field, Form, linkCls } from "./fields";
 import { useAction } from "./useAction";
-
-const linkCls = "text-[12px] text-accent-ink hover:underline";
 
 export function CodeStep({ onBack }: { onBack: () => void }) {
   const [useBackup, setUseBackup] = useState(false);
