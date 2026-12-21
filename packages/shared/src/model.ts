@@ -502,6 +502,8 @@ export const workspaceSchema = z.object({
   profile: profileSchema,
   /** Whether the work of sub-chats, and of chats the Director starts, is checked before it counts as done. */
   checkWork: z.boolean(),
+  /** Whether notes are brought up to date with the day's conversations once a day. */
+  tidyNotes: z.boolean(),
   /** Subscriptions where work moves to the next account when one reaches its limit. */
   switchAccounts: z.array(aiLoginSchema),
 });

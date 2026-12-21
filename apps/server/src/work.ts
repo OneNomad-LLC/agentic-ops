@@ -1,6 +1,7 @@
 import type { Bot, OpsBackend } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { createClaudeRuntime } from "./bots/runtime";
+import { createTidier } from "./bots/tidy";
 import { acrossTools, routineTools } from "./bots/tools/across";
 import { directorTools } from "./bots/tools/director";
 import { historyTools } from "./bots/tools/history";
@@ -68,7 +69,7 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   director.reschedule();
   const notices = createNotices(store, ops, db, vault);
   const backups = createBackups(ops, db, vault);
-  const stopKeeper = startKeeper(ops, cards, runtime, [notices.briefWhenDue, backups.runWhenDue, archive.sweep]);
+  const stopKeeper = startKeeper(ops, cards, runtime, [notices.briefWhenDue, backups.runWhenDue, archive.sweep, createTidier(ops, db, archive, runtime)]);
   return {
     engine,
     runtime,

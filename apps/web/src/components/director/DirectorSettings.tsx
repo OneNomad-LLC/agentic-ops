@@ -175,8 +175,17 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return (
     <section>
-      <Label>Memory</Label>
-      <p className="text-[12px] leading-relaxed text-ink-soft">Corrections you give {director.name} are saved here.</p>
+      <Label
+        right={<Toggle on={snap.workspace.tidyNotes} onToggle={() => backend.updateWorkspace({ tidyNotes: !snap.workspace.tidyNotes })} label="Tidy notes every day" />}
+      >
+        Memory
+      </Label>
+      <p className="text-[12px] leading-relaxed text-ink-soft">
+        Corrections you give {director.name} are saved here.{" "}
+        {snap.workspace.tidyNotes
+          ? "Once a day it also goes over what was said, here, in projects and with agents, and brings their notes up to date. Notes you wrote yourself are left alone."
+          : "Daily tidying is off, so notes hold only what bots save as they work."}
+      </p>
       <ul className="mt-2 divide-y divide-line">
         {notes.map((note) => (
           <li key={note.id} className="flex items-start gap-3 py-2.5">

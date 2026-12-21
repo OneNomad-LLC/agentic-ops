@@ -87,3 +87,40 @@ test("a long conversation that cannot be reopened is summed up, with its end kep
   assert.match(given, /<summary>\n## Goal\nThe walnut\.\n<\/summary>\n<earlier>[\s\S]*step 59 [\s\S]*<\/earlier>[\s\S]*Go on/);
   assert.ok(!given.includes("walnut layout") && !given.includes("step 0 "));
 });
+
+test("once a day the notes are brought up to date, but for the owner's own", async () => {
+  const { createTidier } = await import("../src/bots/tidy");
+  const project = server.engine.createProject({ name: "Shop", brief: "" }).id;
+  const quiet = server.engine.createProject({ name: "Quiet", brief: "" }).id;
+  answer = () => ({ text: "Understood." });
+  const chat = start(project, "We ship on Fridays now, not Mondays");
+  await rest(chat, "Understood.");
+  const note = (title: string, body: string, authorId: string | null) => server.store.emit({ type: "note_upsert", note: { id: `n_${title}`, projectId: project, botId: null, title, body, authorId, updatedAt: old } });
+  note("Shipping", "Mondays", chat);
+  note("Old", "No longer so", chat);
+  note("Mine", "Leave this", null);
+
+  const asked: string[] = [];
+  answer = (request) => {
+    assert.match(request.system, /You keep the notes/);
+    assert.deepEqual(request.tools, []);
+    asked.push(request.last);
+    return { text: JSON.stringify({ save: [{ title: "shipping", body: "Fridays" }, { title: "Mine", body: "Changed" }], remove: ["Old", "Mine"], summary: "Shipping moved to Fridays." }) };
+  };
+  const tidy = createTidier(server.ops, server.db, server.archive, server.runtime);
+  const mark = server.db.prepare("INSERT OR REPLACE INTO notes_tidied (shelf, at) VALUES (?, ?)");
+  for (const id of [project, quiet]) mark.run(id, old);
+  server.engine.updateWorkspace({ tidyNotes: false });
+  tidy(new Date());
+  server.engine.updateWorkspace({ tidyNotes: true });
+  tidy(new Date());
+  const notes = () => Object.fromEntries(server.snap().notes.filter((entry) => entry.projectId === project).map((entry) => [entry.title, entry.body]));
+  await server.until("the notes", () => notes().shipping === "Fridays");
+  assert.deepEqual(notes(), { shipping: "Fridays", Mine: "Leave this" });
+  assert.equal(asked.length, 1, "nothing was said in the other project");
+  assert.ok(asked[0]!.includes("Owner: We ship on Fridays now") && asked[0]!.includes("## Mine (by the owner)"));
+  assert.ok(server.snap().activity.some((entry) => entry.text.includes("Shipping moved to Fridays")));
+  tidy(new Date());
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(asked.length, 1, "it is not due again");
+});

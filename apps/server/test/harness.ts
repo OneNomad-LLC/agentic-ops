@@ -90,6 +90,9 @@ export async function startServer(answer: (request: Request) => Reply | Promise<
     get accounts() {
       return work.accounts;
     },
+    get runtime() {
+      return work.runtime;
+    },
     get engine() {
       return work.engine;
     },

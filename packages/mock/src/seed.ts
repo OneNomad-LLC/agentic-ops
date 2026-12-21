@@ -822,6 +822,7 @@ const workspace: Workspace = {
     standingRules: "Nothing is sent, spent, deployed or deleted without my approval unless I've set a rule for it.",
   },
   checkWork: true,
+  tidyNotes: true,
   switchAccounts: [],
 };
 

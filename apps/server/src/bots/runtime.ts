@@ -57,6 +57,8 @@ interface Outcome {
 export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, history: History, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
+  /** Questions asked outside any conversation. */
+  const asides = new Map<AbortController, Promise<TurnEnd>>();
   /** Subscriptions whose login has ended. */
   const signedOut = new Set<string>();
   /** Subscriptions and providers that have refused work, or "claude:opus" for one kind of model, and until when. */
@@ -341,11 +343,12 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   }
 
   /** One question to the bot's model outside its conversation, without tools. */
-  function aside(bot: Bot, { ref, access, effort }: Choice, instructions: string, prompt: string, signal: AbortSignal): Promise<TurnEnd> {
+  function aside(bot: Bot, { ref, access, effort }: Choice, instructions: string, prompt: string, signal: AbortSignal, as = ""): Promise<TurnEnd> {
     const sessionId = randomUUID();
     const nothing = () => {};
     return (access.login === "codex" ? runCodexTurn : runTurn)(
-      { botId: bot.id, access, effort: effort && "medium", maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null, systemPrompt: instructions, prompt, sessionId, resume: false, signal },
+      // Named apart from the bot when it may be in a turn of its own meanwhile.
+      { botId: bot.id + as, access, effort: effort && "medium", maxUsd: access.pay === "money" ? moneyLeft(ops, bot, usage.monthUsd()) : null, systemPrompt: instructions, prompt, sessionId, resume: false, signal },
       { started: nothing, thinking: nothing, compacted: nothing, textDelta: nothing, text: nothing, toolCall: nothing, toolResult: nothing, usage: (totals) => usage.record(bot, ref, access, sessionId, totals) },
     );
   }
@@ -546,6 +549,17 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       finishSubchat(sub, { ok: false, report: "The owner stopped it." });
       pump();
     },
+    async ask(botId, instructions, prompt) {
+      const bot = ops.botById(botId);
+      if (closing || !bot || ops.holdReason(bot)) return null;
+      const choice = choose(bot);
+      if ("wait" in choice) return null;
+      const abort = new AbortController();
+      const answer = aside(bot, choice, instructions, prompt, abort.signal, "-aside");
+      asides.set(abort, answer);
+      const end = await answer.finally(() => asides.delete(abort));
+      return end.kind === "done" ? end.text : null;
+    },
     async undo(messageId) {
       const message = ops.snap().threads.find((entry) => entry.id === messageId);
       const owner = message ? undefined : snapshots.ownerOf(messageId);
@@ -591,6 +605,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
     async close() {
       closing = true;
       clearTimeout(limitTimer);
+      for (const abort of asides.keys()) abort.abort();
+      await Promise.allSettled(asides.values());
       await halt([...running.keys()]);
       toolServer.close();
     },

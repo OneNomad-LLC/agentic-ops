@@ -23,6 +23,8 @@ export interface Runtime {
   stop(botId: string): void;
   /** Ends a sub-chat for good and tells the chat that started it. */
   dismiss(botId: string): void;
+  /** One question to a bot's model outside its conversation, without tools. Null when it cannot be asked now. */
+  ask(botId: string, instructions: string, prompt: string): Promise<string | null>;
   /** Puts back the files a turn changed, and tells the owner and the bot. */
   undo(messageId: string): Promise<void>;
   /** Stops the bot and forgets its conversation. */
