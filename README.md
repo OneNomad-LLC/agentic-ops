@@ -1,7 +1,7 @@
 # Agentic Ops
 
 An operations platform where a Director keeps bots working on many projects at
-once, alongside permanent agents. `docs/SOW.md` is the spec.
+once, alongside permanent agents.
 
 It runs on your own server, with your own Claude or ChatGPT plan, API keys or
 local models. Bots work in separate Linux computers, and anything that changes
