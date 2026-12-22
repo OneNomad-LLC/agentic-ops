@@ -10,11 +10,14 @@ export type AgentTab = (typeof AGENT_TABS)[number];
 export const CHAT_TABS = ["chat", "subchats", "files"] as const;
 export type ChatTab = (typeof CHAT_TABS)[number];
 
+export const DIRECTOR_TABS = ["chat", "logs", "settings"] as const;
+export type DirectorTab = (typeof DIRECTOR_TABS)[number];
+
 export const SETTINGS_TABS = ["about", "agents", "connections", "notifications", "usage", "security", "backups", "updates", "activity", "appearance"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type View =
-  | { kind: "director" }
+  | { kind: "director"; tab?: DirectorTab }
   | { kind: "new-chat"; projectId?: string }
   | { kind: "chat"; chatId: string; tab?: ChatTab; subchatId?: string }
   | { kind: "agent"; agentId: string; tab?: AgentTab }

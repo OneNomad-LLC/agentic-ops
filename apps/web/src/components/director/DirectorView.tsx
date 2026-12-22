@@ -1,4 +1,3 @@
-import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Pencil, Radar } from "lucide-react";
 import { DIRECTOR_LOG, type DirectorLogEntry } from "@agentic-ops/shared";
@@ -8,7 +7,7 @@ import { fmtClock } from "../../lib/time";
 import { useEarlier } from "../../hooks/useEarlier";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
-import { useUi } from "../../state/ui";
+import { useUi, type DirectorTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { btnCls } from "../common/ui";
 import { StateBadge } from "../common/StateBadge";
@@ -26,7 +25,7 @@ const ACTION_META: Record<DirectorLogEntry["action"], { color: string }> = {
   skipped: { color: "#9d9dae" },
 };
 
-const TAB_LABEL = { chat: "Chat", logs: "Logs", settings: "Settings" } as const;
+const TAB_LABEL: Record<DirectorTab, string> = { chat: "Chat", logs: "Logs", settings: "Settings" };
 
 function ActionBadge({ action }: { action: DirectorLogEntry["action"] }) {
   const meta = ACTION_META[action];
@@ -40,9 +39,10 @@ function ActionBadge({ action }: { action: DirectorLogEntry["action"] }) {
   );
 }
 
-export function DirectorView() {
+export function DirectorView({ tab = "chat" }: { tab?: DirectorTab }) {
   const snap = useSnapshot();
-  const [tab, setTab] = useState("chat");
+  const setView = useUi((s) => s.setView);
+  const setTab = (next: string) => setView({ kind: "director", tab: next as DirectorTab });
   const setEditBotId = useUi((s) => s.setEditBotId);
 
   const director = snap && directorOf(snap);

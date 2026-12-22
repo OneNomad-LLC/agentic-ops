@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { applyEvents, type OpsEvent, type Snapshot } from "@agentic-ops/shared";
 import { backend, remote } from "./state/backend";
 import { useUi } from "./state/ui";
+import { followAddress } from "./state/place";
 import { snapshotKey } from "./hooks/useSnapshot";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { DirectorView } from "./components/director/DirectorView";
@@ -32,6 +33,7 @@ const queryClient = new QueryClient({
 function Shell() {
   const view = useUi((state) => state.view);
   useNotifications();
+  useEffect(followAddress, []);
 
   useEffect(() => {
     const stopEvents = backend.subscribe((events: OpsEvent[]) => {
@@ -48,7 +50,7 @@ function Shell() {
     <div className="flex h-screen overflow-hidden bg-canvas text-ink">
       <Sidebar />
       <main className="flex min-w-0 flex-1 flex-col">
-        {view.kind === "director" && <DirectorView />}
+        {view.kind === "director" && <DirectorView tab={view.tab} />}
         {view.kind === "new-chat" && <NewChatView key={view.projectId ?? ""} projectId={view.projectId} />}
         {view.kind === "chat" && <ChatView key={view.chatId} chatId={view.chatId} tab={view.tab} subchatId={view.subchatId} />}
         {view.kind === "agent" && <AgentView key={view.agentId} agentId={view.agentId} tab={view.tab} />}
