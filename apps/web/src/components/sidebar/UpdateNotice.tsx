@@ -1,4 +1,5 @@
 import { CircleArrowUp } from "lucide-react";
+import { Progress } from "../common/Progress";
 import { useUpdates } from "../../hooks/useUpdates";
 import { useUi } from "../../state/ui";
 
@@ -12,6 +13,16 @@ export function UpdateNotice() {
     return (
       <button onClick={() => window.location.reload()} className={rowCls}>
         <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> Updated. Reload to use it
+      </button>
+    );
+  const going = [server, app].find((status) => status?.state === "installing");
+  if (going)
+    return (
+      <button onClick={() => setTab("updates")} className={`${rowCls} flex-col !items-stretch`}>
+        <span className="flex items-center gap-2">
+          <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> Installing version {going.newer?.version ?? going.current}
+        </span>
+        {going.progress && <Progress progress={going.progress} />}
       </button>
     );
   const waiting = [server, app].find((status) => status?.newer && (!status.auto || status.state === "failed"));

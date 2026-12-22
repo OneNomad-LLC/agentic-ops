@@ -25,6 +25,8 @@ export function createUpdater({ auto, setAuto, leave, stay }: Options) {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = auto();
   autoUpdater.logger = null;
+  let percent = 0;
+  autoUpdater.on("download-progress", (now) => (percent = Math.round(now.percent)));
   let leaving = false;
   function fail(error: Error) {
     state = "failed";
@@ -36,7 +38,7 @@ export function createUpdater({ auto, setAuto, leave, stay }: Options) {
   // macOS checks the new app only once the old one is about to go. Any other error reaches whoever asked.
   autoUpdater.on("error", (error) => state === "ready" && fail(error));
 
-  const status = (): UpdateStatus => ({ current: app.getVersion(), newer, state, problem, checkedAt, auto: auto(), canInstall: can });
+  const status = (): UpdateStatus => ({ current: app.getVersion(), newer, state, ...(state === "installing" && { progress: { label: `Downloading, ${percent}%`, done: percent, total: 100 } }), problem, checkedAt, auto: auto(), canInstall: can });
 
   async function check(): Promise<UpdateStatus> {
     if (!can || state === "installing" || state === "ready") return status();
@@ -59,6 +61,7 @@ export function createUpdater({ auto, setAuto, leave, stay }: Options) {
     try {
       if (state !== "ready") {
         state = "installing";
+        percent = 0;
         await autoUpdater.downloadUpdate();
         state = "ready";
         problem = null;

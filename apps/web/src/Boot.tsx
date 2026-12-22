@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AuthGate } from "./auth/AuthGate";
+import { useRetry } from "./hooks/useRetry";
 import { remote } from "./state/backend";
 import { btnCls } from "./components/common/ui";
 
@@ -16,10 +17,11 @@ export function Boot({ children }: { children: ReactNode }) {
 function Connected({ children }: { children: ReactNode }) {
   const [state, setState] = useState<"connecting" | "ready" | "failed">("connecting");
   const [attempt, setAttempt] = useState(0);
+  const again = useCallback(() => setAttempt((n) => n + 1), []);
+  useRetry(state === "failed", again);
 
   useEffect(() => {
     let live = true;
-    setState("connecting");
     remote!.connect().then(
       () => live && setState("ready"),
       () => live && setState("failed"),
@@ -34,9 +36,9 @@ function Connected({ children }: { children: ReactNode }) {
     <div className="grid h-screen place-items-center bg-canvas text-ink">
       {state === "failed" ? (
         <div className="text-center">
-          <p className="mb-3 text-[13px] text-ink-soft">Can't reach the server.</p>
-          <button className={btnCls} onClick={() => setAttempt((n) => n + 1)}>
-            Try again
+          <p className="mb-3 text-[13px] text-ink-soft">Can't reach the server. It may be restarting, so this keeps trying.</p>
+          <button className={btnCls} onClick={again}>
+            Try now
           </button>
         </div>
       ) : (

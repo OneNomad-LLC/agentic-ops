@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { btnCls } from "../components/common/ui";
+import { useRetry } from "../hooks/useRetry";
 import { authClient, loadSetup, resetToken, type Setup } from "./client";
 import { AuthCard } from "./AuthCard";
 import { CreateOwner } from "./CreateOwner";
@@ -13,8 +14,13 @@ function useSetup() {
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
-    setFailed(false);
-    loadSetup().then(setSetup, () => setFailed(true));
+    loadSetup().then(
+      (found) => {
+        setSetup(found);
+        setFailed(false);
+      },
+      () => setFailed(true),
+    );
   }, []);
   useEffect(load, [load]);
 
@@ -35,20 +41,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (signedIn) ownerCreated();
   }, [signedIn]);
 
+  const away = !signedIn && (failed || Boolean(sessionLoaded && session.error && session.error.status !== 401));
+  const { refetch } = session;
+  const again = useCallback(() => {
+    load();
+    void refetch();
+  }, [load, refetch]);
+  useRetry(away, again);
+
   if (resetToken) return <NewPassword token={resetToken} />;
   if (signedIn) return challenge ? <DesktopApproval challenge={challenge} onDone={() => setChallenge(null)} /> : children;
 
-  if (failed || (sessionLoaded && session.error && session.error.status !== 401)) {
+  if (away) {
     return (
       <AuthCard title="Can't reach the server">
-        <button
-          onClick={() => {
-            load();
-            session.refetch();
-          }}
-          className={btnCls}
-        >
-          Try again
+        <p className="mb-3 text-[12.5px] leading-relaxed text-ink-soft">It may be restarting for an update. This keeps trying by itself.</p>
+        <button onClick={again} className={btnCls}>
+          Try now
         </button>
       </AuthCard>
     );

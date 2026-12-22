@@ -80,6 +80,15 @@ test("a new version is offered, and installs by itself only if the owner wants t
   rmSync(request);
   says("installing", "0.10.0");
   assert.equal(updates.status().state, "installing");
+  assert.equal(updates.status().progress, undefined);
+  writeFileSync(join(stateDir, "step"), "3\t5\tBuilding the sandbox image\n");
+  assert.deepEqual(updates.status().progress, { label: "Building the sandbox image", done: 2, total: 5 });
+  assert.ok(Math.abs(Date.parse(updates.status().startedAt!) - Date.now()) < 5000);
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(join(stateDir, "step"), past, past);
+  assert.equal(updates.status().progress, undefined, "the step of an earlier update");
+  says("installing", "0.10.0", "v0.10.0 did not work, so v0.9.0 is being put back.");
+  assert.match(updates.status().problem!, /being put back/);
   says("failed", "0.10.0", "It did not start.");
   assert.deepEqual([updates.status().state, updates.status().problem], ["failed", "It did not start."]);
   updates.look();

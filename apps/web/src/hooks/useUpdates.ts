@@ -14,11 +14,12 @@ const refetchInterval = ({ state: { data } }: { state: { data?: UpdateStatus } }
 export function useUpdates() {
   const client = useQueryClient();
   const snap = useSnapshot();
-  const server = useQuery({
+  const { data: server, isError: away } = useQuery({
     queryKey: ["updates", "server"],
     enabled: BACKEND_MODE === "remote",
     staleTime: 60_000,
     refetchInterval,
+    retry: false,
     queryFn: async () => {
       const reply = await fetch("/api/updates");
       if (!reply.ok) throw new Error("No answer");
@@ -26,9 +27,11 @@ export function useUpdates() {
       opened ??= status.current;
       return status;
     },
-  }).data;
+  });
   const app = useQuery({ queryKey: ["updates", "app"], enabled: Boolean(desktop?.updates), staleTime: 60_000, refetchInterval, queryFn: () => desktop!.updates!() }).data;
   return {
+    /** The server does not answer. During an update that is when it starts as the new version. */
+    away,
     server: server && { ...server, auto: snap?.workspace.autoUpdate ?? server.auto },
     app: app?.canInstall ? app : undefined,
     /** The server was updated since this page was opened. */

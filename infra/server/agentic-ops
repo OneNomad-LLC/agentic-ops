@@ -66,6 +66,7 @@ case ${1:-} in
     result=0
     infra/server/install.sh || result=$?
     if [[ $result -ne 0 ]]; then
+      say installing "$tag did not work, so $now is being put back."
       git checkout --quiet --detach "$old"
       if [[ $result -eq 3 ]]; then
         systemctl stop agentic-ops

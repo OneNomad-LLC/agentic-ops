@@ -21,7 +21,14 @@ wait="-o DPkg::Lock::Timeout=900"
 domain=${1:-$(sed -n "s#^PUBLIC_URL=https://##p" "$settings" 2>/dev/null || true)}
 
 fail() { echo "$*" >&2 && exit 1; }
-step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+steps=$([[ -n $domain ]] && echo 5 || echo 4)
+at=0
+step() {
+  at=$((at + 1))
+  printf '\n\033[1m%s\033[0m\n' "$*"
+  # The app shows this while it is updated.
+  [[ ! -d $updates ]] || { printf '%s\t%s\t%s\n' "$at" "$steps" "$*" >"$updates/step.new" && mv "$updates/step.new" "$updates/step"; }
+}
 
 [[ $EUID -eq 0 ]] || fail "Run this as root."
 [[ -z $domain || $domain =~ ^[A-Za-z0-9.-]+\.[A-Za-z]+$ ]] || fail "Give only the name, such as ops.example.com."
@@ -128,6 +135,6 @@ CADDY
   systemctl reload-or-restart caddy
 fi
 
-step "Agentic Ops is running"
+printf '\n\033[1mAgentic Ops is running\033[0m\n'
 agentic-ops status
 agentic-ops setup-link

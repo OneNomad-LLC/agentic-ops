@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isNewer, type UpdateStatus } from "@agentic-ops/shared";
+import { isNewer, type UpdateProgress, type UpdateStatus } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { requireOwner } from "./auth";
 import { config } from "./config";
@@ -63,6 +63,16 @@ export function createUpdates(ops: Ops, { find = latestRelease, current = config
     return { state: "failed", version: latest?.version ?? "", reason: "The installer did not start. On the server, run: agentic-ops update" };
   }
 
+  /** The step that install.sh is on, and since when the whole goes on. What it said the time before does not count. */
+  function progress(): { progress?: UpdateProgress; startedAt?: string } {
+    const [begun, at] = ["state", "step"].map((name) => statSync(join(stateDir!, name), { throwIfNoEntry: false })?.mtimeMs);
+    if (!begun || existsSync(request)) return {};
+    const startedAt = new Date(begun).toISOString();
+    if (!at || at < begun) return { startedAt };
+    const [step, total, label = ""] = readFileSync(join(stateDir!, "step"), "utf8").trim().split("\t");
+    return Number(step) > 0 && Number(total) > 0 ? { startedAt, progress: { label, done: Number(step) - 1, total: Number(total) } } : { startedAt };
+  }
+
   const newer = () => (latest && isNewer(latest.version, current) ? latest : null);
 
   function status(): UpdateStatus {
@@ -73,7 +83,8 @@ export function createUpdates(ops: Ops, { find = latestRelease, current = config
       current,
       newer: newer(),
       state: state === "installing" ? "installing" : failed ? "failed" : "idle",
-      problem: failed ? reason : problem,
+      ...(state === "installing" && progress()),
+      problem: failed || (state === "installing" && reason) ? reason : problem,
       checkedAt,
       auto: ops.snap().workspace.autoUpdate,
       canInstall: stateDir !== null,
