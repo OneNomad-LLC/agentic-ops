@@ -191,7 +191,13 @@ function ModelProviders({ providers, onAdd }: { providers: AiProvider[]; onAdd: 
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-medium">
                 {provider.label} <span className="font-normal text-ink-faint">· {provider.paid ? "paid by use" : "free to use"}</span>
-                {provider.machine?.away && <span className="font-normal text-warn-ink"> · {provider.machine.name} is away</span>}
+                {provider.machine && (
+                  <span className={cn("font-normal", provider.machine.away ? "text-warn-ink" : "text-ink-faint")}>
+                    {" "}
+                    · on {provider.machine.name}
+                    {provider.machine.away && ", which is away"}
+                  </span>
+                )}
               </span>
               <span className="block truncate font-mono text-[11.5px] text-ink-faint">{provider.models.join(", ")}</span>
             </span>
@@ -301,7 +307,7 @@ export function ConnectionsView() {
       <div className="mx-auto max-w-4xl">
         <ClaudeAccountPanel snap={snap} />
         {live && <CodexAccountPanel snap={snap} />}
-        {live && <LocalModels providers={snap.aiProviders} />}
+        {live && <LocalModels providers={snap.aiProviders} machines={snap.machines} />}
         {live && <ModelProviders providers={snap.aiProviders} onAdd={setTarget} />}
         <SectionTitle>Accounts</SectionTitle>
         <p className="mb-4 text-[12.5px] text-ink-soft">

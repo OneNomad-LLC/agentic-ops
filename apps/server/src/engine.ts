@@ -118,6 +118,8 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     },
 
     unlinkFolder: machines.unlink,
+    renameMachine: machines.rename,
+    removeMachine: machines.remove,
 
     removeProject(projectId) {
       const project = projectById(projectId);

@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import type { BotState, CardAction, Priority, WorkStatus } from "@agentic-ops/shared";
+import type { AiProvider, BotState, CardAction, Priority, WorkStatus } from "@agentic-ops/shared";
+import { placeOf } from "./machines";
 
 /** Style for a `.tint` pill: one colour in, readable in both themes. */
 export const tint = (color: string) => ({ "--tint": color }) as CSSProperties;
@@ -50,13 +51,15 @@ export const PALETTE = [
 
 const PLAN = "Claude plan";
 
+const titleOf = (provider?: AiProvider) => provider?.machine && placeOf(provider);
+
 /** Anything not on the plan is written "provider/model". */
 const providerOf = (model: string): string => (model.includes("/") ? model.slice(0, model.indexOf("/")) : PLAN);
 
-/** Models grouped by who they run on, the plan first, each in its given order. */
-export function modelsByProvider(models: string[]): { provider: string; models: string[] }[] {
+/** Models grouped by who they run on, the plan first, each in its given order. The title says on which computer, if it is one of the owner's. */
+export function modelsByProvider(models: string[], providers: AiProvider[] = []): { provider: string; title: string; models: string[] }[] {
   const order = [...new Set([PLAN, ...models.map(providerOf)])];
   return order
-    .map((provider) => ({ provider, models: models.filter((m) => providerOf(m) === provider) }))
+    .map((provider) => ({ provider, title: titleOf(providers.find(({ id }) => id === provider)) ?? provider, models: models.filter((m) => providerOf(m) === provider) }))
     .filter((group) => group.models.length > 0);
 }

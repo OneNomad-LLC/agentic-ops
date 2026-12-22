@@ -27,7 +27,7 @@ import {
   UserRound,
   Zap,
 } from "lucide-react";
-import { workStatuses, type Bot, type Connection, type FileEntry, type Message, type Note, type Project, type Routine, type Rule, type Snapshot, type WorkItem } from "@agentic-ops/shared";
+import { workStatuses, type Bot, type Connection, type FileEntry, type Machine, type Message, type Note, type Project, type Routine, type Rule, type Snapshot, type WorkItem } from "@agentic-ops/shared";
 import type { Menu, Spot } from "../components/common/Menu";
 import { backend, remote } from "../state/backend";
 import { useUi, type View } from "../state/ui";
@@ -206,6 +206,14 @@ export const connectionMenu = (connection: Connection, { signIn, remove }: { sig
     { label: connection.enabled ? "Turn off" : "Turn on", icon: Power, run: () => backend.setConnectionEnabled(connection.id, !connection.enabled) },
   ],
   [remove !== false && { label: "Remove", icon: Trash2, danger: true, run: remove }],
+];
+
+export const renameMachine = (machine: Machine) => rename(machine.name, (name) => backend.renameMachine(machine.id, name)).run();
+
+/** free: it is away and nothing uses it. */
+export const machineMenu = (machine: Machine, free: boolean): Menu => [
+  [{ label: "Rename", icon: TextCursorInput, run: () => renameMachine(machine) }],
+  [free && { label: "Remove", icon: Trash2, danger: true, run: () => backend.removeMachine(machine.id) }],
 ];
 
 export const routineMenu = (routine: Routine, { here, readOnly }: Place & { readOnly?: boolean } = {}): Menu => [

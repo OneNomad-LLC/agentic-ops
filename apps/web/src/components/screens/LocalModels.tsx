@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AiProvider } from "@agentic-ops/shared";
+import type { AiProvider, Machine } from "@agentic-ops/shared";
 import { ErrorText, Form } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
 import { desktop, type Desktop } from "../../lib/desktop";
@@ -12,7 +12,7 @@ type Found = Here["found"][number];
 
 /** Picks which models of one program bots may use. */
 function PickForm({ here, found, before, onDone }: { here: Here; found: Found; before?: AiProvider; onDone: () => void }) {
-  const [name, setName] = useState(before?.label ?? `${found.name} on ${here.name}`);
+  const [name, setName] = useState(before?.label ?? found.name);
   const [picked, setPicked] = useState(() => before?.models.filter((model) => found.models.includes(model)) ?? (found.models.length === 1 ? found.models : []));
   const { busy, error, run } = useAction();
   async function connect() {
@@ -27,7 +27,7 @@ function PickForm({ here, found, before, onDone }: { here: Here; found: Found; b
       </p>
       <label className="block text-[12px] text-ink-soft">
         <span className="mb-1 block">Name</span>
-        <input className={inputCls} required disabled={before !== undefined} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className={inputCls} required value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <fieldset className="text-[12px] text-ink-soft">
         <legend className="mb-1">Models</legend>
@@ -59,7 +59,7 @@ function PickForm({ here, found, before, onDone }: { here: Here; found: Found; b
 }
 
 /** Model servers that the desktop app finds on the computer it runs on. */
-export function LocalModels({ providers }: { providers: AiProvider[] }) {
+export function LocalModels({ providers, machines }: { providers: AiProvider[]; machines: Machine[] }) {
   const [here, setHere] = useState<Here | null>(null);
   const [looking, setLooking] = useState(false);
   const [open, setOpen] = useState<Found | null>(null);
@@ -71,12 +71,13 @@ export function LocalModels({ providers }: { providers: AiProvider[] }) {
   }, []);
   useEffect(() => void look(), [look]);
   if (!desktop?.findModels) return null;
+  const name = machines.find(({ id }) => id === here?.machine)?.name ?? here?.name ?? "this computer";
   const connected = (found: Found) => providers.find(({ machine }) => machine?.id === here?.machine && machine?.port === found.port);
   return (
     <>
       <SectionTitle>Models on this computer</SectionTitle>
       <p className="mb-4 text-[12.5px] text-ink-soft">
-        Ollama, LM Studio, llama.cpp, vLLM and Jan are found by themselves while they run. For one on another port, add your own model server below with its localhost address.
+        This is {name}. Ollama, LM Studio, llama.cpp, vLLM and Jan are found by themselves while they run. For one on another port, add your own model server below with its localhost address.
       </p>
       <Panel>
         {here?.found.map((found) => {
@@ -105,7 +106,7 @@ export function LocalModels({ providers }: { providers: AiProvider[] }) {
         </div>
       </Panel>
       <Modal open={open !== null} onOpenChange={(on) => !on && setOpen(null)} title={open?.name ?? ""} className="z-[60]">
-        {open && here && <PickForm here={here} found={open} before={connected(open)} onDone={() => setOpen(null)} />}
+        {open && here && <PickForm here={{ ...here, name }} found={open} before={connected(open)} onDone={() => setOpen(null)} />}
       </Modal>
     </>
   );

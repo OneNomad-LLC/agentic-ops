@@ -15,6 +15,8 @@ export const CALL_METHODS = [
   "createProject",
   "updateProject",
   "unlinkFolder",
+  "renameMachine",
+  "removeMachine",
   "removeProject",
   "addProjectSecret",
   "removeProjectSecret",

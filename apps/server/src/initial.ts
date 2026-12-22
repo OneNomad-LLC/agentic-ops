@@ -142,6 +142,7 @@ export function emptySnapshot(): Snapshot {
     director: defaultDirector(),
     projects: [],
     bots: [directorBot()],
+    machines: [],
     agentFolders: [],
     templates: TEMPLATES,
     workItems: [],

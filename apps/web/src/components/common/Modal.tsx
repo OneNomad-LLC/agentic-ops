@@ -17,6 +17,13 @@ export function Modal({ open, onOpenChange, title, children, className }: ModalP
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
         <Dialog.Content
+          // On top of Settings, a field's own autoFocus is taken back, and the close button would get the keys.
+          onOpenAutoFocus={(event) => {
+            const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("input:not([type=checkbox], [type=radio], [type=file], :disabled), textarea:not(:disabled)");
+            if (!field) return;
+            event.preventDefault();
+            field.focus();
+          }}
           className={cn(
             "fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-panel shadow-2xl outline-none",
             className,

@@ -836,6 +836,11 @@ export function seedSnapshot(): Snapshot {
     director,
     projects: projects.map((p) => ({ ...p, ...totals(usage.filter((row) => row.projectId === p.id)) })),
     bots: bots.map((b) => (b.kind === "agent" || b.kind === "chat" ? { ...b, ...totals(usage.filter((row) => row.botId === b.id)) } : b)),
+    machines: [
+      { id: "mc_laptop", name: "MacBook", named: false, system: "macOS", online: true, seenAt: null },
+      { id: "mc_tower", name: "Office tower", named: true, system: "Windows", online: true, seenAt: null },
+      { id: "mc_old", name: "old-thinkpad", named: false, system: "Linux", online: false, seenAt: new Date(Date.now() - 9 * 86_400_000).toISOString() },
+    ],
     agentFolders: [
       { id: "fl_statements", agentId: "b_marcus", name: "Statements", path: "/Users/sam/Documents/Statements", readOnly: true, machine: { id: "mc_laptop", name: "MacBook" }, offline: false },
       { id: "fl_notes", agentId: "b_jenny", name: "Notes", path: "/Users/sam/Documents/Notes", readOnly: false, machine: { id: "mc_laptop", name: "MacBook" }, offline: true },
@@ -854,7 +859,10 @@ export function seedSnapshot(): Snapshot {
     usage,
     aiAccounts: [],
     claudeModels: FIRST_CLAUDE_MODELS,
-    aiProviders: [{ id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true }],
+    aiProviders: [
+      { id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true },
+      { id: "llama-cpp", kind: "server" as const, label: "llama.cpp", models: ["qwen4-35b"], paid: false, machine: { id: "mc_tower", name: "Office tower", port: 8080, away: false } },
+    ],
     plan: {
       weekPct: 41.5,
       weekResetsAt: new Date(Date.now() + 3 * 86_400_000).toISOString(),

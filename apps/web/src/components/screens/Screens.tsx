@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Bot as BotIcon, Gauge, History, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, CircleArrowUp, DatabaseBackup } from "lucide-react";
+import { ArrowUpRight, Bot as BotIcon, Gauge, History, Laptop, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, CircleArrowUp, DatabaseBackup } from "lucide-react";
 import { accountsInUse, ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type ActivityEntry, type Bot, type Message, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
@@ -22,6 +22,7 @@ import { RoutineList } from "../panels";
 import { AboutView } from "./AboutView";
 import { BackupsView } from "./BackupsView";
 import { ConnectionsView } from "./ConnectionsView";
+import { MachinesView } from "./MachinesView";
 import { NotificationsView } from "./NotificationsView";
 import { UpdatesView } from "./UpdatesView";
 import { SecuritySettings } from "../../auth/SecuritySettings";
@@ -499,6 +500,7 @@ const SETTINGS_LABEL: Record<SettingsTab, { label: string; icon: LucideIcon }> =
   about: { label: "About me", icon: UserRound },
   agents: { label: "Agents", icon: BotIcon },
   connections: { label: "Connections", icon: Plug },
+  computers: { label: "Your computers", icon: Laptop },
   notifications: { label: "Notifications", icon: Bell },
   security: { label: "Security", icon: Shield },
   backups: { label: "Backups", icon: DatabaseBackup },
@@ -577,6 +579,7 @@ export function SettingsModal() {
             {tab === "backups" && <BackupsView />}
             {tab === "updates" && <UpdatesView />}
             {tab === "connections" && <ConnectionsView />}
+            {tab === "computers" && <MachinesView />}
             {tab === "security" && <SecuritySettings />}
             {tab === "usage" && <UsageView />}
             {tab === "activity" && <ActivityView />}

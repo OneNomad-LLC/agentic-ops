@@ -13,6 +13,8 @@ const LONGEST_WAIT_MS = 30_000;
 const OPEN_WITHIN_MS = 120_000;
 const HOW_TO_ALLOW = process.platform === "darwin" ? " Allow Docker under System Settings, Privacy & Security, Files and Folders, then try again." : "";
 
+const SYSTEM = { darwin: "macOS", win32: "Windows" }[process.platform as string] ?? "Linux";
+
 export interface Folder {
   /** The project that works in it, or an id of its own when it is for an agent. */
   id: string;
@@ -168,7 +170,7 @@ export function startMachine({ server, id, name = machineName(), folders, driver
     });
     ws.on("open", () => {
       heard = true;
-      mine.call("hello", { id, name, folders: folders.all() }).then(
+      mine.call("hello", { id, name, system: SYSTEM, folders: folders.all() }).then(
         async (reply) => {
           link = mine;
           wait = 1000;

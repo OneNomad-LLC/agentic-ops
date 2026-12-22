@@ -280,12 +280,31 @@ test("bots can use a model on the laptop, through the one port its owner shared"
   assert.equal(server.said(chat.id)[1], "Hello from the laptop");
   const place = () => server.snap().aiProviders.find(({ id }) => id === provider.id)?.machine;
   assert.deepEqual(place(), { id: "mc_test_laptop", name: "Laptop", port, away: false });
+  const listed = () => server.snap().machines.find(({ id }) => id === "mc_test_laptop");
+  assert.deepEqual([listed()?.name, listed()?.named, listed()?.online], ["Laptop", false, true]);
+  assert.ok(listed()?.system);
+  server.engine.renameMachine("mc_test_laptop", "  Office tower ");
+  assert.deepEqual([listed()?.name, place()?.name, server.machines.nameOf("mc_test_laptop")], ["Office tower", "Office tower", "Office tower"]);
+  server.engine.renameMachine("mc_test_laptop", " ");
+  assert.equal(listed()?.name, "Office tower");
+  // The same program there again is the same entry, whatever it is called now.
+  assert.equal((await server.providers.connect("server", { ...details, name: "Renamed" })).id, provider.id);
   machine.rest();
   await server.until("the laptop to leave", () => server.providers.access(`${provider.id}/small-one`).length === 0);
   assert.equal(place()?.away, true);
   machine.reconnect();
   await server.until("the laptop to come back", () => place()?.away === false);
+  assert.equal(listed()?.name, "Office tower", "the owner's name stays, not the computer's own");
+  server.engine.removeMachine("mc_test_laptop");
+  assert.ok(listed(), "it is connected");
+  machine.rest();
+  await server.until("the laptop to leave again", () => listed()?.online === false);
+  assert.ok(listed()?.seenAt);
+  server.engine.removeMachine("mc_test_laptop");
+  assert.ok(listed(), "a model there is in use");
   server.providers.remove(provider.id);
+  server.engine.removeMachine("mc_test_laptop");
+  assert.equal(listed(), undefined);
 });
 
 test("model servers on this computer are found, and one that reads too little at a time is turned down", async (t) => {

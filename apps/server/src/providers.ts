@@ -160,6 +160,15 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
     if (saved?.machine && saved.url) machines.relays.open(saved.machine, portOf(new URL(saved.url))).catch((error) => console.error("Could not open the way to a model:", error));
   }
 
+  /** Two computers may both run Ollama. A second one gets a number. */
+  function freeId(id: string, machine: string | undefined) {
+    if (!machine) return id;
+    const taken = new Set(ops.snap().aiProviders.map((provider) => provider.id));
+    let free = id;
+    for (let n = 2; taken.has(free); n++) free = `${id}-${n}`;
+    return free;
+  }
+
   return {
     async connect(kind, given) {
       const fields: Fields = {};
@@ -173,8 +182,11 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
       const there = machine ? machines.nameOf(machine) : null;
       if (machine && !there) throw new Error("That computer is not connected.");
       const reached = machine ? { ...fields, url: await machines.relays.open(machine, portOf(new URL(fields.url ?? ""))) } : fields;
-      const id = kind === "server" ? slug(fields.name ?? "") : kind;
-      const before = ops.snap().aiProviders.find((provider) => provider.id === id);
+      const all = ops.snap().aiProviders;
+      const port = machine ? portOf(new URL(fields.url ?? "")) : null;
+      const same = machine && all.find((provider) => provider.machine?.id === machine && provider.machine.port === port);
+      const id = same ? same.id : kind === "server" ? freeId(slug(fields.name ?? ""), machine) : kind;
+      const before = all.find((provider) => provider.id === id);
       if (before && (before.kind !== kind || before.machine?.id !== machine)) throw new Error("That name is taken. Pick another.");
       const { models, prices, sizes } = await check(kind, reached).catch((error: Error) => {
         throw machine ? new Error(`Nothing usable answered at ${fields.url} on ${there}. ${error.message}`) : error;
@@ -183,7 +195,7 @@ export function createProviders(ops: Ops, vault: Vault, machines: Machines): Pro
       const provider: AiProvider = { id, kind, label: fields.name ?? AI_PROVIDER_FORMS[kind].label, models, paid, ...(machine && there && { machine: { id: machine, name: there, port: portOf(new URL(fields.url ?? "")), away: false } }) };
       vault.put(`ai_${id}`, { key: fields.key ?? "", url: (fields.url ?? "").replace(/\/+$/, ""), prices: JSON.stringify(prices), sizes: JSON.stringify(sizes ?? {}), at: nowIso(), ...(machine && { machine }) });
       ops.emit({ type: "ai_provider_upsert", provider });
-      ops.record("safety", "You", null, null, `Connected ${provider.label} for bots to run on`);
+      ops.record("safety", "You", null, null, `Connected ${provider.label}${there ? ` on ${there}` : ""} for bots to run on`);
       return provider;
     },
 

@@ -1306,6 +1306,19 @@ export function createMockBackend(): OpsBackend {
       record("safety", "You", null, null, `Connected ${label}`);
     },
 
+    renameMachine(machineId, name) {
+      const machine = snap.machines.find(({ id }) => id === machineId);
+      if (!machine || !name.trim()) return;
+      emit({ type: "machine_upsert", machine: { ...machine, name: name.trim(), named: true } });
+      for (const provider of snap.aiProviders) if (provider.machine?.id === machineId) emit({ type: "ai_provider_upsert", provider: { ...provider, machine: { ...provider.machine, name: name.trim() } } });
+      for (const project of snap.projects) if (project.localMachine?.id === machineId) emit({ type: "project_upsert", project: { ...project, localMachine: { id: machineId, name: name.trim() } } });
+      for (const folder of snap.agentFolders) if (folder.machine.id === machineId) emit({ type: "agent_folder_upsert", folder: { ...folder, machine: { id: machineId, name: name.trim() } } });
+    },
+
+    removeMachine(machineId) {
+      emit({ type: "machine_removed", id: machineId });
+    },
+
     setConnectionEnabled(connectionId, enabled) {
       const connection = snap.connections.find((c) => c.id === connectionId);
       if (!connection || connection.enabled === enabled) return;

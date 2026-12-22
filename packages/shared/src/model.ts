@@ -127,6 +127,20 @@ export const projectSchema = z.object({
 });
 export type Project = z.infer<typeof projectSchema>;
 
+/** One of the owner's computers, connected through the desktop app. */
+export const machineSchema = z.object({
+  id: z.string(),
+  /** The owner's name for it, or else the computer's own. */
+  name: z.string(),
+  /** Whether the owner named it. */
+  named: z.boolean(),
+  /** Such as "macOS". Older apps do not say. */
+  system: z.string().nullable(),
+  online: z.boolean(),
+  seenAt: z.string().nullable(),
+});
+export type Machine = z.infer<typeof machineSchema>;
+
 /** A folder on the owner's machine that a permanent agent may use, as well as its own computer on the server. */
 export const agentFolderSchema = z.object({
   id: z.string(),
@@ -532,6 +546,7 @@ export const snapshotSchema = z.object({
   director: directorStateSchema,
   projects: z.array(projectSchema),
   bots: z.array(botSchema),
+  machines: z.array(machineSchema),
   agentFolders: z.array(agentFolderSchema),
   templates: z.array(agentTemplateSchema),
   workItems: z.array(workItemSchema),

@@ -3,6 +3,7 @@ import { aiAccountSchema, aiProviderSchema, planStatusSchema } from "./ai";
 import {
   activityEntrySchema,
   agentFolderSchema,
+  machineSchema,
   agentTemplateSchema,
   botSchema,
   botStateSchema,
@@ -36,6 +37,8 @@ export const opsEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("project_upsert"), project: projectSchema }),
   z.object({ type: z.literal("agent_folder_upsert"), folder: agentFolderSchema }),
   removed("agent_folder_removed"),
+  z.object({ type: z.literal("machine_upsert"), machine: machineSchema }),
+  removed("machine_removed"),
   z.object({ type: z.literal("template_upsert"), template: agentTemplateSchema }),
   z.object({ type: z.literal("work_item_upsert"), item: workItemSchema }),
   z.object({ type: z.literal("routine_upsert"), routine: routineSchema }),

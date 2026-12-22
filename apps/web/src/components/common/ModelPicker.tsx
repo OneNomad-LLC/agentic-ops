@@ -3,6 +3,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { useSnapshot } from "../../hooks/useSnapshot";
 import { useModels } from "../../hooks/useModels";
 import { modelsByProvider } from "../../lib/states";
 import { menuCls, triggerCls } from "./Select";
@@ -44,7 +45,8 @@ export function ModelPicker({
   const known = useModels();
   const list = models ?? known;
   const offered = list.includes(value) || !value ? list : [value, ...list];
-  const groups = modelsByProvider(offered);
+  const groups = modelsByProvider(offered, useSnapshot()?.aiProviders);
+  const running = groups.find((group) => group.models.includes(value));
 
   return (
     <Popover.Root
@@ -61,7 +63,7 @@ export function ModelPicker({
           type="button"
           role="combobox"
           aria-label={ariaLabel}
-          title={value}
+          title={running && running.title !== running.provider ? `${value}, ${running.title}` : value}
           aria-expanded={open}
           data-state={open ? "open" : "closed"}
           className={triggerCls(size, true, className)}
@@ -92,12 +94,12 @@ export function ModelPicker({
             <Command.List className="max-h-[min(300px,var(--radix-popover-content-available-height))] overflow-y-auto p-1">
               <Command.Empty className="px-3 py-6 text-center text-[12.5px] text-ink-faint">No model matches.</Command.Empty>
               {groups.map((group) => (
-                <Command.Group key={group.provider} heading={group.provider} className={groupCls}>
+                <Command.Group key={group.provider} heading={group.title} className={groupCls}>
                   {group.models.map((model) => (
                     <Command.Item
                       key={model}
                       value={model}
-                      keywords={[group.provider]}
+                      keywords={[group.provider, group.title]}
                       onSelect={() => {
                         onChange(model);
                         setOpen(false);

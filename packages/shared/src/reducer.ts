@@ -82,6 +82,12 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
       case "project_upsert":
         s = { ...s, projects: upsert(s.projects, ev.project) };
         break;
+      case "machine_upsert":
+        s = { ...s, machines: upsert(s.machines, ev.machine) };
+        break;
+      case "machine_removed":
+        s = { ...s, machines: without(s.machines, ev.id) };
+        break;
       case "agent_folder_upsert":
         s = { ...s, agentFolders: upsert(s.agentFolders, ev.folder) };
         break;

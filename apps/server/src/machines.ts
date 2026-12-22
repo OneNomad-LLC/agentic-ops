@@ -1,8 +1,8 @@
 import { createLink, createRemoteDriver, SandboxError, type Link, type SandboxDriver, type Wire } from "@agentic-ops/sandbox";
-import type { AgentFolder, Project } from "@agentic-ops/shared";
+import type { AgentFolder, Machine as Known, Project } from "@agentic-ops/shared";
 import { z } from "zod";
 import { createFreezer, OFFLINE } from "./freeze";
-import type { Ops } from "./ops";
+import { nowIso, type Ops } from "./ops";
 import { createRelays, type Relays } from "./relays";
 import type { Runtime } from "./types";
 
@@ -14,7 +14,7 @@ const folder = z.object({
   readOnly: z.boolean().optional(),
 });
 type Given = z.infer<typeof folder>;
-const hello = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), name: z.string().trim().min(1).max(80), folders: z.array(folder).max(500) });
+const hello = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), name: z.string().trim().min(1).max(80), system: z.string().max(40).optional(), folders: z.array(folder).max(500) });
 
 interface Machine {
   id: string;
@@ -34,6 +34,10 @@ export interface Machines {
   /** Ways to model servers on these computers. */
   relays: Relays;
   nameOf(machineId: string): string | null;
+  /** The owner's name for a computer, wherever it shows. */
+  rename(machineId: string, name: string): void;
+  /** Drops one that is away and that nothing uses. */
+  remove(machineId: string): void;
 }
 
 /** The owner's own computers, connected through the desktop app, with the projects that work in a folder there and the agents that may use one. */
@@ -66,9 +70,16 @@ export function createMachines(ops: Ops): Machines {
   const agentFolder = (id: string) => snap().agentFolders.find((entry) => entry.id === id);
   const foldersOn = (machineId: string) => snap().agentFolders.filter((entry) => entry.machine.id === machineId);
 
+  const known = (id: string) => snap().machines.find((entry) => entry.id === id);
+  const modelsOn = (id: string) => snap().aiProviders.filter(({ machine }) => machine?.id === id);
+
+  function remember(id: string, patch: Partial<Known>) {
+    const before = known(id) ?? { id, name: "This computer", named: false, system: null, online: false, seenAt: null };
+    emit({ type: "machine_upsert", machine: { ...before, ...patch } });
+  }
+
   function modelsAway({ id, name }: Machine, away: boolean) {
-    const theirs = snap().aiProviders.filter(({ machine }) => machine?.id === id);
-    emit(...theirs.map((provider) => ({ type: "ai_provider_upsert" as const, provider: { ...provider, machine: { ...provider.machine!, name, away } } })));
+    emit(...modelsOn(id).map((provider) => ({ type: "ai_provider_upsert" as const, provider: { ...provider, machine: { ...provider.machine!, name, away } } })));
   }
 
   /** The last part of the path, with a number if the agent already has a folder of that name. */
@@ -107,6 +118,7 @@ export function createMachines(ops: Ops): Machines {
   function goOffline(machine: Machine) {
     if (online.get(machine.id) !== machine) return;
     online.delete(machine.id);
+    remember(machine.id, { online: false, seenAt: nowIso() });
     for (const project of linkedTo(machine.id)) move(project, { ...project, localOffline: true });
     modelsAway(machine, true);
     // An agent has its own computer to carry on with, so it is not paused.
@@ -115,12 +127,15 @@ export function createMachines(ops: Ops): Machines {
 
   /** Two sides can disagree after one was offline. A link holds only if both still have it. */
   function greet(link: Link, given: unknown) {
-    const { id, name, folders } = hello.parse(given);
+    const { id, name: own, system = null, folders } = hello.parse(given);
+    const saved = known(id);
+    const name = saved?.named ? saved.name : own;
     const before = online.get(id);
     const machine = { id, name, link };
     if (before) goOffline(before);
     before?.link.close(new SandboxError("This computer connected again."));
     online.set(id, machine);
+    remember(id, { name, system, online: true });
     const has = new Map(folders.map((entry) => [entry.id, entry]));
     for (const project of linkedTo(id)) {
       const place = has.get(project.id)?.folder;
@@ -147,7 +162,7 @@ export function createMachines(ops: Ops): Machines {
         drivers.get(id) ??
         createRemoteDriver(() => {
           const machine = online.get(id);
-          if (!machine) throw new SandboxError(`${name} is offline.`);
+          if (!machine) throw new SandboxError(`${known(id)?.name ?? name} is offline.`);
           return machine.link;
         });
       drivers.set(id, driver);
@@ -164,8 +179,39 @@ export function createMachines(ops: Ops): Machines {
       }
       emit(...snap().agentFolders.filter((entry) => !online.has(entry.machine.id)).map((entry) => ({ type: "agent_folder_upsert" as const, folder: { ...entry, offline: true } })));
       for (const provider of snap().aiProviders) {
-        if (provider.machine && !online.has(provider.machine.id)) emit({ type: "ai_provider_upsert", provider: { ...provider, machine: { ...provider.machine, away: true } } });
+        if (!provider.machine) continue;
+        // Its label used to end in the computer's name, which now shows by itself.
+        const label = provider.label.replace(` on ${provider.machine.name}`, "") || provider.label;
+        emit({ type: "ai_provider_upsert", provider: { ...provider, label, machine: { ...provider.machine, away: !online.has(provider.machine.id) } } });
       }
+      // Computers from before there was a list of them.
+      const { projects, agentFolders, aiProviders } = snap();
+      for (const place of [...projects.map((project) => project.localMachine), ...agentFolders.map((entry) => entry.machine), ...aiProviders.map((provider) => provider.machine)]) {
+        if (place && !known(place.id)) remember(place.id, { name: place.name });
+      }
+      for (const { id } of snap().machines) if (!online.has(id)) remember(id, { online: false });
+    },
+
+    rename(id, given) {
+      const name = given.trim().slice(0, 60);
+      const before = known(id);
+      if (!before || !name || name === before.name) return;
+      remember(id, { name, named: true });
+      const machine = online.get(id);
+      if (machine) machine.name = name;
+      emit(
+        ...linkedTo(id).map((project) => ({ type: "project_upsert" as const, project: { ...project, localMachine: { id, name } } })),
+        ...foldersOn(id).map((entry) => ({ type: "agent_folder_upsert" as const, folder: { ...entry, machine: { id, name } } })),
+        ...modelsOn(id).map((provider) => ({ type: "ai_provider_upsert" as const, provider: { ...provider, machine: { ...provider.machine!, name } } })),
+      );
+      ops.record("safety", "You", null, null, `Renamed the computer ${before.name} to ${name}`);
+    },
+
+    remove(id) {
+      const before = known(id);
+      if (!before || before.online || linkedTo(id).length + foldersOn(id).length + modelsOn(id).length > 0) return;
+      emit({ type: "machine_removed", id });
+      ops.record("safety", "You", null, null, `Removed the computer ${before.name}`);
     },
 
     attach(wire) {
