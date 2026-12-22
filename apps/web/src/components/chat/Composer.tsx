@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, AtSign, LoaderCircle, Mic, Paperclip, Square, X } from "lucide-react";
 import type { Bot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { useDraft } from "../../hooks/useDraft";
 import { uploadTo } from "../../lib/upload";
 import { backend } from "../../state/backend";
 import { useDictation } from "../../voice/dictation";
@@ -15,7 +16,7 @@ interface ComposerProps {
 }
 
 export function Composer({ bot, mentionable = [], disabledReason = null }: ComposerProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(bot.id);
   const [attached, setAttached] = useState<File[]>([]);
   const [untilDone, setUntilDone] = useState(false);
   const [sending, setSending] = useState(false);
@@ -32,6 +33,11 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   };
+
+  // A draft from before may be longer than one line.
+  useLayoutEffect(() => {
+    if (text && ref.current) autoResize(ref.current);
+  }, []);
 
   const send = async () => {
     const trimmed = text.trim();

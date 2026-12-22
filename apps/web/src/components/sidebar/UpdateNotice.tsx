@@ -7,14 +7,8 @@ const rowCls = "mb-1 flex w-full items-center gap-2 rounded-lg bg-accent-soft px
 
 /** Says when there is a new version, unless it installs itself. */
 export function UpdateNotice() {
-  const { server, app, outdated } = useUpdates();
+  const { server, app } = useUpdates();
   const setTab = useUi((s) => s.setSettingsTab);
-  if (outdated)
-    return (
-      <button onClick={() => window.location.reload()} className={rowCls}>
-        <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> Updated. Reload to use it
-      </button>
-    );
   const going = [server, app].find((status) => status?.state === "installing");
   if (going)
     return (

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { useDraft } from "../../hooks/useDraft";
 import { useNewestOpus } from "../../hooks/useModels";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
@@ -16,7 +17,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
   const newest = useNewestOpus();
   const [pickedModel, setModel] = useState<string | null>(null);
   const model = pickedModel ?? newest;
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(`new-${projectId ?? ""}`);
   const [untilDone, setUntilDone] = useState(false);
 
   if (!snap) return null;
@@ -28,6 +29,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
     const firstMessage = text.trim();
     if (!firstMessage) return;
     const chat = backend.startChat({ projectId: project?.id ?? null, firstMessage, model, goal: untilDone });
+    setText("");
     setView({ kind: "chat", chatId: chat.id });
   };
 

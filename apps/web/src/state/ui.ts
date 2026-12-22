@@ -78,6 +78,9 @@ interface UiState {
   /** The agent or the Director whose name, icon and instructions are being edited. */
   editBotId: string | null;
   setEditBotId: (botId: string | null) => void;
+  /** The owner asked the desktop app to update, so it restarts when that is done. */
+  appUpdating: boolean;
+  setAppUpdating: (on: boolean) => void;
   question: Question | null;
   ask: (question: Question | null) => void;
   collapsed: Record<string, boolean>;
@@ -124,6 +127,8 @@ export const useUi = create<UiState>((set) => ({
   setNewRoutineOpen: (newRoutineOpen, scope = {}) => set({ newRoutineOpen, newRoutineScope: newRoutineOpen ? scope : {} }),
   editBotId: null,
   setEditBotId: (editBotId) => set({ editBotId }),
+  appUpdating: false,
+  setAppUpdating: (appUpdating) => set({ appUpdating }),
   question: null,
   ask: (question) => set({ question }),
   collapsed: {},

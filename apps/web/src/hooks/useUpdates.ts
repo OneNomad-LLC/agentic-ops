@@ -4,11 +4,12 @@ import { desktop } from "../lib/desktop";
 import { BACKEND_MODE } from "../state/backend";
 import { useSnapshot } from "./useSnapshot";
 
-const HOUR_MS = 3_600_000;
+/** Often enough that every open page soon sees an update that started somewhere else. */
+const LOOK_EVERY_MS = 30_000;
 /** The version whose pages are open. The server's own may move on. */
 let opened: string | null = null;
 
-const refetchInterval = ({ state: { data } }: { state: { data?: UpdateStatus } }) => (data?.state === "installing" ? 2500 : HOUR_MS);
+const refetchInterval = ({ state: { data } }: { state: { data?: UpdateStatus } }) => (data?.state === "installing" ? 1500 : LOOK_EVERY_MS);
 
 /** Whether there are new versions of the server and of the desktop app. */
 export function useUpdates() {
@@ -19,6 +20,7 @@ export function useUpdates() {
     enabled: BACKEND_MODE === "remote",
     staleTime: 60_000,
     refetchInterval,
+    refetchIntervalInBackground: true,
     retry: false,
     queryFn: async () => {
       const reply = await fetch("/api/updates");
@@ -28,7 +30,7 @@ export function useUpdates() {
       return status;
     },
   });
-  const app = useQuery({ queryKey: ["updates", "app"], enabled: Boolean(desktop?.updates), staleTime: 60_000, refetchInterval, queryFn: () => desktop!.updates!() }).data;
+  const app = useQuery({ queryKey: ["updates", "app"], enabled: Boolean(desktop?.updates), staleTime: 60_000, refetchInterval, refetchIntervalInBackground: true, queryFn: () => desktop!.updates!() }).data;
   return {
     /** The server does not answer. During an update that is when it starts as the new version. */
     away,
