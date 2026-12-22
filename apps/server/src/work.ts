@@ -19,6 +19,7 @@ import type { Machines } from "./machines";
 import { createNotices } from "./notices";
 import type { Ops } from "./ops";
 import type { Computers } from "./sandbox/computers";
+import { createShown, type Shown } from "./shown";
 import { createProviders, type Providers } from "./providers";
 import { createUsage, readClaudePlan, type Usage } from "./usage";
 import type { Runtime, Store } from "./types";
@@ -32,6 +33,7 @@ export interface Work {
   usage: Usage;
   backups: Backups;
   archive: Archive;
+  shown: Shown;
   close(): Promise<void>;
 }
 
@@ -40,11 +42,12 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   const cards = createCards(ops, db);
   const archive = createArchive(db, ops);
   const accounts = createAccounts(ops, vault);
+  const shown = createShown(ops, computers);
   const connections = { ops, cards, vault, accounts, computers };
   let crossings: Crossings;
   const tools = (bot: Bot): BotTool[] => {
     if (bot.kind === "director") return [...directorTools(ops, cards, archive, runtime), ...historyTools(ops, archive, bot)];
-    return [...historyTools(ops, archive, bot), ...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
+    return [...historyTools(ops, archive, bot), ...acrossTools(crossings, bot), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
   const providers = createProviders(ops, vault, machines);
   const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
@@ -78,7 +81,9 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     usage,
     backups,
     archive,
+    shown,
     async close() {
+      shown.close();
       archive.close();
       stopKeeper();
       notices.close();

@@ -153,6 +153,8 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
     if (input && typeof input !== "string" && !Buffer.isBuffer(input)) input.on("error", () => child.kill());
     if (output) {
       output.on("error", () => child.kill());
+      // Whoever was reading has left, such as when a download is cancelled.
+      output.on("close", () => output.writableFinished || child.kill());
       let written = 0;
       child.stdout?.on("data", (chunk: Buffer) => {
         written += chunk.length;

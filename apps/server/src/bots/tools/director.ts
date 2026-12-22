@@ -66,6 +66,7 @@ export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "re
         const said = archive.read(bot.id, messages).map((message) => {
           if (message.kind === "text") return `${message.author === "user" ? "Owner" : message.author === "director" ? "Director" : bot.name}: ${message.text}`;
           if (message.kind === "tool") return `(${message.call.summary}: ${message.call.status}${message.call.status === "error" ? `, ${short(message.call.output ?? "", 300)}` : ""})`;
+          if (message.kind === "file") return `(showed the owner ${message.path})`;
           return message.kind === "event" ? `(${message.text})` : "(an approval card)";
         });
         return said.join("\n").slice(-MAX_READ) || "Nothing has been said yet.";

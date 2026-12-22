@@ -34,7 +34,7 @@ const ops = createOps(store);
 const machines = createMachines(ops);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir, machines.driverFor);
 const vault = openVault(db, config.dataDir);
-const { engine, runtime, accounts, providers, usage, backups, archive, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
+const { engine, runtime, accounts, providers, usage, backups, archive, shown, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
 startResetMail(ops, vault);
 
 const app = new Hono();
@@ -65,6 +65,7 @@ app.route("/api/backups", createBackupRoutes(backups));
 app.route("/api/earlier", archive.routes);
 const updates = createUpdates(ops);
 app.route("/api/updates", updates.routes);
+app.route("/api/shown", shown.routes);
 void updates.check();
 app.route("/api/voice", createVoiceRoutes());
 addScreenRoutes(app, computers);

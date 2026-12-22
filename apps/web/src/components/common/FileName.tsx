@@ -1,14 +1,23 @@
 import type { FileEntry } from "@agentic-ops/shared";
-import { remote } from "../../state/backend";
+import { listedFile } from "../../lib/files";
+import { useUi } from "../../state/ui";
 
-const cls = "min-w-0 flex-1 truncate font-mono text-[12px]";
+const cls = "min-w-0 flex-1 truncate text-left font-mono text-[12px]";
 
-/** The path, which downloads the file when there is a server to get it from. */
+/** The path, which opens the file, or downloads one that cannot be shown. */
 export function FileName({ file }: { file: FileEntry }) {
-  if (!remote) return <span className={cls}>{file.path}</span>;
+  const read = useUi((s) => s.read);
+  const target = listedFile(file);
+  if (!target.url) return <span className={cls}>{file.path}</span>;
+  if (target.view === "none")
+    return (
+      <a href={target.url} download title="Download" className={`${cls} hover:underline`}>
+        {file.path}
+      </a>
+    );
   return (
-    <a href={`/api/files/${file.id}`} download title="Download" className={`${cls} hover:underline`}>
+    <button onClick={() => read(target)} title="Open" className={`${cls} hover:underline`}>
       {file.path}
-    </a>
+    </button>
   );
 }

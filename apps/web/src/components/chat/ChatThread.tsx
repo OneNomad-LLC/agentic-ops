@@ -69,7 +69,7 @@ export function ChatThread({ bot, messages: latest, cards, bots }: ChatThreadPro
       )}
       {messages.map((message) => {
         const authorId =
-          message.kind === "text" || message.kind === "tool" || message.kind === "card" ? message.botId : null;
+          message.kind === "event" ? null : message.botId;
         const author = authorId ? bots.find((a) => a.id === authorId) : undefined;
         return <MessageRow key={message.id} message={message} bot={message.kind === "event" ? bot : author} cards={cards} bots={bots} />;
       })}

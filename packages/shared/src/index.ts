@@ -9,3 +9,4 @@ export * from "./connect";
 export * from "./ai";
 export * from "./backup";
 export * from "./updates";
+export * from "./files";

@@ -1,3 +1,4 @@
+import type { OpenFile } from "../lib/files";
 import type { Bot } from "@agentic-ops/shared";
 import { create } from "zustand";
 
@@ -81,6 +82,9 @@ interface UiState {
   /** The owner asked the desktop app to update, so it restarts when that is done. */
   appUpdating: boolean;
   setAppUpdating: (on: boolean) => void;
+  /** The file that is open over the app. */
+  reading: OpenFile | null;
+  read: (file: OpenFile | null) => void;
   question: Question | null;
   ask: (question: Question | null) => void;
   collapsed: Record<string, boolean>;
@@ -129,6 +133,8 @@ export const useUi = create<UiState>((set) => ({
   setEditBotId: (editBotId) => set({ editBotId }),
   appUpdating: false,
   setAppUpdating: (appUpdating) => set({ appUpdating }),
+  reading: null,
+  read: (reading) => set({ reading }),
   question: null,
   ask: (question) => set({ question }),
   collapsed: {},

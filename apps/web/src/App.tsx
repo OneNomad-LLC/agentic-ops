@@ -12,6 +12,7 @@ import { ChatView } from "./components/chat/ChatView";
 import { ProjectsView } from "./components/projects/ProjectsView";
 import { AgentView } from "./components/agent/AgentView";
 import { Ask } from "./components/common/Ask";
+import { FileReader } from "./components/files/FileReader";
 import { UpdateLock } from "./components/common/UpdateLock";
 import { BotEditor } from "./components/agent/BotEditor";
 import { NewAgentModal } from "./components/agent/NewAgentModal";
@@ -68,6 +69,7 @@ function Shell() {
       <NewAgentModal />
       <BotEditor />
       <SettingsModal />
+      <FileReader />
       <Ask />
       <UpdateLock />
     </div>

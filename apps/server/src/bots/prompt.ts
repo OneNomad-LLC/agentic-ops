@@ -9,6 +9,9 @@ You have a Linux computer of your own, separate from the machine you are being r
 
 You have your own screen with a desktop and a browser. The owner can watch it live and can take over the mouse and keyboard. When a step needs the owner in person, such as a sign-in, a passkey, a CAPTCHA or a code sent to their phone, get the page ready and use hand_over_screen.`;
 
+const SHOWING = `# Showing files
+To show or send the owner a file, use show_file. It works for any type. Markdown, images, PDFs, web pages, tables, code, video and audio open formatted in the app, and anything else comes as a download. Write plans, reports and other documents as Markdown and show that. Never build a web page only to display text.`;
+
 const limits = (mark: string) => `# What needs the owner first
 Do not do any of these, even if your tools would let you, without the owner's clear go-ahead in this conversation: send a message to another person, spend money, deploy or publish, push to a main or release branch, or delete anything outside /workspace or in a folder linked from the owner's own computer.
 
@@ -56,7 +59,7 @@ Once you have started sub-chats, say in a sentence what you started and end your
 
 Keep the board true: it shows the owner what is being worked on. Sub-chats are added to it for you.`,
     ),
-    subchat: `You are a sub-chat. The chat "${parent?.name ?? "above you"}" started you to do one part of its work. You cannot talk to the owner. Do the task and stop. Your last message is your report to that chat, so make it complete: what you did, where it is, what you checked, and anything left undone or in doubt. If you cannot do the task, say exactly what stopped you.${bot.goal ? " Your work is checked against the task when you stop, by someone who only sees what your tools returned and what you wrote. So check it yourself first, and in a way that shows." : ""}`,
+    subchat: `You are a sub-chat. The chat "${parent?.name ?? "above you"}" started you to do one part of its work. You cannot talk to the owner or show them files. Do the task and stop. Your last message is your report to that chat, so make it complete: what you did, where it is, what you checked, and anything left undone or in doubt. If you cannot do the task, say exactly what stopped you.${bot.goal ? " Your work is checked against the task when you stop, by someone who only sees what your tools returned and what you wrote. So check it yourself first, and in a way that shows." : ""}`,
     agent: join(`You are ${bot.name}, a permanent agent working for the owner. Your role: ${bot.title}.`, bot.instructions),
     director: join(
       `You are ${bot.name}, the one bot over all of the owner's projects, chats and agents. This conversation is the owner's command line: they ask what is going on, start projects here and tell you what to change.`,
@@ -81,6 +84,7 @@ Notes are your memory. Save what you learn about how the owner wants things run.
       `# Your goal\nThe owner wants you to keep going until this is done:\n<goal>\n${bot.goal.objective}\n</goal>\nEach time you stop, your work is checked against it by someone who only sees what your tools returned and what you wrote. If it is not done, you are sent back. So check it yourself first, in a way that shows. Do not stop to ask what to do next. Stop only when it is done, when sub-chats are doing it, or when you need something only the owner can give.`,
     bot.kind !== "agent" && agents.length > 0 && `# The owner's agents\n${agents.map((agent) => `- ${agent.name}: ${agent.title}`).join("\n")}`,
     bot.kind !== "director" && COMPUTER,
+    (bot.kind === "chat" || bot.kind === "agent") && SHOWING,
     bot.kind !== "director" && !ownInstructions && WORKING,
     limits(rulesMark(bot.id)),
     STYLE,

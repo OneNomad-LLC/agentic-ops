@@ -3,10 +3,12 @@ import type { Bot, Card, Message } from "@agentic-ops/shared";
 import { linkCls } from "../../auth/fields";
 import { cn } from "../../lib/cn";
 import { messageMenu } from "../../lib/menus";
+import { shelfOf } from "../../lib/files";
 import { fmtClock } from "../../lib/time";
 import { Markdown } from "../common/Markdown";
 import { RightClick } from "../common/Menu";
 import { BotTile } from "../common/BotTile";
+import { FileMessage } from "../files/FileMessage";
 import { ToolCallRow } from "./ToolCallRow";
 import { CardFrame } from "./CardFrame";
 import { CheckCircle2, ChevronDown, FileDiff } from "lucide-react";
@@ -51,7 +53,7 @@ function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text
             message.streaming && "stream-caret",
           )}
         >
-          <Markdown>{message.text || "\u200B"}</Markdown>
+          <Markdown shelf={bot && shelfOf(bot)}>{message.text || "\u200B"}</Markdown>
         </div>
       </div>
     </div>
@@ -133,7 +135,7 @@ export function MessageRow(props: MessageRowProps) {
   const { message } = props;
   if (message.kind === "card") return <Content {...props} />;
   return (
-    <RightClick menu={(spot) => messageMenu(message, spot)}>
+    <RightClick menu={(spot) => messageMenu(message, spot, props.bot)}>
       <div>
         <Content {...props} />
       </div>
@@ -160,6 +162,8 @@ function Content({ message, bot, cards, bots }: MessageRowProps) {
         </div>
       );
     }
+    case "file":
+      return <FileMessage message={message} bot={bot} />;
     case "event":
       return message.changes ? <ChangesMessage message={message} changes={message.changes} busy={bot?.state === "thinking" || bot?.state === "working"} /> : <EventMessage message={message} />;
   }

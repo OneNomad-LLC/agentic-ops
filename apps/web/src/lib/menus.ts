@@ -28,6 +28,7 @@ import {
   Zap,
 } from "lucide-react";
 import { workStatuses, type Bot, type Connection, type FileEntry, type Machine, type Message, type Note, type Project, type Routine, type Rule, type Snapshot, type WorkItem } from "@agentic-ops/shared";
+import { listedFile, shownFile, type OpenFile } from "./files";
 import type { Menu, Spot } from "../components/common/Menu";
 import { backend, remote } from "../state/backend";
 import { useUi, type View } from "../state/ui";
@@ -225,13 +226,16 @@ export const routineMenu = (routine: Routine, { here, readOnly }: Place & { read
   [!readOnly && { label: "Remove", icon: Trash2, danger: true, run: () => backend.removeRoutine(routine.id) }],
 ];
 
+const readMenu = (file: OpenFile): Menu[number] => [
+  file.view !== "none" && { label: "Open", icon: Eye, run: () => ui().read(file) },
+  file.url !== null && { label: "Download", icon: Download, run: () => window.location.assign(file.url!) },
+  { label: "Copy path", icon: Copy, run: () => copy(file.path) },
+];
+
 export function fileMenu(snap: Snapshot, file: FileEntry): Menu {
   const author = snap.bots.find((bot) => bot.id === file.byId);
   return [
-    [
-      remote !== null && { label: "Download", icon: Download, run: () => window.location.assign(`/api/files/${file.id}`) },
-      { label: "Copy path", icon: Copy, run: () => copy(file.path) },
-    ],
+    readMenu(listedFile(file)),
     [author !== undefined && open(conversationOf(author), `Open ${author.name}`)],
   ];
 }
@@ -240,10 +244,12 @@ export function fileMenu(snap: Snapshot, file: FileEntry): Menu {
 function textOf(message: Message): string {
   if (message.kind === "tool") return [message.call.summary, message.call.input, message.call.output].filter(Boolean).join("\n\n");
   if (message.kind === "event" && message.changes) return message.changes.files.map(({ path }) => path).join("\n");
+  if (message.kind === "file") return message.path;
   return message.kind === "card" ? "" : message.text;
 }
 
-export function messageMenu(message: Message, { selected, link }: Spot): Menu {
+export function messageMenu(message: Message, { selected, link }: Spot, bot?: Bot): Menu {
+  if (message.kind === "file") return [readMenu(shownFile(message, bot))];
   const text = textOf(message);
   const { call } = message.kind === "tool" ? message : { call: null };
   return [

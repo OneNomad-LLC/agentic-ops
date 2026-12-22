@@ -548,6 +548,32 @@ const event = (id: string, threadId: string, body: string, msAgo: number, tone: 
   createdAt: ago(msAgo),
 });
 
+const LAUNCH_PLAN = `# Launch plan
+
+Everything that has to be true before the pricing page goes live. **Target: Friday.**
+
+## Tiers
+
+| Tier | Price | Seats |
+| --- | ---: | ---: |
+| Starter | $19 | 3 |
+| Team | $49 | 10 |
+| Studio | $129 | Unlimited |
+
+## Left to do
+
+- [x] Copy for all three tiers
+- [x] Table on small screens
+- [ ] Checkout test with a real card
+- [ ] Redirect from \`/plans\`
+
+> The Team price is not final. Marcus is checking the margin.
+
+\`\`\`ts
+export const tiers = ["starter", "team", "studio"] as const;
+\`\`\`
+`;
+
 const threads: Message[] = [
   user("m_d1", DIRECTOR_ID, "Set up a project for the tower defense game, it lives in ~/Development/tower-defense.", 4 * HOUR + MIN),
   cardMsg("m_d2", DIRECTOR_ID, "k_info", 4 * HOUR),
@@ -581,6 +607,7 @@ const threads: Message[] = [
   event("m_p6", "c_pricing", "Started sub-chat Pricing table", 3 * HOUR),
   tool("m_p7", "c_pricing", "read_file", "Reading the current pricing page", "app/pricing/page.tsx, 84 lines", 3 * HOUR - MIN),
   tool("m_p8", "c_pricing", "shell", "Running the pricing tests", "12 passed", 2 * HOUR + MIN),
+  { id: "m_pf", kind: "file", threadId: "c_pricing", botId: "c_pricing", path: "docs/launch-plan.md", sizeBytes: LAUNCH_PLAN.length, view: "markdown", preview: LAUNCH_PLAN, createdAt: ago(2 * HOUR + 30_000) },
   cardMsg("m_p9", "c_pricing", "k_push", 2 * HOUR),
   event("m_p10", "c_pricing", "Pricing tests is blocked until you decide on the push", 2 * HOUR - MIN, "warn"),
 

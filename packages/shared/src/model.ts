@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fileViews } from "./files";
 import { aiAccountSchema, aiLoginSchema, aiProviderSchema, planStatusSchema } from "./ai";
 
 // ---------- bots ----------
@@ -310,6 +311,20 @@ export const messageSchema = z.discriminatedUnion("kind", [
     createdAt: z.string(),
     /** The files a turn changed, which the owner can put back. */
     changes: z.object({ files: z.array(fileChangeSchema), undone: z.boolean() }).optional(),
+  }),
+  /** A copy of a file as it was when the bot showed it. The server keeps it for as long as the conversation. */
+  z.object({
+    id: z.string(),
+    kind: z.literal("file"),
+    threadId: z.string(),
+    botId: z.string(),
+    /** Where it was, from the bot's folder. */
+    path: z.string(),
+    sizeBytes: z.number(),
+    view: z.enum(fileViews),
+    /** The start of what is text. */
+    preview: z.string().optional(),
+    createdAt: z.string(),
   }),
 ]);
 export type Message = z.infer<typeof messageSchema>;
