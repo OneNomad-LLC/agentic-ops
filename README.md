@@ -29,7 +29,7 @@ You need a server with Debian 13 or Ubuntu 24.04, at least 2 processors and 4 GB
 of memory, and a name that points to it. As root:
 
 ```sh
-git clone <this repository> /opt/agentic-ops
+git clone https://github.com/OneNomad-LLC/agentic-ops /opt/agentic-ops
 /opt/agentic-ops/infra/server/install.sh ops.example.com
 ```
 
