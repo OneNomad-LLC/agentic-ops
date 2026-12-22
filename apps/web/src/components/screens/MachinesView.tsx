@@ -28,10 +28,10 @@ function Row({ snap, machine }: { snap: Snapshot; machine: Machine }) {
           </span>
           <span className="flex items-center gap-1.5 text-[11.5px] text-ink-faint">
             <span className={machine.online ? "h-1.5 w-1.5 rounded-full bg-good-ink" : "h-1.5 w-1.5 rounded-full bg-ink-faint"} />
-            {machine.online ? "Connected" : machine.seenAt ? `Away. Last connected ${fmtRel(machine.seenAt)}` : "Away"}
+            {machine.online ? "Connected" : machine.seenAt ? `Offline · last seen ${fmtRel(machine.seenAt)}` : "Offline"}
           </span>
-          {models.length > 0 && <span className="mt-1 block text-[11.5px] text-ink-soft">Runs {models.join(", ")}</span>}
-          {folders.length > 0 && <span className="mt-1 block text-[11.5px] text-ink-soft">Folders for {folders.join(", ")}</span>}
+          {models.length > 0 && <span className="mt-1 block text-[11.5px] text-ink-soft">Models: {models.join(", ")}</span>}
+          {folders.length > 0 && <span className="mt-1 block text-[11.5px] text-ink-soft">Folders: {folders.join(", ")}</span>}
         </span>
         <button onClick={() => renameMachine(machine)} className={btnCls}>
           Rename
@@ -53,18 +53,16 @@ export function MachinesView() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-2xl">
-        <p className="mb-4 text-[12.5px] text-ink-soft">
-          Computers with the desktop app that are signed in here. Bots can use their models and the folders you link. To add one,{" "}
+        <div className="mb-2 flex justify-end">
           <a href={DOWNLOADS} target="_blank" rel="noreferrer" className={linkCls}>
-            install the app
-          </a>{" "}
-          on it and sign in.
-        </p>
+            Get the app
+          </a>
+        </div>
         <Panel>
           {snap.machines.map((machine) => (
             <Row key={machine.id} snap={snap} machine={machine} />
           ))}
-          {snap.machines.length === 0 && <Empty>No computer has connected yet.</Empty>}
+          {snap.machines.length === 0 && <Empty>No computers yet. Install the app on one and sign in.</Empty>}
         </Panel>
       </div>
     </div>

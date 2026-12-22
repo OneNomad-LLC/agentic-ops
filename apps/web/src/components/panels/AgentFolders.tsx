@@ -28,10 +28,7 @@ export function AgentFolders({ snap, agent, readOnly }: { snap: Snapshot; agent:
 
   return (
     <section>
-      <SectionTitle>Folders on your computer</SectionTitle>
-      <p className="mb-3 text-[12.5px] text-ink-soft">
-        {agent.name} can use these while your computer is on and the desktop app is open, and sees nothing else there. Its own files stay on the server.
-      </p>
+      <SectionTitle>Linked folders</SectionTitle>
       <Panel>
         {folders.map((folder) => (
           <div key={folder.id} className={cn(rowCls, "flex items-center gap-3 py-2.5")}>
@@ -47,7 +44,7 @@ export function AgentFolders({ snap, agent, readOnly }: { snap: Snapshot; agent:
             </span>
             <span className="shrink-0 text-[12px] text-ink-soft">{folder.readOnly ? "Read only" : "Read and change"}</span>
             {!readOnly && (
-              <button title="Remove access. The folder is left as it is." onClick={() => backend.unlinkFolder(folder.id)} className={iconBtnCls}>
+              <button title="Unlink. The folder is kept." onClick={() => backend.unlinkFolder(folder.id)} className={iconBtnCls}>
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
@@ -62,7 +59,7 @@ export function AgentFolders({ snap, agent, readOnly }: { snap: Snapshot; agent:
               {busy ? "Linking" : "Link a folder"}
             </button>
           ) : (
-            <p className="text-[12px] text-ink-faint">To link a folder, open this page in the desktop app.</p>
+            <p className="text-[12px] text-ink-faint">Link folders from the desktop app.</p>
           )}
           {busy && step && <span className="text-[12px] text-ink-faint">{step}…</span>}
         </div>

@@ -60,9 +60,6 @@ export function DirectorView({ tab = "chat" }: { tab?: DirectorTab }) {
             <span className="truncate text-[14px] font-semibold">{director.name}</span>
             <StateBadge state={director.state} />
           </div>
-          <div className="truncate text-[12px] text-ink-soft">
-            Your command line across every project and agent. It talks to chats and agents, never to sub-chats.
-          </div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
           <button
@@ -114,9 +111,6 @@ export function DirectorView({ tab = "chat" }: { tab?: DirectorTab }) {
           <div className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-line bg-panel">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <span className="text-[13px] font-semibold">{director.name} log</span>
-              <span className="text-[11.5px] text-ink-faint">
-                Everything checked, unblocked, retried or left for you, and why
-              </span>
             </div>
             <ul className="divide-y divide-line">
               {[...snap.directorLog, ...earlier.entries.toReversed()].map((entry) => (
@@ -129,7 +123,7 @@ export function DirectorView({ tab = "chat" }: { tab?: DirectorTab }) {
               ))}
               {snap.directorLog.length === 0 && (
                 <li className="px-4 py-8 text-center text-[12.5px] text-ink-faint">
-                  No scans yet. Run one and the log fills up here.
+                  No scans yet.
                 </li>
               )}
             </ul>

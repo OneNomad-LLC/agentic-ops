@@ -35,7 +35,7 @@ function Going({ status, away, onLeave }: { status: UpdateStatus; away: boolean;
         <CircleArrowUp className="h-5 w-5" />
       </span>
       <Dialog.Title className="mt-4 text-[17px] font-semibold">Updating to version {status.newer?.version ?? status.current}</Dialog.Title>
-      <Dialog.Description className="mb-5 mt-1 text-[13px] text-ink-soft">Agentic Ops opens again by itself when this is done.</Dialog.Description>
+      <Dialog.Description className="mb-5 mt-1 text-[13px] text-ink-soft">Reopens when done.</Dialog.Description>
       <Progress progress={progress} />
       <div className="mt-2.5 flex justify-between gap-3 text-[12px] text-ink-faint">
         <span aria-live="polite">{stepOf(status, away)}</span>
@@ -46,11 +46,11 @@ function Going({ status, away, onLeave }: { status: UpdateStatus; away: boolean;
       {seconds > TOO_LONG_S && (
         <div className="mt-6 border-t border-line pt-4 text-[12.5px] text-ink-soft">
           <p className="mb-3">
-            This takes longer than it should.
+            Taking longer than usual.
             {status.startedAt && (
               <>
                 {" "}
-                On the server, <code>journalctl -u agentic-ops-update</code> says what it is doing.
+                On the server, check <code>journalctl -u agentic-ops-update</code>.
               </>
             )}
           </p>

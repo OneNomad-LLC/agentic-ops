@@ -14,7 +14,7 @@ export function UpdateNotice() {
     return (
       <button onClick={() => setTab("updates")} className={`${rowCls} flex-col !items-stretch`}>
         <span className="flex items-center gap-2">
-          <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> Installing version {going.newer?.version ?? going.current}
+          <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> Installing {going.newer?.version ?? going.current}
         </span>
         {going.progress && <Progress progress={going.progress} />}
       </button>
@@ -23,7 +23,7 @@ export function UpdateNotice() {
   if (!waiting?.newer) return null;
   return (
     <button onClick={() => setTab("updates")} className={rowCls}>
-      <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> Version {waiting.newer.version} is out
+      <CircleArrowUp className="h-3.5 w-3.5 shrink-0" /> {waiting.newer.version} is available
     </button>
   );
 }

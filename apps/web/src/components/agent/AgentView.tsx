@@ -103,7 +103,7 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
 
       {archived && (
         <div className="flex items-center gap-3 border-b border-line bg-panel px-5 py-2.5 text-[12.5px] text-ink-soft">
-          <span className="flex-1">This agent is archived and read-only. Reopen it to carry on.</span>
+          <span className="flex-1">Archived and read-only</span>
           <button onClick={() => backend.setBotArchived(agent.id, false)} className={btnCls}>
             Reopen
           </button>

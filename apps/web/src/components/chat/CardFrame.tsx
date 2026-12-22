@@ -54,7 +54,7 @@ function Decision({ card, approveLabel }: { card: Decidable; approveLabel: strin
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={2}
-          placeholder="Why? The bot reads this and tries again differently. Optional."
+          placeholder="Why? (optional)"
           className="block w-full resize-none rounded-lg bg-canvas px-2.5 py-2 text-[12.5px] outline-none placeholder:text-ink-faint"
         />
         <div className="mt-2 flex justify-end gap-2">

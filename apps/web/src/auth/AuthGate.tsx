@@ -55,7 +55,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (away) {
     return (
       <AuthCard title="Can't reach the server">
-        <p className="mb-3 text-[12.5px] leading-relaxed text-ink-soft">It may be restarting for an update. This keeps trying by itself.</p>
+        <p className="mb-3 text-[12.5px] leading-relaxed text-ink-soft">Trying again…</p>
         <button onClick={again} className={btnCls}>
           Try now
         </button>
@@ -75,8 +75,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <AuthCard title="Open your setup link">
         <p className="text-[12.5px] leading-relaxed text-ink-soft">
-          This server has no owner yet. To make sure that it is you, open the link the installer printed. To see it again, run{" "}
-          <code className="font-mono text-[12px]">agentic-ops setup-link</code> on the server.
+          This server has no owner yet. Open the link the installer printed, or run{" "}
+          <code className="font-mono text-[12px]">agentic-ops setup-link</code> on the server to see it again.
         </p>
       </AuthCard>
     );

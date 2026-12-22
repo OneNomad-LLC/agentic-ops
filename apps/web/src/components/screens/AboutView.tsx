@@ -21,7 +21,7 @@ function AboutForm({ profile }: { profile: Profile }) {
       className="space-y-4"
     >
       <label className={label}>
-        <span className="mb-1 block">What bots call you</span>
+        <span className="mb-1 block">Name</span>
         <input className={inputCls} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
       </label>
       <div className={label}>
@@ -29,11 +29,11 @@ function AboutForm({ profile }: { profile: Profile }) {
         <Select ariaLabel="Time zone" value={draft.timeZone} onChange={(timeZone) => set({ timeZone })} options={ZONES.map((zone) => ({ value: zone, label: zone.replaceAll("_", " ") }))} />
       </div>
       <label className={label}>
-        <span className="mb-1 block">How things should be written</span>
+        <span className="mb-1 block">Writing style</span>
         <textarea className={inputCls} rows={3} value={draft.writingStyle} onChange={(e) => set({ writingStyle: e.target.value })} />
       </label>
       <label className={label}>
-        <span className="mb-1 block">Rules that always hold</span>
+        <span className="mb-1 block">Rules</span>
         <textarea className={inputCls} rows={6} value={draft.standingRules} onChange={(e) => set({ standingRules: e.target.value })} />
       </label>
       <div className="flex justify-end">
@@ -51,7 +51,7 @@ export function AboutView() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-2xl">
-        <p className="mb-4 text-[12.5px] text-ink-soft">Every chat and agent reads this. It is the only thing they all share.</p>
+        <p className="mb-4 text-[12.5px] text-ink-soft">Shared with every chat and agent</p>
         <AboutForm profile={profile} />
       </div>
     </div>

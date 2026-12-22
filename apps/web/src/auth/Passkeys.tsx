@@ -73,7 +73,6 @@ export function Passkeys() {
       >
         Passkeys
       </SectionTitle>
-      <p className="mb-2 text-[12px] text-ink-faint">Sign in without a password. Touch ID works here.</p>
       <ErrorText>{error ?? (list.error ? "Could not load your passkeys." : null)}</ErrorText>
       <Panel>
         {passkeys.map((passkey) => (

@@ -10,4 +10,4 @@ export function machineUse(snap: Snapshot, id: string): { models: string[]; fold
 }
 
 /** Where a provider's models run, such as "llama.cpp on Workstation". */
-export const placeOf = ({ label, machine }: AiProvider) => (machine ? `${label} on ${machine.name}${machine.away ? " (away)" : ""}` : label);
+export const placeOf = ({ label, machine }: AiProvider) => (machine ? `${label} on ${machine.name}${machine.away ? " (offline)" : ""}` : label);

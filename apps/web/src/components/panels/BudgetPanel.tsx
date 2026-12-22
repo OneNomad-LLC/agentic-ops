@@ -85,7 +85,7 @@ export function BudgetPanel({ snap, target, kind, readOnly, onChange }: Props) {
   const rows = snap.usage.filter((u) => u.date >= since && (kind === "project" ? u.projectId === target.id : u.botId === target.id));
   return (
     <Wrap>
-      <SectionTitle>Used so far</SectionTitle>
+      <SectionTitle>Usage</SectionTitle>
       <Panel className="space-y-4 p-4">
         <Meter used={target.spentMonthUsd} limit={target.budgetMonthlyUsd} label={`$${target.spentMonthUsd.toFixed(2)} pay-per-use this month`} />
         <Meter used={target.planShareUsedPct} limit={target.planShareLimitPct} label={`${target.planShareUsedPct}% of this week's Claude plan`} />
@@ -109,9 +109,6 @@ export function BudgetPanel({ snap, target, kind, readOnly, onChange }: Props) {
           disabled={readOnly}
           onChange={(planShareLimitPct) => change({ planShareLimitPct })}
         />
-        <p className="text-[12px] text-ink-faint">
-          Leave a limit empty for none. Subscription use is tracked here but never charged to the pay-per-use budget.
-        </p>
       </Panel>
 
       <SectionTitle>Priority</SectionTitle>
@@ -123,7 +120,7 @@ export function BudgetPanel({ snap, target, kind, readOnly, onChange }: Props) {
         className="w-40"
         options={priorities.map((priority) => ({ value: priority, label: PRIORITY_LABEL[priority] }))}
       />
-      <p className="mt-2 text-[12px] text-ink-faint">When usage runs short, low priority pauses first and resumes when the limit resets.</p>
+      <p className="mt-2 text-[12px] text-ink-faint">Low priority pauses first when a limit is near.</p>
 
       <Breakdown title="Usage by model" rows={rows} keyOf={(r) => r.model} nameOf={(model) => model} />
       {kind === "project" && (

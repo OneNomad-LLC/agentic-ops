@@ -8,7 +8,7 @@ export function ComputerButton({ botId }: { botId: string }) {
   const setComputerBotId = useUi((s) => s.setComputerBotId);
   return (
     <button
-      title={open ? "Close the computer" : "Open the computer"}
+      title={open ? "Close computer" : "Open computer"}
       aria-pressed={open}
       onClick={() => setComputerBotId(open ? null : botId)}
       className={cn("rounded-lg p-1.5 hover:bg-hover hover:text-ink", open ? "bg-hover text-ink" : "text-ink-soft")}

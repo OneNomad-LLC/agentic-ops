@@ -17,7 +17,7 @@ interface Enrolment {
 function BackupCodes({ codes }: { codes: string[] }) {
   return (
     <div>
-      <p className="mb-2 text-[12.5px] text-ink-soft">Save these backup codes now. They are shown only once and each works one time.</p>
+      <p className="mb-2 text-[12.5px] text-ink-soft">Save these backup codes. Each works once, and they are not shown again.</p>
       <ul className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg bg-chip p-3 font-mono text-[12.5px]">
         {codes.map((code) => (
           <li key={code}>{code}</li>
@@ -63,7 +63,7 @@ function ConfirmEnrolment({ totpURI, backupCodes, onDone, onCancel }: Enrolment 
 
   return (
     <div className="space-y-3">
-      <p className="text-[12.5px] text-ink-soft">Scan this with your authenticator app, or type the secret in by hand.</p>
+      <p className="text-[12.5px] text-ink-soft">Scan with your authenticator app, or type in the secret.</p>
       <div className="h-44 w-44">{qr && <img src={qr} alt="QR code for your authenticator app" className="rounded-lg" />}</div>
       <code className="block break-all font-mono text-[12px]">{secret}</code>
       <BackupCodes codes={backupCodes} />
@@ -145,7 +145,7 @@ export function TwoFactor({ enabled }: { enabled: boolean }) {
       <Panel>
         <div className="flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1 text-[13px]">
-            {enabled ? "On. Signing in with your password also asks for a code." : "Off. Add a code from an authenticator app."}
+            {enabled ? "On" : "Off"}
           </span>
           {!content && enabled && (
             <>

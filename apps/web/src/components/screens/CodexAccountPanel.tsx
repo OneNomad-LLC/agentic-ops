@@ -73,7 +73,7 @@ export function CodexAccountPanel({ snap }: { snap: Snapshot }) {
         snap={snap}
         kind="codex"
         name="ChatGPT"
-        about="Optional. Bots can also run on your ChatGPT plan, through Codex."
+        about="Use your ChatGPT plan (optional)"
         signIn={pending ? null : signIn}
         signOut={(account) => void run(() => send<SignInState>("/api/codex/sign-out", { account }), (reply) => settle(reply.data))}
         busy={busy}
@@ -83,20 +83,20 @@ export function CodexAccountPanel({ snap }: { snap: Snapshot }) {
           <div className="space-y-3 border-t border-line px-4 py-3">
             {pending.code ? (
               <>
-                <p className="text-[12.5px] text-ink-soft">Enter this code on OpenAI's page. It works for 15 minutes.</p>
+                <p className="text-[12.5px] text-ink-soft">Enter this code on OpenAI's page. Valid for 15 minutes.</p>
                 <div className="flex items-center gap-2">
                   <span className="rounded-lg bg-chip px-3 py-1.5 font-mono text-[15px] tracking-wider">{pending.code}</span>
-                  <button title="Copy the code" onClick={() => void navigator.clipboard.writeText(pending.code ?? "")} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+                  <button title="Copy code" onClick={() => void navigator.clipboard.writeText(pending.code ?? "")} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
                     <Copy className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </>
             ) : (
-              <p className="text-[12.5px] text-ink-soft">Approve access on OpenAI's page. The rest happens by itself.</p>
+              <p className="text-[12.5px] text-ink-soft">Approve access on OpenAI's page.</p>
             )}
             <div className="flex flex-wrap items-center gap-2">
               <a href={pending.link} target="_blank" rel="noreferrer" className={cn(pending.code ? btnPrimaryCls : btnCls, "inline-flex items-center gap-1.5")}>
-                {pending.code ? "Open OpenAI's page" : "Open the page again"} <ExternalLink className="h-3 w-3" />
+                {pending.code ? "Open page" : "Open page again"} <ExternalLink className="h-3 w-3" />
               </a>
               <button
                 onClick={() => {
@@ -109,7 +109,7 @@ export function CodexAccountPanel({ snap }: { snap: Snapshot }) {
               </button>
               {!pending.code && (
                 <button disabled={busy} onClick={() => getCode(pending.account)} className={cn(linkCls, "ml-auto")}>
-                  Did not come back? Use a code
+                  Use a code instead
                 </button>
               )}
             </div>

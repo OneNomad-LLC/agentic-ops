@@ -20,7 +20,7 @@ export function AccessPanel({ snap, targetId, readOnly, children }: Props) {
     <Wrap>
       <SectionTitle>Accounts and tools</SectionTitle>
       <p className="mb-3 text-[12.5px] text-ink-soft">
-        Only what is switched on here can be used. Bots never see a password or key: the server uses them on their behalf.
+        Bots never see passwords or keys.
       </p>
       <Panel>
         {snap.connections.map((connection) => {
@@ -35,9 +35,9 @@ export function AccessPanel({ snap, targetId, readOnly, children }: Props) {
                 <span className="block truncate text-[13px] font-medium">{connection.label}</span>
                 <span className="block truncate text-[11.5px] text-ink-faint">
                   {connection.account}
-                  {!connection.enabled && <span> · switched off in Settings</span>}
+                  {!connection.enabled && <span> · off in Settings</span>}
                   {connection.enabled && connection.status === "needs_sign_in" && (
-                    <span className="text-warn-ink"> · needs you to sign in again</span>
+                    <span className="text-warn-ink"> · sign in again</span>
                   )}
                 </span>
               </span>
@@ -53,7 +53,7 @@ export function AccessPanel({ snap, targetId, readOnly, children }: Props) {
             </div>
           );
         })}
-        {snap.connections.length === 0 && <Empty>No accounts connected yet.</Empty>}
+        {snap.connections.length === 0 && <Empty>No accounts connected.</Empty>}
       </Panel>
       {children && <div className="mt-7">{children}</div>}
     </Wrap>

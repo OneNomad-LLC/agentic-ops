@@ -94,7 +94,7 @@ function LiveClaudeAccount({ snap }: { snap: Snapshot }) {
       snap={snap}
       kind="claude"
       name="Claude"
-      about={!state ? "Checking" : state.installed ? "Your bots run on your own Claude plan, through Claude Code." : "Claude Code is not installed on the server."}
+      about={!state ? "Checking" : state.installed ? "Use your Claude plan" : "Claude Code is not installed on the server."}
       signIn={state?.installed && !approval ? signIn : null}
       signOut={(account) => void run(() => send<ClaudeSignInState>("/api/claude/sign-out", { account }), (reply) => settle(reply.data))}
       busy={busy}
@@ -102,16 +102,16 @@ function LiveClaudeAccount({ snap }: { snap: Snapshot }) {
     >
       {approval && !approval.byCode && (
         <div className="space-y-3 border-t border-line px-4 py-3">
-          <p className="text-[12.5px] text-ink-soft">Approve access on the Claude page. The rest happens by itself.</p>
+          <p className="text-[12.5px] text-ink-soft">Approve access on the Claude page.</p>
           <div className="flex flex-wrap items-center gap-2">
             <a href={approval.link ?? approval.codeLink} target="_blank" rel="noreferrer" className={cn(btnCls, "inline-flex items-center gap-1.5")}>
-              Open the page again <ExternalLink className="h-3 w-3" />
+              Open page again <ExternalLink className="h-3 w-3" />
             </a>
             <button onClick={cancel} className={btnCls}>
               Cancel
             </button>
             <button onClick={useCode} className={cn(linkCls, "ml-auto")}>
-              Did not come back? Use a code
+              Use a code instead
             </button>
           </div>
         </div>
@@ -119,15 +119,15 @@ function LiveClaudeAccount({ snap }: { snap: Snapshot }) {
       {approval?.byCode && (
         <Form onSubmit={finish} className="space-y-3 border-t border-line px-4 py-3">
           <p className="text-[12.5px] text-ink-soft">
-            Approve access on the Claude page, then paste the code it shows you.{" "}
+            Approve access, then paste the code.{" "}
             <a href={approval.codeLink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
-              Open the Claude page <ExternalLink className="h-3 w-3" />
+              Open page <ExternalLink className="h-3 w-3" />
             </a>
           </p>
-          <Field label="Code from Claude" autoComplete="off" spellCheck={false} autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
+          <Field label="Code" autoComplete="off" spellCheck={false} autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
           <div className="flex gap-2">
             <button disabled={busy || !code.trim()} className={btnPrimaryCls}>
-              Finish signing in
+              Sign in
             </button>
             <button type="button" onClick={cancel} className={btnCls}>
               Cancel

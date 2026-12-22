@@ -40,7 +40,7 @@ function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text
           <span className="text-[12.5px] font-semibold">{bot?.name ?? "Bot"}</span>
           <span className="text-[11px] text-ink-faint">{fmtClock(message.createdAt)}</span>
           {message.model && (
-            <span title="The model that wrote this" className="font-mono text-[10.5px] text-ink-faint">
+            <span title="Model" className="font-mono text-[10.5px] text-ink-faint">
               {message.model}
             </span>
           )}
@@ -95,7 +95,7 @@ function ChangesMessage({ message, changes, busy }: { message: Extract<Message, 
             <ChevronDown className={cn("h-3.5 w-3.5 text-ink-faint transition-transform", open && "rotate-180")} />
           </button>
           {!changes.undone && !asking && (
-            <button disabled={busy} title={busy ? "Once it has stopped" : "Put these files back as they were"} onClick={() => (setAsking(true), setOpen(true))} className={cn(linkCls, "disabled:opacity-40")}>
+            <button disabled={busy} title={busy ? "Available once it stops" : "Undo these changes"} onClick={() => (setAsking(true), setOpen(true))} className={cn(linkCls, "disabled:opacity-40")}>
               Undo
             </button>
           )}
@@ -114,12 +114,12 @@ function ChangesMessage({ message, changes, busy }: { message: Extract<Message, 
         )}
         {asking && !changes.undone && (
           <div className="flex items-center gap-2 border-t border-line px-3 py-2">
-            <span className="flex-1 text-ink-soft">Put these back as they were? Files that something else has changed too are left alone, and so is anything git ignores.</span>
+            <span className="flex-1 text-ink-soft">Undo these changes? Files changed since then, or ignored by git, are left alone.</span>
             <button onClick={() => setAsking(false)} className={btnCls}>
               Keep
             </button>
             <button onClick={() => (setAsking(false), backend.undoChanges(message.id))} className={btnPrimaryCls}>
-              Put back
+              Undo
             </button>
           </div>
         )}

@@ -32,10 +32,9 @@ export function SecretsPanel({ project, readOnly }: { project: Project; readOnly
   };
   return (
     <section>
-      <SectionTitle>Project secrets</SectionTitle>
+      <SectionTitle>Secrets</SectionTitle>
       <p className="mb-3 text-[12.5px] text-ink-soft">
-        Add one only when the work needs its own, such as a client's key. The server puts it into requests to the site you name and
-        nowhere else. Bots never see it.
+        Sent only to the site you name. Bots never see them.
       </p>
       <Panel>
         {project.secrets.map((secret) => (
@@ -56,7 +55,7 @@ export function SecretsPanel({ project, readOnly }: { project: Project; readOnly
             )}
           </div>
         ))}
-        {project.secrets.length === 0 && <Empty>No secrets. This project uses its granted accounts.</Empty>}
+        {project.secrets.length === 0 && <Empty>No secrets yet.</Empty>}
       </Panel>
       {!readOnly && (
         <form onSubmit={add} className="mt-3 flex flex-wrap gap-2">
@@ -67,7 +66,7 @@ export function SecretsPanel({ project, readOnly }: { project: Project; readOnly
             autoComplete="new-password"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder={live ? "Value" : "Value (not stored in this preview)"}
+            placeholder="Value"
             className={cn(inputCls, "min-w-40 flex-1")}
           />
           <button type="submit" disabled={!ready} className={btnPrimaryCls}>

@@ -14,12 +14,12 @@ import { btnCls, btnPrimaryCls, Panel, SectionTitle, Toggle } from "../common/ui
 
 const minutes = (since: string) => Math.max(0, Math.floor((Date.now() - Date.parse(since)) / 60_000));
 
-function line({ newer, state, checkedAt, problem, current }: UpdateStatus, expect: string): string {
-  if (state === "installing") return `Installing version ${newer?.version ?? current}.`;
-  if (state === "ready") return `Version ${newer?.version} is downloaded. It is used from the next start on.`;
-  if (newer) return `Version ${newer.version} is out. ${expect}`;
-  if (problem) return "Could not tell whether there is a new version.";
-  return checkedAt ? `Up to date. Checked ${fmtRel(checkedAt)}.` : "Not checked yet.";
+function line({ newer, state, checkedAt, problem, current }: UpdateStatus): string {
+  if (state === "installing") return `Installing ${newer?.version ?? current}`;
+  if (state === "ready") return `${newer?.version} is downloaded. Restart to use it.`;
+  if (newer) return `${newer.version} is available`;
+  if (problem) return "Could not check";
+  return checkedAt ? `Up to date · checked ${fmtRel(checkedAt)}` : "Not checked yet";
 }
 
 function Going({ status: { progress, startedAt } }: { status: UpdateStatus }) {
@@ -38,8 +38,6 @@ function Going({ status: { progress, startedAt } }: { status: UpdateStatus }) {
 interface PartProps {
   title: string;
   status: UpdateStatus;
-  /** What happens when the owner installs a new one. */
-  expect: string;
   autoDetail: string;
   /** What to do for a copy that cannot replace itself. */
   byHand?: string;
@@ -49,7 +47,7 @@ interface PartProps {
   onAuto(): void;
 }
 
-function Part({ title, status, expect, autoDetail, byHand, busy, onCheck, onInstall, onAuto }: PartProps) {
+function Part({ title, status, autoDetail, byHand, busy, onCheck, onInstall, onAuto }: PartProps) {
   const { current, newer, state, problem, auto, canInstall } = status;
   return (
     <>
@@ -58,11 +56,11 @@ function Part({ title, status, expect, autoDetail, byHand, busy, onCheck, onInst
         <div className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-medium">Version {current}</span>
-            <span className="block text-[11.5px] text-ink-faint">{line(status, canInstall ? expect : "")}</span>
+            <span className="block text-[11.5px] text-ink-faint">{line(status)}</span>
           </span>
           {newer && (
             <a href={newer.link} target="_blank" rel="noreferrer" className={cn(linkCls, "shrink-0 text-[12.5px]")}>
-              What is new
+              What's new
             </a>
           )}
           {newer && canInstall ? (
@@ -108,28 +106,25 @@ export function UpdatesView() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-2xl">
-        <p className="mb-4 text-[12.5px] text-ink-soft">New versions are published on GitHub. The server looks for one every six hours{desktop ? ", and so does this app" : ""}, and whenever you open this page.</p>
         {server ? (
           <Part
             title="Server"
             status={server}
-            expect="Installing it takes a minute or two. The app is locked until then."
-            autoDetail="Installs a new version once no bot is working, or after a day at the latest. If it does not start, the old one is put back."
-            byHand="This copy was not set up by the installer, so it is updated by hand, with git."
+            autoDetail="Once no bot is working, or within a day"
+            byHand="Update this copy with git."
             busy={busy}
             onCheck={() => onServer("check")}
             onInstall={() => onServer("install")}
             onAuto={() => backend.updateWorkspace({ autoUpdate: !server.auto })}
           />
         ) : (
-          BACKEND_MODE === "mock" && <p className="text-[12.5px] text-ink-faint">There are no versions in sample data.</p>
+          BACKEND_MODE === "mock" && <p className="text-[12.5px] text-ink-faint">Not available in sample data.</p>
         )}
         {app && (
           <Part
-            title="App on this computer"
+            title="App"
             status={app}
-            expect="The app restarts to install it."
-            autoDetail="Downloads a new version by itself and uses it from the next start on."
+            autoDetail="On the next start"
             busy={busy}
             onCheck={() => inApp("check")}
             onInstall={() => {

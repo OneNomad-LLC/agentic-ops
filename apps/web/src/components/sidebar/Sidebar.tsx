@@ -357,7 +357,7 @@ export function Sidebar() {
 
       {stopped && (
         <div className="mx-3 mb-1 rounded-lg bg-bad-bg px-2.5 py-1.5 text-[12px] text-bad-ink">
-          Everything is stopped. Nothing is running.
+          Everything is stopped
         </div>
       )}
 

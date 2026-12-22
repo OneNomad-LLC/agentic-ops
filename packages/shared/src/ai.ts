@@ -91,15 +91,15 @@ export function withFirst(accounts: AiAccount[], id: string): AiAccount[] {
 export const AI_PROVIDER_FORMS: Record<AiProviderKind, ConnectForm & { label: string; description: string }> = {
   anthropic: {
     label: "Anthropic API key",
-    description: "Claude, paid by use",
-    help: "Each use is charged to the key's own account, apart from your Claude plan.",
+    description: "Claude, pay-per-use",
+    help: "Charged to the key, not your Claude plan.",
     link: "https://platform.claude.com/settings/keys",
     fields: [{ name: "key", label: "API key", secret: true, placeholder: "sk-ant-..." }],
   },
   openrouter: {
     label: "OpenRouter",
-    description: "Models from many companies on one key, paid by use",
-    help: "Name the models to offer, as OpenRouter writes them, with commas between them.",
+    description: "Many models on one key, pay-per-use",
+    help: "Write model names as OpenRouter does.",
     link: "https://openrouter.ai/keys",
     fields: [
       { name: "key", label: "API key", secret: true, placeholder: "sk-or-..." },
@@ -107,16 +107,16 @@ export const AI_PROVIDER_FORMS: Record<AiProviderKind, ConnectForm & { label: st
     ],
   },
   server: {
-    label: "Your own model server",
+    label: "Model server",
     description: "Ollama, LM Studio, vLLM or a gateway",
-    help: "It has to answer in Anthropic's message format, which current versions of Ollama and LM Studio do. The model needs to be good at using tools. To use one on your own computer, open this page in the desktop app there.",
+    help: "Needs Anthropic's message format, which Ollama and LM Studio have, and a model that is good with tools. For one on your own computer, use the desktop app there.",
     fields: [
       { name: "name", label: "Name", placeholder: "Workstation" },
       { name: "url", label: "Address", placeholder: "http://192.168.1.20:11434" },
-      { name: "models", label: "Models", placeholder: "Names, with commas between them" },
-      { name: "key", label: "Key, if it needs one", secret: true, optional: true },
-      { name: "inputPrice", label: "Dollars per million tokens in, if it charges", optional: true },
-      { name: "outputPrice", label: "Dollars per million tokens out, if it charges", optional: true },
+      { name: "models", label: "Models", placeholder: "model, model" },
+      { name: "key", label: "API key (optional)", secret: true, optional: true },
+      { name: "inputPrice", label: "Input price, $ per million tokens (optional)", optional: true },
+      { name: "outputPrice", label: "Output price, $ per million tokens (optional)", optional: true },
     ],
   },
 };

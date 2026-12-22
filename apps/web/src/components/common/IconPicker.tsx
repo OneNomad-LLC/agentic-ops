@@ -80,13 +80,11 @@ export function IconPicker({ value, onChange, label = "Icon" }: { value: string;
           })}
           {shown.length === 0 && <p className="col-span-full px-1 py-4 text-center text-[12px] text-ink-faint">No icon matches.</p>}
         </div>
-        <div className="border-t border-line px-3 py-1.5 text-[11px] text-ink-faint">
-          {query
-            ? matches.length > SHOWN
-              ? `Showing ${SHOWN} of ${matches.length}. Keep typing to narrow it down.`
-              : `${matches.length} ${matches.length === 1 ? "match" : "matches"}. Enter picks the first.`
-            : "A few to start with. Type to search every Lucide icon."}
-        </div>
+        {query && (
+          <div className="border-t border-line px-3 py-1.5 text-[11px] text-ink-faint">
+            {matches.length > SHOWN ? `${SHOWN} of ${matches.length.toLocaleString()}` : `${matches.length} ${matches.length === 1 ? "match" : "matches"}`}
+          </div>
+        )}
       </div>
     </div>
   );

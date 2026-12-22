@@ -36,7 +36,7 @@ function Connected({ children }: { children: ReactNode }) {
     <div className="grid h-screen place-items-center bg-canvas text-ink">
       {state === "failed" ? (
         <div className="text-center">
-          <p className="mb-3 text-[13px] text-ink-soft">Can't reach the server. It may be restarting, so this keeps trying.</p>
+          <p className="mb-3 text-[13px] text-ink-soft">Can't reach the server. Trying again…</p>
           <button className={btnCls} onClick={again}>
             Try now
           </button>

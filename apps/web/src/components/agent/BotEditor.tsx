@@ -66,7 +66,6 @@ function BotForm({ bot, onDone }: { bot: Bot; onDone: () => void }) {
 
   return (
     <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5">
-      {director && <p className="text-[12.5px] text-ink-soft">This is your Director. Name it anything you like.</p>}
       <div className="flex items-center gap-3">
         <BotTile bot={{ icon, color }} size={44} />
         <div className={cn("grid min-w-0 flex-1 gap-3", !director && "grid-cols-2")}>
@@ -88,7 +87,7 @@ function BotForm({ bot, onDone }: { bot: Bot; onDone: () => void }) {
         Instructions
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className={cn(inputCls, "mt-1.5 font-normal")} />
       </label>
-      {director ? <p className="text-[12px] text-ink-faint">Its models are on its page, under Settings.</p> : <ModelField value={model} onChange={setModel} />}
+      {director ? <p className="text-[12px] text-ink-faint">Models are in its Settings tab.</p> : <ModelField value={model} onChange={setModel} />}
       <div className="flex justify-end gap-2">
         <button onClick={onDone} className={btnCls}>
           Cancel
@@ -106,7 +105,7 @@ export function BotEditor() {
   const botId = useUi((s) => s.editBotId);
   const setEditBotId = useUi((s) => s.setEditBotId);
   const bot = snap?.bots.find((b) => b.id === botId && (b.kind === "agent" || b.kind === "director"));
-  const title = bot?.kind === "director" ? "Director settings: name and look" : bot ? `Edit ${bot.name}` : "Edit";
+  const title = bot ? `Edit ${bot.name}` : "Edit";
   return (
     <Modal open={Boolean(bot)} onOpenChange={(open) => !open && setEditBotId(null)} title={title}>
       {bot && <BotForm key={bot.id} bot={bot} onDone={() => setEditBotId(null)} />}

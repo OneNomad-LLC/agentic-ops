@@ -349,7 +349,7 @@ function ProjectPage({ snap, project, tab }: { snap: Snapshot; project: Project;
       </nav>
       {readOnly && (
         <div className="flex shrink-0 items-center gap-3 border-b border-line bg-warn-bg px-5 py-2 text-[12.5px] text-warn-ink">
-          <span className="min-w-0 flex-1">This project is archived and read only.</span>
+          <span className="min-w-0 flex-1">Archived and read-only</span>
           <button onClick={() => backend.updateProject(project.id, { status: "active" })} className={cn(btnCls, "bg-panel")}>
             Reopen
           </button>

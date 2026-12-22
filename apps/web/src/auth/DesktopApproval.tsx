@@ -28,7 +28,7 @@ export function DesktopApproval({ challenge, onDone }: { challenge: string; onDo
   return (
     <AuthCard title={sent ? "Signed in" : "Sign in to the desktop app?"}>
       <p className="mb-4 text-[12.5px] leading-relaxed text-ink-soft">
-        {sent ? "Carry on in the app. You can close this page." : "Only allow this if you just asked for it in the Agentic Ops app on this computer. It gets the same access as this browser."}
+        {sent ? "You can close this page." : "Only allow this if you just asked for it in the app. It gets the same access as this browser."}
       </p>
       <ErrorText>{error}</ErrorText>
       <div className="mt-4 flex gap-2">

@@ -72,9 +72,6 @@ export function NotesPanel({ snap, projectId, botId, readOnly, noun }: Props) {
       >
         {memory ? "Memory" : "Notes"}
       </SectionTitle>
-      <p className="mb-3 text-[12.5px] text-ink-soft">
-        {memory ? "What it remembers. Nothing here is shared with anyone else." : "Facts about this project. They stay in this project."}
-      </p>
       <Panel>
         {editing === "new" && <NoteEditor scope={scope} onDone={() => setEditing(null)} />}
         {notes.map((note) =>

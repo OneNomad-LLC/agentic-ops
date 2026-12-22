@@ -56,7 +56,7 @@ export function NewPasswordFields({ label, value, onChange, autoFocus }: { label
 
 export const CodeField = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
   <Field
-    label="6-digit code from your authenticator app"
+    label="6-digit code"
     inputMode="numeric"
     autoComplete="one-time-code"
     pattern="[0-9]{6}"

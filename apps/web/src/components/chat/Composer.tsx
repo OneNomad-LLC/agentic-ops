@@ -114,13 +114,13 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
           />
           {bot.kind !== "director" && <GoalToggle on={untilDone} onToggle={() => setUntilDone(!untilDone)} />}
           {bot.kind !== "director" && (
-            <button title="Attach files or images" onClick={() => fileRef.current?.click()} className={iconBtn}>
+            <button title="Attach files" onClick={() => fileRef.current?.click()} className={iconBtn}>
               <Paperclip className="h-4 w-4" />
             </button>
           )}
           {dictation.supported && (
             <button
-              title={dictation.state === "listening" ? "Stop and write it down" : dictation.state === "writing" ? "Writing it down" : "Dictate"}
+              title={dictation.state === "listening" ? "Finish" : dictation.state === "writing" ? "Transcribing" : "Dictate"}
               aria-pressed={dictation.state === "listening"}
               disabled={dictation.state === "writing"}
               onClick={dictation.toggle}
@@ -142,7 +142,7 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
           ))}
           {busy && (
             <button
-              title="Stop the running turn"
+              title="Stop"
               onClick={() => backend.stopTurn(bot.id)}
               className="rounded-lg bg-bad-bg p-1.5 text-bad-ink hover:brightness-95"
             >
@@ -164,11 +164,11 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
       </div>
       <p className="mt-1.5 px-1 text-[10.5px] text-ink-faint">
         {dictation.state === "listening"
-          ? "Listening. Click the microphone again when you are done."
+          ? "Listening. Click the microphone to finish."
           : dictation.progress !== null && dictation.progress < 1
-            ? `Getting the speech model, ${Math.round(dictation.progress * 100)}%. This happens once.`
+            ? `Downloading the speech model, ${Math.round(dictation.progress * 100)}%`
             : dictation.state === "writing"
-              ? "Writing it down"
+              ? "Transcribing"
               : "Enter to send · Shift+Enter for a new line"}
       </p>
     </div>

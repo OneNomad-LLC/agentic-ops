@@ -10,12 +10,12 @@ import { btnCls, inputCls, Panel, SectionTitle, Toggle } from "../common/ui";
 
 const rowCls = "flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0";
 
-function Row({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
+function Row({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
   return (
     <div className={rowCls}>
       <span className="min-w-0 flex-1">
         <span className="block text-[13px] font-medium">{title}</span>
-        <span className="block text-[11.5px] text-ink-faint">{detail}</span>
+        {detail && <span className="block text-[11.5px] text-ink-faint">{detail}</span>}
       </span>
       {children}
     </div>
@@ -37,52 +37,47 @@ export function NotificationsView() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-6">
       <div className="mx-auto max-w-3xl">
-        <SectionTitle>On this device</SectionTitle>
         <Panel>
           <Row
             title="Desktop notifications"
             detail={
               !canNotify
-                ? "This browser does not offer them."
+                ? "Not supported in this browser"
                 : blocked
-                  ? "Your browser has them blocked for this site. Allow them in its site settings."
-                  : "When something needs you, when a chat or agent is done, and when work is stuck."
+                  ? "Blocked. Allow them in your browser's site settings."
+                  : "When something needs you, finishes or gets stuck"
             }
           >
             {canNotify && !blocked && <Toggle on={desktop} label="Desktop notifications" onToggle={() => void turnNotifications(!desktop).then(setDesktop)} />}
           </Row>
-        </Panel>
-
-        <SectionTitle>Daily brief</SectionTitle>
-        <Panel>
-          <Row title="Write a brief each day" detail="What is done, moving and waiting on you, in the Director's chat. It uses no model.">
+          <Row title="Daily brief" detail="In the Director's chat">
             <input type="time" aria-label="Time of the brief" value={notify.briefAt} onChange={(e) => e.target.value && set({ briefAt: e.target.value })} className={cn(inputCls, "w-32 shrink-0")} />
             <Toggle on={notify.brief} label="Daily brief" onToggle={() => set({ brief: !notify.brief })} />
           </Row>
         </Panel>
 
-        <SectionTitle>By email</SectionTitle>
+        <SectionTitle>Email</SectionTitle>
         <Panel>
           {mailboxes.length === 0 ? (
-            <Row title="No mailbox is connected" detail="Connect one, and cards and the brief can be sent to you.">
+            <Row title="No mailbox connected">
               <button onClick={() => setTab("connections")} className={btnCls}>
-                Connect one
+                Connect
               </button>
             </Row>
           ) : (
             <>
-              <Row title="Send from" detail="It writes only to you, so it does not ask first.">
+              <Row title="Send from">
                 <Select
                   ariaLabel="Send from"
                   className="w-64"
                   value={mailbox?.id ?? ""}
                   onChange={(id) => set({ accountId: id || null })}
-                  options={[{ value: "", label: "Do not send email" }, ...mailboxes.map((entry) => ({ value: entry.id, label: entry.account }))]}
+                  options={[{ value: "", label: "Off" }, ...mailboxes.map((entry) => ({ value: entry.id, label: entry.account }))]}
                 />
               </Row>
               {mailbox && (
                 <>
-                  <Row title="Send to" detail="Empty sends to the same address.">
+                  <Row title="Send to">
                     <input
                       type="email"
                       aria-label="Send to"
@@ -93,7 +88,7 @@ export function NotificationsView() {
                       className={cn(inputCls, "w-64 shrink-0")}
                     />
                   </Row>
-                  <Row title="Cards" detail="Each approval as it comes up, with what would run.">
+                  <Row title="Approval cards">
                     <Toggle on={notify.cards} label="Email cards" onToggle={() => set({ cards: !notify.cards })} />
                   </Row>
                 </>

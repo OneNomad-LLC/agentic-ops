@@ -39,7 +39,7 @@ function usedBy(snap: Snapshot, grantedTo: string[]): string {
     projects ? `${projects} ${projects === 1 ? "project" : "projects"}` : "",
     agents ? `${agents} ${agents === 1 ? "agent" : "agents"}` : "",
   ].filter(Boolean);
-  return parts.length ? `Used by ${parts.join(" and ")}` : "Not used by any project or agent";
+  return parts.length ? `Used by ${parts.join(" and ")}` : "Not used";
 }
 
 interface Target {
@@ -89,7 +89,7 @@ function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Ta
   return (
     <Form onSubmit={begin} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
-        {begun ? "Carry on in your browser. This closes by itself once you are signed in." : <>You sign in on {server ? "the server's" : `${title}'s`} own page, so your password never comes here. {form.login} Whatever a bot wants to change still asks you first.</>}
+        {begun ? "Finish signing in in your browser." : <>Sign in on {server ? "the server's" : `${title}'s`} page. {form.login}</>}
       </p>
       {server &&
         !begun &&
@@ -111,7 +111,7 @@ function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Ta
         </button>
         {begun ? (
           <a href={begun.link} target="_blank" rel="noreferrer" className={cn(btnPrimaryCls, "inline-flex items-center gap-1.5")}>
-            Open the sign-in page <ExternalLink className="h-3.5 w-3.5" />
+            Open sign-in page <ExternalLink className="h-3.5 w-3.5" />
           </a>
         ) : (
           <button type="submit" disabled={busy} className={btnPrimaryCls}>
@@ -134,7 +134,7 @@ function DetailsForm({ target, onDone }: { target: Target; onDone: () => void })
     const url = here && URL.canParse(values.url ?? "") ? new URL(values.url ?? "") : null;
     if (!here || !url || !["localhost", "127.0.0.1"].includes(url.hostname)) return send(path, { ...body, fields: values });
     const { machine, error } = await here.shareModel(Number(url.port) || 80);
-    if (!machine) return { error: { message: error ?? "Your computer was not shared, so nothing was connected." } };
+    if (!machine) return { error: { message: error ?? "Not allowed, so nothing was connected." } };
     return send(path, { ...body, fields: { ...values, machine } });
   }
   const submit = () => void run(connect, onDone);
@@ -143,10 +143,10 @@ function DetailsForm({ target, onDone }: { target: Target; onDone: () => void })
     <Form onSubmit={submit} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
         {form.help}{" "}
-        {here && "For one on this computer, use its localhost address, such as http://localhost:11434. "}
+        {here && "For a local one, use its localhost address."}
         {form.link && (
           <a href={form.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
-            Open that page <ExternalLink className="h-3 w-3" />
+            Open page <ExternalLink className="h-3 w-3" />
           </a>
         )}
       </p>
@@ -182,20 +182,17 @@ function ModelProviders({ providers, onAdd }: { providers: AiProvider[]; onAdd: 
   return (
     <>
       <SectionTitle>Other models</SectionTitle>
-      <p className="mb-4 text-[12.5px] text-ink-soft">
-        Optional. Bots can run on these, or move to them when the plan runs out. The order is under Director, Settings.
-      </p>
       <Panel>
         {providers.filter((provider) => provider.kind !== "codex").map((provider) => (
           <div key={provider.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px] font-medium">
-                {provider.label} <span className="font-normal text-ink-faint">· {provider.paid ? "paid by use" : "free to use"}</span>
+                {provider.label} <span className="font-normal text-ink-faint">· {provider.paid ? "pay-per-use" : "free"}</span>
                 {provider.machine && (
                   <span className={cn("font-normal", provider.machine.away ? "text-warn-ink" : "text-ink-faint")}>
                     {" "}
                     · on {provider.machine.name}
-                    {provider.machine.away && ", which is away"}
+                    {provider.machine.away && " (offline)"}
                   </span>
                 )}
               </span>
@@ -249,7 +246,7 @@ function ConnectionRow({ snap, connection, onSignIn }: { snap: Snapshot; connect
               {connection.label} <span className="font-normal text-ink-faint">· {connection.account}</span>
             </span>
             <span className="block truncate text-[11.5px] text-ink-faint">
-              {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off. Nothing can use it."}
+              {connection.enabled ? usedBy(snap, connection.grantedTo) : "Off"}
             </span>
           </span>
           {removing ? (
@@ -311,8 +308,7 @@ export function ConnectionsView() {
         {live && <ModelProviders providers={snap.aiProviders} onAdd={setTarget} />}
         <SectionTitle>Accounts</SectionTitle>
         <p className="mb-4 text-[12.5px] text-ink-soft">
-          Accounts are connected once here. Each project and agent switches on what it may use from its own Access tab. Chats with
-          no project can use any account that is on.
+          Give access on a project's or agent's Access tab. Chats outside projects can use every account that is on.
         </p>
         {snap.connections.length > 0 && (
           <Panel>

@@ -49,8 +49,8 @@ const open = (view: View, label = "Open") => ({ label, icon: ArrowUpRight, run: 
 const pause = (paused: boolean, run: () => void) => ({ label: paused ? "Resume" : "Pause", icon: paused ? Play : Pause, run });
 const pin = (pinned: boolean, run: () => void) => ({ label: pinned ? "Unpin from the sidebar" : "Pin to the sidebar", icon: pinned ? PinOff : Pin, run });
 const rename = (name: string, save: (name: string) => void) => ({ label: "Rename", icon: TextCursorInput, run: () => ui().ask({ kind: "rename", name, save }) });
-const stop = (bot: Bot) => isBusy(bot) && { label: "Stop what it is doing", icon: CircleStop, run: () => backend.stopTurn(bot.id) };
-const computer = (bot: Bot) => ({ label: "Show its computer", icon: Monitor, run: () => ui().setComputerBotId(bot.id) });
+const stop = (bot: Bot) => isBusy(bot) && { label: "Stop", icon: CircleStop, run: () => backend.stopTurn(bot.id) };
+const computer = (bot: Bot) => ({ label: "Show computer", icon: Monitor, run: () => ui().setComputerBotId(bot.id) });
 const archive = (bot: Bot) => ({ label: bot.archivedAt ? "Reopen" : "Archive", icon: bot.archivedAt ? RotateCcw : Archive, run: () => backend.setBotArchived(bot.id, !bot.archivedAt) });
 
 /** Asks once more, and leaves the page if it was the one of what is deleted. */
@@ -186,10 +186,10 @@ export function workMenu(snap: Snapshot, item: WorkItem, { here, readOnly }: Pla
       },
     ],
     [
-      !here && item.projectId !== null && open({ kind: "projects", projectId: item.projectId, tab: "work" }, "Open the project"),
+      !here && item.projectId !== null && open({ kind: "projects", projectId: item.projectId, tab: "work" }, "Open project"),
       assignee !== undefined && { ...open(conversationOf(assignee), `Open ${assignee.name}`), icon: UserRound },
     ],
-    [{ label: "Copy the title", icon: Copy, run: () => copy(item.title) }],
+    [{ label: "Copy title", icon: Copy, run: () => copy(item.title) }],
   ];
 }
 
@@ -198,7 +198,7 @@ export const noteMenu = (note: Note, edit?: () => void, readOnly?: boolean): Men
   [!readOnly && { label: "Delete", icon: Trash2, danger: true, run: () => backend.removeNote(note.id) }],
 ];
 
-export const ruleMenu = (rule: Rule): Menu => [[{ label: "Remove this rule", icon: Trash2, danger: true, run: () => backend.removeRule(rule.id) }]];
+export const ruleMenu = (rule: Rule): Menu => [[{ label: "Remove", icon: Trash2, danger: true, run: () => backend.removeRule(rule.id) }]];
 
 export const connectionMenu = (connection: Connection, { signIn, remove }: { signIn: () => void; remove: (() => void) | false }): Menu => [
   [
@@ -218,8 +218,8 @@ export const machineMenu = (machine: Machine, free: boolean): Menu => [
 
 export const routineMenu = (routine: Routine, { here, readOnly }: Place & { readOnly?: boolean } = {}): Menu => [
   [
-    !here && routine.projectId !== null && open({ kind: "projects", projectId: routine.projectId, tab: "routines" }, "Open the project"),
-    !here && routine.agentId !== null && open({ kind: "agent", agentId: routine.agentId, tab: "routines" }, "Open the agent"),
+    !here && routine.projectId !== null && open({ kind: "projects", projectId: routine.projectId, tab: "routines" }, "Open project"),
+    !here && routine.agentId !== null && open({ kind: "agent", agentId: routine.agentId, tab: "routines" }, "Open agent"),
     !readOnly && pause(routine.paused, () => backend.setRoutinePaused(routine.id, !routine.paused)),
   ],
   [!readOnly && { label: "Remove", icon: Trash2, danger: true, run: () => backend.removeRoutine(routine.id) }],
@@ -230,7 +230,7 @@ export function fileMenu(snap: Snapshot, file: FileEntry): Menu {
   return [
     [
       remote !== null && { label: "Download", icon: Download, run: () => window.location.assign(`/api/files/${file.id}`) },
-      { label: "Copy the path", icon: Copy, run: () => copy(file.path) },
+      { label: "Copy path", icon: Copy, run: () => copy(file.path) },
     ],
     [author !== undefined && open(conversationOf(author), `Open ${author.name}`)],
   ];
@@ -248,14 +248,14 @@ export function messageMenu(message: Message, { selected, link }: Spot): Menu {
   const { call } = message.kind === "tool" ? message : { call: null };
   return [
     [
-      link !== null && { label: "Open the link", icon: ArrowUpRight, run: () => window.open(link, "_blank", "noopener,noreferrer") },
-      link !== null && { label: "Copy the link", icon: Link, run: () => copy(link) },
+      link !== null && { label: "Open link", icon: ArrowUpRight, run: () => window.open(link, "_blank", "noopener,noreferrer") },
+      link !== null && { label: "Copy link", icon: Link, run: () => copy(link) },
     ],
     [
-      selected !== "" && { label: "Copy what is selected", icon: Copy, run: () => copy(selected) },
-      call === null && text !== "" && { label: message.kind === "event" && message.changes ? "Copy the file names" : "Copy the message", icon: Copy, run: () => copy(text) },
-      Boolean(call?.input) && { label: "Copy what it was given", icon: Copy, run: () => copy(call?.input ?? "") },
-      Boolean(call?.output) && { label: "Copy the result", icon: Copy, run: () => copy(call?.output ?? "") },
+      selected !== "" && { label: "Copy selection", icon: Copy, run: () => copy(selected) },
+      call === null && text !== "" && { label: message.kind === "event" && message.changes ? "Copy file names" : "Copy message", icon: Copy, run: () => copy(text) },
+      Boolean(call?.input) && { label: "Copy input", icon: Copy, run: () => copy(call?.input ?? "") },
+      Boolean(call?.output) && { label: "Copy result", icon: Copy, run: () => copy(call?.output ?? "") },
       call !== null && !call.input && !call.output && { label: "Copy", icon: Copy, run: () => copy(call.summary) },
     ],
   ];

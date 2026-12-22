@@ -35,7 +35,7 @@ export function GoalStrip({ bot }: { bot: Bot }) {
           Carry on
         </button>
       )}
-      <button onClick={() => backend.setGoal(bot.id, "clear")} title="Stop working towards it. The chat stays." className={linkCls}>
+      <button onClick={() => backend.setGoal(bot.id, "clear")} title="Drop this goal" className={linkCls}>
         Drop
       </button>
     </div>
@@ -46,7 +46,7 @@ export function GoalStrip({ bot }: { bot: Bot }) {
 export function GoalToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
     <button
-      title={on ? "It keeps going until a check finds this done" : "Keep going until it's done"}
+      title="Keep going until it's done"
       aria-label="Keep going until it's done"
       aria-pressed={on}
       onClick={onToggle}

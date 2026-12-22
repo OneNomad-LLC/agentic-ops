@@ -98,7 +98,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       <ModelField value={fields.model} onChange={(model) => set({ model })} />
       {snap && snap.connections.length > 0 && (
         <fieldset>
-          <legend className={cn(labelCls, "mb-1.5")}>Accounts and tools it can use</legend>
+          <legend className={cn(labelCls, "mb-1.5")}>Accounts and tools</legend>
           {snap.connections.map((connection) => {
             const Icon = CONNECTION_ICONS[connection.kind];
             return (

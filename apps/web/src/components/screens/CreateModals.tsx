@@ -59,7 +59,6 @@ function NewProjectForm({ onDone }: { onDone: () => void }) {
           className={fieldCls}
         />
       </label>
-      <p className="text-[12px] text-ink-faint">Every chat in the project reads the brief.</p>
       <div className="flex justify-end gap-2">
         <button onClick={onDone} className={btnCls}>
           Cancel
@@ -116,7 +115,7 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
   return (
     <div className="space-y-4 p-5">
       <label className={labelCls}>
-        What should happen
+        Task
         <input
           autoFocus
           value={name}
@@ -165,7 +164,7 @@ function NewRoutineForm({ onDone }: { onDone: () => void }) {
             ]}
           />
         </label>
-        <p className="mt-1.5 text-[12px] text-ink-faint">A project routine starts a new chat each run.</p>
+        <p className="mt-1.5 text-[12px] text-ink-faint">In a project, each run is a new chat.</p>
       </div>
 
       <div className="flex justify-end gap-2">

@@ -17,13 +17,13 @@ function PickForm({ here, found, before, onDone }: { here: Here; found: Found; b
   const { busy, error, run } = useAction();
   async function connect() {
     const { machine, error } = await desktop!.shareModel(found.port);
-    if (!machine) return { error: { message: error ?? "You did not allow it, so nothing was connected." } };
+    if (!machine) return { error: { message: error ?? "Not allowed, so nothing was connected." } };
     return send("/api/models", { kind: "server", fields: { name, url: `http://localhost:${found.port}`, models: picked.join(","), machine } });
   }
   return (
     <Form onSubmit={() => void run(connect, onDone)} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
-        Bots can use these while {here.name} is on and this app is open. Each one is tried first, which can take a few minutes for a big model. It needs to be good at using tools.
+        Available while {here.name} is on and the app is open. Testing a big model can take a few minutes.
       </p>
       <label className="block text-[12px] text-ink-soft">
         <span className="mb-1 block">Name</span>
@@ -51,7 +51,7 @@ function PickForm({ here, found, before, onDone }: { here: Here; found: Found; b
           Cancel
         </button>
         <button type="submit" disabled={busy || picked.length === 0} className={btnPrimaryCls}>
-          {busy ? "Trying them" : "Connect"}
+          {busy ? "Testing" : "Connect"}
         </button>
       </div>
     </Form>
@@ -71,14 +71,11 @@ export function LocalModels({ providers, machines }: { providers: AiProvider[]; 
   }, []);
   useEffect(() => void look(), [look]);
   if (!desktop?.findModels) return null;
-  const name = machines.find(({ id }) => id === here?.machine)?.name ?? here?.name ?? "this computer";
+  const name = machines.find(({ id }) => id === here?.machine)?.name ?? here?.name ?? "";
   const connected = (found: Found) => providers.find(({ machine }) => machine?.id === here?.machine && machine?.port === found.port);
   return (
     <>
-      <SectionTitle>Models on this computer</SectionTitle>
-      <p className="mb-4 text-[12.5px] text-ink-soft">
-        This is {name}. Ollama, LM Studio, llama.cpp, vLLM and Jan are found by themselves while they run. For one on another port, add your own model server below with its localhost address.
-      </p>
+      <SectionTitle right={<span className="text-[12px] text-ink-faint">{name}</span>}>Local models</SectionTitle>
       <Panel>
         {here?.found.map((found) => {
           const provider = connected(found);
@@ -91,17 +88,17 @@ export function LocalModels({ providers, machines }: { providers: AiProvider[]; 
                 <span className="block truncate font-mono text-[11.5px] text-ink-faint">{found.models.join(", ")}</span>
               </span>
               <button onClick={() => setOpen(found)} className={provider ? btnCls : btnPrimaryCls}>
-                {provider ? "Change models" : "Connect"}
+                {provider ? "Change" : "Connect"}
               </button>
             </div>
           );
         })}
         <div className="flex items-center gap-3 px-4 py-3">
           <span className="min-w-0 flex-1 text-[12px] text-ink-faint">
-            {looking ? "Looking" : here?.found.length ? "Missing one? Start it, then look again." : "None is running. Start one, then look again."}
+            {looking ? "Looking…" : here?.found.length ? "On another port? Add it under Other models." : "None running"}
           </span>
           <button disabled={looking} onClick={() => void look()} className={btnCls}>
-            Look again
+            Refresh
           </button>
         </div>
       </Panel>

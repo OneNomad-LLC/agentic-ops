@@ -21,12 +21,12 @@ export function LinkedAccounts() {
     );
   }, []);
 
-  if (loadFailed) return <p className="mt-6 text-[12.5px] text-bad-ink">Could not load your sign-in accounts.</p>;
+  if (loadFailed) return <p className="mt-6 text-[12.5px] text-bad-ink">Could not load your linked accounts.</p>;
   if (!linked || providers.length === 0) return null;
 
   return (
     <>
-      <SectionTitle>Signed-in with</SectionTitle>
+      <SectionTitle>Linked accounts</SectionTitle>
       <Panel>
         {providers.map((provider) => (
           <div key={provider} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-b-0">

@@ -34,23 +34,23 @@ const WAKE_OPTIONS: { min: number; label: string }[] = [
 
 const COMPACT_OPTIONS = [30, 50, 70, 85];
 
-const ON_HINT = "Wakes on its timer and keeps work moving. It does anything that isn't an approval card and reports what it did.";
+const ON_HINT = "Keeps work moving on a timer. Approval cards still wait for you.";
 
-const OFF_HINT = "Never wakes on its own. You can still ping it or run a scan.";
+const OFF_HINT = "Runs only when you ping it.";
 
 const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High" };
 
 const SCOPE_OPTIONS: { value: DirectorScope; label: string; hint: string }[] = [
-  { value: "all", label: "Everything", hint: "Every project, chat and agent with open work." },
-  { value: "pinned", label: "Pinned", hint: "Only pinned projects and chats." },
-  { value: "custom", label: "Custom", hint: "Only the projects you pick." },
+  { value: "all", label: "Everything", hint: "Anything with open work" },
+  { value: "pinned", label: "Pinned", hint: "Pinned projects and chats" },
+  { value: "custom", label: "Custom", hint: "Projects you pick" },
 ];
 
 const GUARD_OPTIONS: { value: LimitGuard; label: string; hint: string }[] = [
-  { value: "off", label: "Off", hint: "Off. Pings keep running until a plan limit stops them." },
-  { value: "auto", label: "Auto", hint: "Pauses pings when the weekly plan is on pace to run out early." },
-  { value: "80", label: "80%", hint: "Pauses pings once 80% of the weekly plan is used." },
-  { value: "90", label: "90%", hint: "Pauses pings once 90% of the weekly plan is used." },
+  { value: "off", label: "Off", hint: "Pings run until the plan limit" },
+  { value: "auto", label: "Auto", hint: "Pauses pings when the week is on pace to run out early" },
+  { value: "80", label: "80%", hint: "Pauses pings at 80% of the weekly plan" },
+  { value: "90", label: "90%", hint: "Pauses pings at 90% of the weekly plan" },
 ];
 
 const update = (patch: Partial<Settings>) => backend.updateDirectorSettings(patch);
@@ -175,11 +175,9 @@ function TidyNotes({ snap }: { snap: Snapshot }) {
   const { tidyNotes } = snap.workspace;
   return (
     <section>
-      <Label right={<Toggle on={tidyNotes} onToggle={() => backend.updateWorkspace({ tidyNotes: !tidyNotes })} label="Tidy notes every day" />}>Tidy notes every day</Label>
+      <Label right={<Toggle on={tidyNotes} onToggle={() => backend.updateWorkspace({ tidyNotes: !tidyNotes })} label="Tidy notes daily" />}>Tidy notes daily</Label>
       <p className="text-[12px] leading-relaxed text-ink-soft">
-        {tidyNotes
-          ? "Once a day, what was said in projects, with agents and here is gone over and the notes are brought up to date. Notes you wrote yourself are left alone. This uses a little of your plan."
-          : "Off. Notes hold only what bots save as they work."}
+        Updates notes from the day's chats and leaves yours alone. Uses some of your plan.
       </p>
     </section>
   );
@@ -192,7 +190,7 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
   return (
     <section>
       <Label>Memory</Label>
-      <p className="text-[12px] leading-relaxed text-ink-soft">Corrections you give {director.name} are saved here.</p>
+      <p className="text-[12px] leading-relaxed text-ink-soft">Corrections you give {director.name}</p>
       <ul className="mt-2 divide-y divide-line">
         {notes.map((note) => (
           <RightClick key={note.id} menu={() => noteMenu(note)}>
@@ -203,7 +201,7 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
                 <span className="mt-0.5 block text-[11.5px] text-ink-faint">{fmtRel(note.updatedAt)}</span>
               </span>
               <button
-                title="Forget this"
+                title="Forget"
                 onClick={() => backend.removeNote(note.id)}
                 className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink"
               >
@@ -287,7 +285,7 @@ function ModelList({ settings }: { settings: Settings }) {
           <Plus className="h-3.5 w-3.5" /> Add fallback
         </button>
       )}
-      <Hint>{"The Director starts at the top. Any bot moves down this list when its own model hits a limit. Paid models are used only while there is budget left."}</Hint>
+      <Hint>Any bot moves down this list when its model hits a limit. Paid models stop at your budget.</Hint>
     </div>
   );
 }
@@ -532,9 +530,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
                 </label>
               </div>
               <Hint>
-                {settings.autoCompact
-                  ? `Sums up the earlier part of ${director.name}'s chat once the model's memory is ${settings.autoCompactPct}% full. It never waits past the model's own limit.`
-                  : `Off. ${director.name}'s chat is summed up only when the model's memory is full.`}
+                {settings.autoCompact ? `Sums up older messages when the model's memory is ${settings.autoCompactPct}% full.` : "Sums up older messages only when the model's memory is full."}
               </Hint>
             </section>
 
@@ -551,9 +547,7 @@ export function DirectorSettings({ snap, director }: { snap: Snapshot; director:
                 Check finished work
               </Label>
               <Hint>
-                {snap.workspace.checkWork
-                  ? `When a sub-chat, or a chat ${director.name} started, says it is done, a second look goes over the evidence and sends it back if something is missing. Each check uses a little of your plan.`
-                  : "Off. Work counts as done when the bot says so."}
+                A second look before finished work counts as done. Uses some of your plan.
               </Hint>
             </section>
 

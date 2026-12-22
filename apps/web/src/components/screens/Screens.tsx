@@ -54,7 +54,7 @@ export function InboxView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Needs you" hint="Every card waiting on a decision, what you decided before, and your standing rules">
+      <PageHeader title="Needs you">
         <Chip on={tab === "open"} onClick={() => setTab("open")}>
           Open {open.length}
         </Chip>
@@ -92,7 +92,7 @@ export function InboxView() {
         {tab === "rules" && (
           <>
             <p className="mb-3 text-[12.5px] text-ink-soft">
-              A rule lets a kind of action through without asking. Every use is written to the activity record.
+              These go ahead without asking.
             </p>
             <Panel>
               {snap.rules.map((rule) => (
@@ -105,13 +105,13 @@ export function InboxView() {
                         {fmtRel(rule.createdAt)}
                       </span>
                     </span>
-                    <button title="Remove this rule" onClick={() => backend.removeRule(rule.id)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+                    <button title="Remove" onClick={() => backend.removeRule(rule.id)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </RightClick>
               ))}
-              {snap.rules.length === 0 && <Empty>No standing rules. Tick "Always allow this" on a card to make one.</Empty>}
+              {snap.rules.length === 0 && <Empty>No rules. Tick "Always allow this" on a card to add one.</Empty>}
             </Panel>
           </>
         )}
@@ -175,7 +175,7 @@ export function WorkBoard() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">
-      <PageHeader title="Work board" hint="Drag a card to move it. Moving one to Working wakes whoever it's assigned to.">
+      <PageHeader title="Work board" hint="Moving a card to Working wakes its assignee">
         <Select
           ariaLabel="Filter the board"
           size="compact"
@@ -321,20 +321,20 @@ function UsageView() {
 
   return (
     <Page>
-      <p className="mb-4 text-[12.5px] text-ink-soft">Last 14 days. Subscription use is tracked but never charged to money budgets.</p>
+      <p className="mb-4 text-[12.5px] text-ink-soft">Last 14 days</p>
       <div className="grid grid-cols-2 gap-3">
         <Panel className="p-4">
           <div className="text-[12px] text-ink-soft">Pay-per-use</div>
           <div className="mt-1 text-[22px] font-semibold tabular-nums">${totalUsd.toFixed(2)}</div>
-          <div className="text-[11.5px] text-ink-faint">{ws.budgetMonthlyUsd ? `limit is $${ws.budgetMonthlyUsd} a month` : "no overall limit"}</div>
+          <div className="text-[11.5px] text-ink-faint">{ws.budgetMonthlyUsd ? `Limit $${ws.budgetMonthlyUsd} a month` : "No limit"}</div>
         </Panel>
         <Panel className="p-4">
-          <div className="text-[12px] text-ink-soft">{plans > 1 ? `${plans} Claude plans used this week, together` : "Claude plan used this week"}</div>
-          <div className="mt-1 text-[22px] font-semibold tabular-nums">{snap.plan ? `${Math.round(snap.plan.weekPct)}%` : "Not known"}</div>
+          <div className="text-[12px] text-ink-soft">{plans > 1 ? `${plans} Claude plans, this week` : "Claude plan, this week"}</div>
+          <div className="mt-1 text-[22px] font-semibold tabular-nums">{snap.plan ? `${Math.round(snap.plan.weekPct)}%` : "Unknown"}</div>
           <div className="text-[11.5px] text-ink-faint">
             {snap.plan
-              ? `resets ${new Date(snap.plan.weekResetsAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}. ${totalPct.toFixed(1)}% of a week's plan went to bots in 14 days`
-              : "sign in to Claude under Connections"}
+              ? `Resets ${new Date(snap.plan.weekResetsAt).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })} · bots used ${totalPct.toFixed(1)}% in 14 days`
+              : "Sign in under Connections"}
           </div>
         </Panel>
       </div>
@@ -383,17 +383,16 @@ function UsageView() {
         ))}
       </Panel>
 
-      <SectionTitle>Limits across everything</SectionTitle>
+      <SectionTitle>Limits</SectionTitle>
       <Panel className="space-y-3 p-4">
         <LimitInput label="Pay-per-use" unit="dollars a month" value={ws.budgetMonthlyUsd} onChange={(budgetMonthlyUsd) => backend.updateWorkspace({ budgetMonthlyUsd })} />
-        <LimitInput label="Subscription" unit="percent of the plan, counting your own use" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
-        <CountInput label="Sub-chats" unit="at once in one chat" value={ws.subchatCapPerChat} onChange={(subchatCapPerChat) => backend.updateWorkspace({ subchatCapPerChat })} />
-        <CountInput label="Running at once" unit="across everything" value={ws.runningCapGlobal} onChange={(runningCapGlobal) => backend.updateWorkspace({ runningCapGlobal })} />
+        <LimitInput label="Subscription" unit="percent of the plan, including your own use" value={ws.planShareLimitPct} onChange={(planShareLimitPct) => backend.updateWorkspace({ planShareLimitPct })} />
+        <CountInput label="Sub-chats" unit="at once per chat" value={ws.subchatCapPerChat} onChange={(subchatCapPerChat) => backend.updateWorkspace({ subchatCapPerChat })} />
+        <CountInput label="Running at once" unit="bots" value={ws.runningCapGlobal} onChange={(runningCapGlobal) => backend.updateWorkspace({ runningCapGlobal })} />
         <CountInput label="Park projects after" unit="idle days" value={ws.parkAfterIdleDays} onChange={(parkAfterIdleDays) => backend.updateWorkspace({ parkAfterIdleDays })} />
         <CountInput label="Cards expire after" unit="days" value={ws.cardExpiryDays} onChange={(cardExpiryDays) => backend.updateWorkspace({ cardExpiryDays })} />
         <p className="text-[12px] text-ink-faint">
-          Leave a money or plan limit empty for none. Low priority work stops at 85% of these limits, normal at 95% and high at the limit itself. Projects and
-          agents have their own limits on their Budget tab.
+          Low priority work stops at 85% of a limit, normal at 95% and high at 100%.
         </p>
       </Panel>
     </Page>
@@ -410,7 +409,6 @@ function ActivityView() {
   const entries = [...snap.activity, ...earlier.entries.toReversed()].filter((e) => kind === "all" || e.kind === kind);
   return (
     <Page>
-      <p className="mb-4 text-[12.5px] text-ink-soft">A permanent record of what was done, approved, allowed by rule or carried between projects and agents</p>
       <div className="mb-3 flex flex-wrap gap-1.5">
         <Chip on={kind === "all"} onClick={() => setKind("all")}>
           All
@@ -432,7 +430,7 @@ function ActivityView() {
             <span className="shrink-0 text-[11.5px] text-ink-faint">{originOf(snap, entry.projectId, entry.botId)}</span>
           </div>
         ))}
-        {entries.length === 0 && <Empty>Nothing of this kind yet.</Empty>}
+        {entries.length === 0 && <Empty>Nothing yet.</Empty>}
       </Panel>
       {earlier.left > 0 && (
         <button disabled={earlier.loading} onClick={earlier.more} className={cn(btnCls, "mt-3")}>
@@ -500,7 +498,7 @@ const SETTINGS_LABEL: Record<SettingsTab, { label: string; icon: LucideIcon }> =
   about: { label: "About me", icon: UserRound },
   agents: { label: "Agents", icon: BotIcon },
   connections: { label: "Connections", icon: Plug },
-  computers: { label: "Your computers", icon: Laptop },
+  computers: { label: "Computers", icon: Laptop },
   notifications: { label: "Notifications", icon: Bell },
   security: { label: "Security", icon: Shield },
   backups: { label: "Backups", icon: DatabaseBackup },
@@ -599,7 +597,7 @@ export function RoutinesView() {
   if (!snap) return <Loading />;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Routines" hint="Scheduled work across projects and agents. They can set these up and tell you, and so can you.">
+      <PageHeader title="Routines">
         <button onClick={() => setNewRoutineOpen(true)} className={cn(btnPrimaryCls, "flex items-center gap-1.5")}>
           <Plus className="h-3.5 w-3.5" /> New routine
         </button>
@@ -687,7 +685,7 @@ export function SearchView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PageHeader title="Search" hint="Across every chat, note and file. Only you can look across projects like this." />
+      <PageHeader title="Search" />
       <Page>
         <div className="relative mb-3">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />

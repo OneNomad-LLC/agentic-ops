@@ -366,8 +366,8 @@ export type ConnectionKind = (typeof connectionKinds)[number];
 /** Name and one-line description of each kind of connection, for listing ones not yet added. */
 export const CONNECTION_KINDS: Record<ConnectionKind, { label: string; description: string }> = {
   gmail: { label: "Gmail", description: "Read, draft and send email" },
-  calendar: { label: "Calendar", description: "See what is coming up. Google Calendar or any iCal address" },
-  imap: { label: "Other mailbox", description: "Any email account, by IMAP" },
+  calendar: { label: "Calendar", description: "Google Calendar or any iCal address" },
+  imap: { label: "Other mailbox", description: "Any IMAP account" },
   github: { label: "GitHub", description: "Repositories, issues and pull requests" },
   drive: { label: "Google Drive", description: "Docs, sheets and files" },
   slack: { label: "Slack", description: "Read and post in channels" },
@@ -375,11 +375,11 @@ export const CONNECTION_KINDS: Record<ConnectionKind, { label: string; descripti
   vercel: { label: "Vercel", description: "Deploys and previews" },
   cloudflare: { label: "Cloudflare", description: "DNS, workers and pages" },
   digitalocean: { label: "DigitalOcean", description: "Droplets and apps" },
-  porkbun: { label: "Porkbun", description: "Domains and their DNS" },
-  resend: { label: "Resend", description: "Sending email from your domains" },
-  basecamp: { label: "Nomad Basecamp", description: "Your own Basecamp, through its tools" },
+  porkbun: { label: "Porkbun", description: "Domains and DNS" },
+  resend: { label: "Resend", description: "Send email from your domains" },
+  basecamp: { label: "Nomad Basecamp", description: "Your own Basecamp" },
   bank: { label: "Bank accounts", description: "Balances and transactions, read only" },
-  browser: { label: "Web browsing and search", description: "Search and drive a browser on any site" },
+  browser: { label: "Web browsing and search", description: "Search and browse any site" },
   mcp: { label: "Tool server", description: "Your own MCP server" },
 };
 

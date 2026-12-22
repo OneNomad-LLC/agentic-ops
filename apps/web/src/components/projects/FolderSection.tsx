@@ -21,13 +21,7 @@ export function FolderSection({ project, readOnly }: { project: Project; readOnl
   }
 
   const { localFolder, localMachine, localOffline } = project;
-  const detail = localFolder
-    ? localOffline
-      ? `On ${localMachine?.name}, which is offline. Work waits until it is back.`
-      : `On ${localMachine?.name}. Work pauses while it is offline.`
-    : desktop
-      ? "Bots can work in a folder on this computer instead, in a separate Linux computer that sees nothing else of yours."
-      : "To work in a folder on your own computer, open this project in the desktop app.";
+  const detail = localFolder ? `On ${localMachine?.name}${localOffline ? " (offline). Work is waiting for it." : ""}` : desktop ? null : "Link a folder from the desktop app.";
 
   return (
     <>
@@ -37,10 +31,10 @@ export function FolderSection({ project, readOnly }: { project: Project; readOnl
           <FolderSymlink className="h-4 w-4 shrink-0 text-ink-faint" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-medium">{localFolder ?? "On the server"}</span>
-            <span className="block text-[11.5px] text-ink-faint">{step && busy ? `${step}…` : detail}</span>
+            {(detail || (step && busy)) && <span className="block text-[11.5px] text-ink-faint">{step && busy ? `${step}…` : detail}</span>}
           </span>
           {!readOnly && localFolder && (
-            <button onClick={() => backend.unlinkFolder(project.id)} title="Goes back to the folder on the server. Your folder is left as it is." className={btnCls}>
+            <button onClick={() => backend.unlinkFolder(project.id)} title="Go back to the server folder. Yours is kept." className={btnCls}>
               Unlink
             </button>
           )}

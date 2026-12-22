@@ -76,7 +76,7 @@ function Conversation({ snap, chat, live }: { snap: Snapshot; chat: Bot; live: B
       <GoalStrip bot={chat} />
       {chat.archivedAt ? (
         <div className="flex items-center gap-3 border-t border-line bg-panel px-5 py-3 text-[12.5px] text-ink-soft">
-          <span className="flex-1">This chat is archived and read-only. Reopen it to carry on.</span>
+          <span className="flex-1">Archived and read-only</span>
           <button onClick={() => backend.setBotArchived(chat.id, false)} className={btnCls}>
             Reopen
           </button>
@@ -168,8 +168,7 @@ function SubchatsTab({ snap, live, past, openId }: { snap: Snapshot; live: Bot[]
   if (open) return <SubchatThread key={open.id} snap={snap} sub={open} />;
   return (
     <Wrap>
-      <p className="mb-4 text-[12.5px] text-ink-soft">The chat starts sub-chats itself. You can watch or take over, but not message them.</p>
-      <SectionTitle>Running now</SectionTitle>
+      <SectionTitle>Running</SectionTitle>
       <Panel>
         {live.map((sub) => (
           <SubchatRow key={sub.id} snap={snap} sub={sub} />
@@ -234,7 +233,7 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
             <span className="truncate text-[14px] font-semibold">{chat.name}</span>
             {project && (
               <button
-                title="Open the project"
+                title="Open project"
                 onClick={() => setView({ kind: "projects", projectId: project.id })}
                 className="shrink-0 rounded-full bg-chip px-2 py-0.5 text-[11px] text-ink-soft hover:text-ink"
               >
