@@ -31,6 +31,8 @@ mac:
   entitlementsInherit: assets/entitlements.plist
   extendInfo:
     NSMicrophoneUsageDescription: For dictating messages. What you say is turned into text on this computer.
+dmg:
+  sign: true
 win:
   target: [nsis]
 linux:
