@@ -3,8 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { stripVTControlCharacters } from "node:util";
-import type { PlanStatus, SignInState } from "@agentic-ops/shared";
+import { isDeepStrictEqual, stripVTControlCharacters } from "node:util";
+import { effortLevels, type PlanStatus, type SignInState } from "@agentic-ops/shared";
 import { Hono } from "hono";
 import { accountEnv, createAiAccounts, prepareHome, type Login } from "./ai-accounts";
 import { requireOwner } from "./auth";
@@ -210,7 +210,8 @@ export function createCodex(ops: Ops, onSignedIn: () => void) {
       if (known) ops.emit({ type: "ai_provider_removed", id: CODEX_ID });
       return;
     }
-    if (JSON.stringify(known?.models) !== JSON.stringify(models)) ops.emit({ type: "ai_provider_upsert", provider: { id: CODEX_ID, kind: "codex", label: "ChatGPT plan", models, paid: false } });
+    const efforts = Object.fromEntries(models.map((model) => [model, effortLevels.filter((level) => ids.some((id) => codexThinks(id, model, level)))]));
+    if (!isDeepStrictEqual([known?.models, known?.efforts], [models, efforts])) ops.emit({ type: "ai_provider_upsert", provider: { id: CODEX_ID, kind: "codex", label: "ChatGPT plan", models, efforts, paid: false } });
   }
 
   /** Notes how a sign-in ended, if it is still the one that matters. */

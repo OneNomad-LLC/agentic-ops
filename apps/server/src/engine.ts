@@ -208,8 +208,8 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     saveAgentAsTemplate(agentId, name) {
       const agent = botById(agentId);
       if (!agent) return;
-      const { title, icon, instructions, model } = agent;
-      emit({ type: "template_upsert", template: { id: nid("tpl"), name, title, icon, instructions, model } });
+      const { title, icon, instructions, model, effort } = agent;
+      emit({ type: "template_upsert", template: { id: nid("tpl"), name, title, icon, instructions, model, effort } });
     },
 
     addWorkItem({ projectId, assigneeId, title }) {

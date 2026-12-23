@@ -11,6 +11,8 @@ export interface Request {
   /** Everything said so far, oldest first. */
   said: string[];
   model: string;
+  /** How hard it was told to think. */
+  effort?: string;
   headers: IncomingHttpHeaders;
 }
 
@@ -32,9 +34,9 @@ export async function startModel(answer: (request: Request) => Reply | Promise<R
     request.on("end", async () => {
       if (listed && request.url === "/v1/models") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: listed }));
       if (!request.url?.startsWith("/v1/messages") || request.url.includes("count_tokens")) return void response.writeHead(404).end("{}");
-      const { system, messages, tools, stream, model } = JSON.parse(body);
+      const { system, messages, tools, stream, model, output_config } = JSON.parse(body);
       const said = (messages as { role: string; content: unknown }[]).filter((m) => m.role !== "system").map((m) => flatten(m.content));
-      const reply = await answer({ system: flatten(system), tools: (tools ?? []).map((t: { name: string }) => t.name), last: said.at(-1) ?? "", said, model, headers: request.headers });
+      const reply = await answer({ system: flatten(system), tools: (tools ?? []).map((t: { name: string }) => t.name), last: said.at(-1) ?? "", said, model, effort: output_config?.effort, headers: request.headers });
       if ("status" in reply) {
         response.writeHead(reply.status, { "content-type": "application/json" });
         return void response.end(JSON.stringify({ type: "error", error: { type: reply.error, message: reply.error } }));

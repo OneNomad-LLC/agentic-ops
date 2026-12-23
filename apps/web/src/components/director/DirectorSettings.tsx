@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUp, ChevronRight, Maximize2, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import {
   DEFAULT_PING_MESSAGE,
-  effortLevels,
+  effortsOf,
   type Bot,
   type DirectorScope,
   type DirectorSettings as Settings,
@@ -20,7 +20,8 @@ import { RightClick } from "../common/Menu";
 import { Modal } from "../common/Modal";
 import { Chip, Toggle } from "../common/ui";
 import { Select } from "../common/Select";
-import { ModelPicker } from "../common/ModelPicker";
+import { useSnapshot } from "../../hooks/useSnapshot";
+import { EFFORT_LABEL, ModelPicker } from "../common/ModelPicker";
 
 const WAKE_OPTIONS: { min: number; label: string }[] = [
   { min: 5, label: "5 min" },
@@ -38,7 +39,6 @@ const ON_HINT = "Keeps work moving on a timer. Approval cards still wait for you
 
 const OFF_HINT = "Runs only when you ping it.";
 
-const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High" };
 
 const SCOPE_OPTIONS: { value: DirectorScope; label: string; hint: string }[] = [
   { value: "all", label: "Everything", hint: "Anything with open work" },
@@ -218,6 +218,8 @@ function Memory({ snap, director }: { snap: Snapshot; director: Bot }) {
 
 function ModelList({ settings }: { settings: Settings }) {
   const { models } = settings;
+  const snap = useSnapshot();
+  const levels = (model: string) => (snap ? effortsOf(snap, model) : []);
   const unused = useModels().filter((m) => !models.some((entry) => entry.model === m));
 
   const setAt = (index: number, patch: Partial<Settings["models"][number]>) =>
@@ -243,18 +245,20 @@ function ModelList({ settings }: { settings: Settings }) {
               ariaLabel={`Model ${index + 1}`}
               size="compact"
               value={entry.model}
-              onChange={(model) => setAt(index, { model })}
+              onChange={(model) => setAt(index, { model, effort: levels(model).includes(entry.effort) ? entry.effort : (levels(model).at(-1) ?? entry.effort) })}
               className="min-w-0 flex-1"
               models={[entry.model, ...unused]}
             />
-            <Select
+            {/* One without the choice keeps the room too. */}
+            {levels(entry.model).length === 0 && <span className="w-[106px] shrink-0" />}
+            {levels(entry.model).length > 0 && <Select
               ariaLabel={`Effort for model ${index + 1}`}
               size="compact"
               value={entry.effort}
               onChange={(effort) => setAt(index, { effort: effort as EffortLevel })}
               className="w-[106px] shrink-0"
-              options={effortLevels.map((level) => ({ value: level, label: EFFORT_LABEL[level] }))}
-            />
+              options={levels(entry.model).map((level) => ({ value: level, label: EFFORT_LABEL[level] }))}
+            />}
             {/* The first has no way up, but keeps the room, so that every row is laid out the same. */}
             {models.length > 1 && (
               <span className="flex shrink-0 items-center">

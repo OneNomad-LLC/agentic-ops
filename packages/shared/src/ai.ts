@@ -26,6 +26,13 @@ export function newestFirst(models: string[]): string[] {
   return [...models.filter(isNewest), ...models.filter((model) => !isNewest(model))];
 }
 
+export const effortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
+export type EffortLevel = (typeof effortLevels)[number];
+
+/** The levels each model takes, by the model's name. */
+export const effortsSchema = z.record(z.string(), z.array(z.enum(effortLevels)));
+export type Efforts = z.infer<typeof effortsSchema>;
+
 export const aiProviderKinds = ["anthropic", "openrouter", "server"] as const;
 export type AiProviderKind = (typeof aiProviderKinds)[number];
 
@@ -37,6 +44,7 @@ export const aiProviderSchema = z.object({
   kind: z.enum([...aiProviderKinds, "codex"]),
   label: z.string(),
   models: z.array(z.string()),
+  efforts: effortsSchema.optional(),
   /** False for a server that costs nothing per use. */
   paid: z.boolean(),
   /** The owner's computer it runs on, reached through the desktop app. Away while that is not connected. */
@@ -45,6 +53,16 @@ export const aiProviderSchema = z.object({
 export type AiProvider = z.infer<typeof aiProviderSchema>;
 
 export const modelRef = (provider: AiProvider, model: string) => `${provider.id}/${model}`;
+
+/** How hard a model can be told to think. Empty when it has no such choice. */
+export function effortsOf({ claudeEfforts, aiProviders }: { claudeEfforts?: Efforts; aiProviders: AiProvider[] }, ref: string): EffortLevel[] {
+  const slash = ref.indexOf("/");
+  const model = ref.slice(slash + 1);
+  const provider = slash < 0 ? undefined : aiProviders.find(({ id }) => id === ref.slice(0, slash));
+  // An older Claude that is no longer listed. Claude Code takes the nearest level that one has.
+  if (slash < 0 || provider?.kind === "anthropic") return claudeEfforts?.[model] ?? ["low", "medium", "high"];
+  return provider?.efforts?.[model] ?? [];
+}
 
 /** Every model a bot can be given now. */
 export const availableModels = (claude: string[], providers: AiProvider[]) => [...claude, ...providers.flatMap((provider) => provider.models.map((model) => modelRef(provider, model)))];

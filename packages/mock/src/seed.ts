@@ -18,7 +18,7 @@ import type {
   WorkItem,
   Workspace,
 } from "@agentic-ops/shared";
-import { DEFAULT_PING_MESSAGE, FIRST_CLAUDE_MODELS } from "@agentic-ops/shared";
+import { DEFAULT_PING_MESSAGE, effortLevels, FIRST_CLAUDE_MODELS } from "@agentic-ops/shared";
 
 export const PALETTE = [
   "#7c83f5",
@@ -886,6 +886,7 @@ export function seedSnapshot(): Snapshot {
     usage,
     aiAccounts: [],
     claudeModels: FIRST_CLAUDE_MODELS,
+    claudeEfforts: Object.fromEntries(FIRST_CLAUDE_MODELS.map((model) => [model, [...effortLevels]])),
     aiProviders: [
       { id: "openrouter", kind: "openrouter" as const, label: "OpenRouter", models: ["openai/gpt-5.2", "x-ai/grok-4.1"], paid: true },
       { id: "llama-cpp", kind: "server" as const, label: "llama.cpp", models: ["qwen4-35b"], paid: false, machine: { id: "mc_tower", name: "Office tower", port: 8080, away: false } },

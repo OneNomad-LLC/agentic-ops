@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fileViews } from "./files";
-import { aiAccountSchema, aiLoginSchema, aiProviderSchema, planStatusSchema } from "./ai";
+import { aiAccountSchema, aiLoginSchema, aiProviderSchema, effortLevels, effortsSchema, planStatusSchema } from "./ai";
 
 // ---------- bots ----------
 
@@ -65,6 +65,8 @@ export const botSchema = z.object({
   color: z.string(),
   icon: botIconSchema,
   model: z.string(),
+  /** How hard the model thinks. Null leaves it to the model. */
+  effort: z.enum(effortLevels).nullish(),
   /** Agents and the Director: standing instructions. */
   instructions: z.string(),
   pinned: z.boolean(),
@@ -87,6 +89,7 @@ export const agentTemplateSchema = z.object({
   icon: botIconSchema,
   instructions: z.string(),
   model: z.string(),
+  effort: z.enum(effortLevels).nullish(),
 });
 export type AgentTemplate = z.infer<typeof agentTemplateSchema>;
 
@@ -455,9 +458,6 @@ export const directorLogEntrySchema = z.object({
 });
 export type DirectorLogEntry = z.infer<typeof directorLogEntrySchema>;
 
-export const effortLevels = ["low", "medium", "high", "xhigh"] as const;
-export type EffortLevel = (typeof effortLevels)[number];
-
 export const directorScopes = ["all", "pinned", "custom"] as const;
 export type DirectorScope = (typeof directorScopes)[number];
 
@@ -579,6 +579,8 @@ export const snapshotSchema = z.object({
   usage: z.array(usageRowSchema),
   /** On the Claude plan: the newest of each family first, then older ones. */
   claudeModels: z.array(z.string()),
+  /** How hard each of them can be told to think, by Claude Code's own list. */
+  claudeEfforts: effortsSchema.optional(),
   aiProviders: z.array(aiProviderSchema),
   aiAccounts: z.array(aiAccountSchema),
   /** Over all the Claude accounts in use. Null until it has been read, or when no Claude plan is signed in. */

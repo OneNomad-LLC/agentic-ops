@@ -14,7 +14,7 @@ import { MoreMenu } from "../common/Menu";
 import { StateBadge } from "../common/StateBadge";
 import { btnCls, Empty } from "../common/ui";
 import { AccessPanel, AgentFolders, BudgetPanel, FilesPanel, NotesPanel, RoutineList, WorkPanel } from "../panels";
-import { ModelPicker, pickerCls } from "../common/ModelPicker";
+import { ModelAndEffort, pickerCls } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<AgentTab, string> = {
   chat: "Chat",
@@ -68,16 +68,16 @@ export function AgentView({ agentId, tab = "chat" }: { agentId: string; tab?: Ag
           <div className="truncate text-[12px] text-ink-soft">{agent.title}</div>
         </div>
         <StateBadge state={agent.state} />
-        <ModelPicker
+        <ModelAndEffort
           size="compact"
           align="end"
           className={pickerCls}
-          value={agent.model}
+          value={{ model: agent.model, effort: agent.effort ?? null }}
           disabled={archived}
-          onChange={(model) => backend.updateBot(agent.id, { model })}
+          onChange={(choice) => backend.updateBot(agent.id, choice)}
         />
         {!archived && (
-          <button onClick={() => setEditBotId(agent.id)} className={cn(btnCls, "flex items-center gap-1.5")}>
+          <button onClick={() => setEditBotId(agent.id)} className={cn(btnCls, "flex items-center gap-1.5 max-lg:hidden")}>
             <Pencil className="h-3.5 w-3.5" /> Edit
           </button>
         )}

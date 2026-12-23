@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type AgentTemplate, type BotIcon } from "@agentic-ops/shared";
+import { type AgentTemplate, type BotIcon, type EffortLevel } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
 import { PALETTE } from "../../lib/states";
@@ -12,7 +12,7 @@ import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, Chip, inputCls } from "../common/ui";
 import { ColorPicker, IconPicker, labelCls, ModelField } from "./BotEditor";
 
-const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIcon };
+const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIcon, effort: null as EffortLevel | null };
 
 function NewAgentForm({ onDone }: { onDone: () => void }) {
   const snap = useSnapshot();
@@ -28,8 +28,8 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
   const pick = (template: AgentTemplate | null) => {
     setTemplateId(template?.id ?? null);
     if (!template) return setFields({ ...BLANK, model: newest });
-    const { name, title, instructions, icon, model } = template;
-    setFields({ name, title, instructions, icon, model });
+    const { name, title, instructions, icon, model, effort = null } = template;
+    setFields({ name, title, instructions, icon, model, effort });
   };
 
   const create = () => {
@@ -41,6 +41,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       icon: fields.icon,
       color,
       model: fields.model,
+      effort: fields.effort,
       templateId,
     });
     for (const id of grants) backend.setConnectionGranted(id, agent.id, true);
@@ -95,7 +96,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       </label>
       <IconPicker value={fields.icon} onChange={(icon) => set({ icon })} />
       <ColorPicker value={color} onChange={setColor} />
-      <ModelField value={fields.model} onChange={(model) => set({ model })} />
+      <ModelField value={fields} onChange={set} />
       {snap && snap.connections.length > 0 && (
         <fieldset>
           <legend className={cn(labelCls, "mb-1.5")}>Accounts and tools</legend>

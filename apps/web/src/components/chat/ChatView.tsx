@@ -17,7 +17,7 @@ import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { GoalStrip } from "./GoalStrip";
-import { ModelPicker, pickerCls } from "../common/ModelPicker";
+import { ModelAndEffort, pickerCls } from "../common/ModelPicker";
 
 const TAB_LABEL: Record<ChatTab, string> = { chat: "Chat", subchats: "Sub-chats", files: "Files" };
 
@@ -246,13 +246,13 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
           <div className="truncate text-[12px] text-ink-soft">{chat.title}</div>
         </div>
         <StateBadge state={state} />
-        <ModelPicker
+        <ModelAndEffort
           size="compact"
           align="end"
           className={pickerCls}
-          value={chat.model}
+          value={{ model: chat.model, effort: chat.effort ?? null }}
           disabled={archived}
-          onChange={(model) => backend.updateBot(chat.id, { model })}
+          onChange={(choice) => backend.updateBot(chat.id, choice)}
         />
         {!archived && (
           <button

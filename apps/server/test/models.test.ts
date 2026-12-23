@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
-import { newestClaude, newestFirst } from "@agentic-ops/shared";
+import { effortsOf, newestClaude, newestFirst, type Efforts } from "@agentic-ops/shared";
 import { startServer } from "./harness";
 
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -32,7 +32,9 @@ test("knows the newest of each family", () => {
 test("reads the list from Claude Code", async () => {
   const { readClaudeModels } = await import("../src/claude-code");
   const models = await readClaudeModels("claude");
-  assert.ok(models.some((model) => model.startsWith("claude-opus-")), models.join(", "));
+  const opus = Object.keys(models).find((model) => model.startsWith("claude-opus-"));
+  assert.ok(opus, Object.keys(models).join(", "));
+  assert.ok(models[opus]!.includes("low") && models[opus]!.includes("high"), models[opus]!.join(", "));
 });
 
 test("takes a new model up everywhere but where the owner chose one", async () => {
@@ -42,13 +44,16 @@ test("takes a new model up everywhere but where the owner chose one", async () =
   const chat = start();
   const chosen = modelOf(chat);
   let changed = 0;
-  const models = createClaudeModels(server.ops, () => (changed += 1), { keep: false, read: async () => ["claude-opus-6", chosen, "claude-sonnet-6"] });
+  const models = createClaudeModels(server.ops, () => (changed += 1), { keep: false, read: async () => ({ "claude-opus-6": ["low", "max"], [chosen]: ["high"], "claude-sonnet-6": [] }) });
   await models.refresh();
   await models.refresh();
   models.close();
   assert.equal(changed, 1);
   assert.deepEqual(server.snap().claudeModels, ["claude-opus-6", "claude-sonnet-6", chosen]);
   assert.equal(modelOf(chat), chosen);
+  assert.deepEqual(effortsOf(server.snap(), "claude-opus-6"), ["low", "max"]);
+  assert.deepEqual(effortsOf(server.snap(), "claude-sonnet-6"), []);
+  assert.deepEqual(effortsOf(server.snap(), "openrouter/some/model"), []);
   assert.equal(server.snap().templates.find(({ id }) => id === "tpl_finance")?.model, "claude-opus-6");
   assert.equal(modelOf(start()), "claude-opus-6");
 });
@@ -56,7 +61,7 @@ test("takes a new model up everywhere but where the owner chose one", async () =
 test("fetches a newer Claude Code, but not one that lets bots act on the server", async () => {
   const { claudeBin, createClaudeModels } = await import("../src/claude-code");
   const installed = claudeBin();
-  const read = async () => ["claude-opus-6"];
+  const read = async (): Promise<Efforts> => ({ "claude-opus-6": ["low", "max"] });
   const look = async (version: string, extra?: string) => {
     const models = createClaudeModels(server.ops, () => {}, { keep: true, read, latest: async () => version, install: fakeInstall(extra) });
     await models.refresh();

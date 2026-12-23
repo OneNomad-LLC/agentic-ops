@@ -7,7 +7,7 @@ import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
 import { Dot, Select } from "../common/Select";
-import { ModelPicker } from "../common/ModelPicker";
+import { ModelAndEffort, type ModelChoice } from "../common/ModelPicker";
 import { GoalToggle } from "./GoalStrip";
 
 export function NewChatView({ projectId }: { projectId?: string }) {
@@ -15,8 +15,8 @@ export function NewChatView({ projectId }: { projectId?: string }) {
   const setView = useUi((s) => s.setView);
   const [picked, setPicked] = useState(projectId ?? "");
   const newest = useNewestOpus();
-  const [pickedModel, setModel] = useState<string | null>(null);
-  const model = pickedModel ?? newest;
+  const [chosen, setChosen] = useState<ModelChoice | null>(null);
+  const choice = chosen ?? { model: newest, effort: null };
   const [text, setText] = useDraft(`new-${projectId ?? ""}`);
   const [untilDone, setUntilDone] = useState(false);
 
@@ -28,7 +28,7 @@ export function NewChatView({ projectId }: { projectId?: string }) {
   const send = () => {
     const firstMessage = text.trim();
     if (!firstMessage) return;
-    const chat = backend.startChat({ projectId: project?.id ?? null, firstMessage, model, goal: untilDone });
+    const chat = backend.startChat({ projectId: project?.id ?? null, firstMessage, ...choice, goal: untilDone });
     setText("");
     setView({ kind: "chat", chatId: chat.id });
   };
@@ -67,13 +67,13 @@ export function NewChatView({ projectId }: { projectId?: string }) {
               size="compact"
               value={project?.id ?? ""}
               onChange={setPicked}
-              className="w-52"
+              className="w-40"
               options={[
                 { value: "", label: "No project" },
                 ...projects.map((p) => ({ value: p.id, label: p.name, icon: <Dot color={p.color} /> })),
               ]}
             />
-            <ModelPicker size="compact" value={model} onChange={setModel} className="w-52" />
+            <ModelAndEffort size="compact" value={choice} onChange={setChosen} className="w-44" />
             <div className="ml-auto">
               <GoalToggle on={untilDone} onToggle={() => setUntilDone(!untilDone)} />
             </div>

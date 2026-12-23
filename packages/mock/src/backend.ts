@@ -876,7 +876,7 @@ export function createMockBackend(): OpsBackend {
     return project;
   }
 
-  function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "projectId" | "color" | "icon" | "model" | "instructions">): Bot {
+  function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "projectId" | "color" | "icon" | "model" | "effort" | "instructions">): Bot {
     return {
       ...base,
       parentId: null,
@@ -936,6 +936,7 @@ export function createMockBackend(): OpsBackend {
       color: project?.color ?? colorAt(snap.bots.length),
       icon: "message-square",
       model: input.model ?? CHAT_MODEL,
+      effort: input.effort ?? null,
       instructions: "",
     });
     emit({ type: "bot_upsert", bot: chat });
@@ -1138,6 +1139,7 @@ export function createMockBackend(): OpsBackend {
         color: input.color ?? colorAt(snap.bots.filter((b) => b.kind === "agent").length * 3 + 2),
         icon: input.icon ?? template?.icon ?? iconFor(title),
         model: input.model ?? template?.model ?? CHAT_MODEL,
+        effort: input.effort === undefined ? template?.effort : input.effort,
         instructions: input.instructions ?? template?.instructions ?? "",
       });
       emit({ type: "bot_upsert", bot: agent });
@@ -1202,8 +1204,8 @@ export function createMockBackend(): OpsBackend {
     saveAgentAsTemplate(agentId, name) {
       const agent = botById(agentId);
       if (!agent) return;
-      const { title, icon, instructions, model } = agent;
-      emit({ type: "template_upsert", template: { id: nid("tpl"), name, title, icon, instructions, model } });
+      const { title, icon, instructions, model, effort } = agent;
+      emit({ type: "template_upsert", template: { id: nid("tpl"), name, title, icon, instructions, model, effort } });
     },
 
     addWorkItem({ projectId, assigneeId, title }) {

@@ -1,4 +1,4 @@
-import type { Bot, BotIcon, ConnectionKind, DirectorSettings, Note, OpsEvent, Project, Snapshot, WorkStatus, Workspace } from "./index";
+import type { Bot, BotIcon, ConnectionKind, DirectorSettings, EffortLevel, Note, OpsEvent, Project, Snapshot, WorkStatus, Workspace } from "./index";
 
 export interface CreateProjectInput {
   /** Set by a client that needs the id before the server answers. */
@@ -14,6 +14,7 @@ export interface StartChatInput {
   projectId: string | null;
   firstMessage: string;
   model?: string;
+  effort?: EffortLevel | null;
   /** Keeps going until a check finds the work done. */
   goal?: boolean;
 }
@@ -27,6 +28,7 @@ export interface CreateAgentInput {
   icon?: BotIcon;
   color?: string;
   model?: string;
+  effort?: EffortLevel | null;
   templateId?: string | null;
 }
 
@@ -68,6 +70,7 @@ export type BotPatch = Partial<
     | "icon"
     | "color"
     | "model"
+    | "effort"
     | "instructions"
     | "pinned"
     | "paused"

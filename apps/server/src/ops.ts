@@ -67,7 +67,7 @@ export function ends(text: string, max: number): string {
 
 export const newGoal = (objective: string): Goal => ({ objective: short(objective.trim(), 20_000), status: "active", reason: null, rounds: 0, stalls: 0, since: nowIso() });
 
-export function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "projectId" | "color" | "icon" | "model" | "instructions">): Bot {
+export function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "projectId" | "color" | "icon" | "model" | "effort" | "instructions">): Bot {
   return {
     ...base,
     parentId: null,
@@ -211,6 +211,7 @@ export function createOps(store: Store) {
       color: project?.color ?? colorAt(snap().bots.length),
       icon: "message-square",
       model: input.model ?? newestClaude(snap().claudeModels, "opus"),
+      effort: input.effort ?? null,
       instructions: "",
     });
     if (input.goal) chat.goal = newGoal(input.firstMessage);
@@ -231,6 +232,7 @@ export function createOps(store: Store) {
       color: input.color ?? colorAt(snap().bots.filter((b) => b.kind === "agent").length * 3 + 2),
       icon: input.icon ?? template?.icon ?? iconFor(title),
       model: input.model ?? template?.model ?? newestClaude(snap().claudeModels, "opus"),
+      effort: input.effort === undefined ? template?.effort : input.effort,
       instructions: input.instructions ?? template?.instructions ?? "",
     });
     emit({ type: "bot_upsert", bot: agent });

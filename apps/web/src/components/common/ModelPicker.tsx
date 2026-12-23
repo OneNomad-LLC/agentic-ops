@@ -3,10 +3,11 @@ import * as Popover from "@radix-ui/react-popover";
 import { Command } from "cmdk";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { effortsOf, type EffortLevel } from "@agentic-ops/shared";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { useModels } from "../../hooks/useModels";
 import { modelsByProvider } from "../../lib/states";
-import { menuCls, triggerCls } from "./Select";
+import { menuCls, Select, triggerCls } from "./Select";
 
 interface ModelPickerProps {
   value: string;
@@ -21,7 +22,7 @@ interface ModelPickerProps {
 }
 
 /** Outside a form every model dropdown is this wide, whatever model it shows. */
-export const pickerCls = "w-60";
+export const pickerCls = "w-60 max-lg:w-40";
 
 const groupCls =
   "[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-ink-faint";
@@ -117,5 +118,45 @@ export function ModelPicker({
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+export const EFFORT_LABEL: Record<EffortLevel, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+
+export interface ModelChoice {
+  model: string;
+  /** Null leaves it to the model. */
+  effort: EffortLevel | null;
+}
+
+/** What a bot runs on and how hard that thinks. The second is only there for a model that has the choice. */
+export function ModelAndEffort({
+  value: { model, effort },
+  onChange,
+  size,
+  disabled,
+  align,
+  className,
+}: Pick<ModelPickerProps, "size" | "disabled" | "align" | "className"> & { value: ModelChoice; onChange: (choice: ModelChoice) => void }) {
+  const snap = useSnapshot();
+  const levels = (ref: string) => (snap ? effortsOf(snap, ref) : []);
+  const offered = levels(model);
+  const word = size === "compact" ? " effort" : "";
+  return (
+    <>
+      <ModelPicker value={model} onChange={(next) => onChange({ model: next, effort: effort && levels(next).includes(effort) ? effort : null })} size={size} disabled={disabled} align={align} className={className} />
+      {offered.length > 0 && (
+        <Select
+          ariaLabel="Effort"
+          value={effort && offered.includes(effort) ? effort : ""}
+          onChange={(next) => onChange({ model, effort: (next || null) as EffortLevel | null })}
+          size={size}
+          disabled={disabled}
+          align={align}
+          className={cn("shrink-0", size === "compact" ? "w-[138px] max-lg:w-[122px]" : "w-36")}
+          options={[{ value: "", label: `Default${word}` }, ...offered.map((level) => ({ value: level, label: `${EFFORT_LABEL[level]}${word}` }))]}
+        />
+      )}
+    </>
   );
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { newestClaude } from "@agentic-ops/shared";
 import { startServer } from "./harness";
 import type { Reply, Request } from "../src/stand-in";
 
@@ -66,6 +67,29 @@ test("a bot knows its model, and every answer says which one wrote it", async ()
   server.engine.sendMessage(id, "And now?");
   await server.until("the second answer", () => answers().length === 2);
   for (const list of [asked, answers().map(({ text }) => text), answers().map(({ model }) => model)]) assert.deepEqual(list, ["claude-haiku-5-5", "claude-sonnet-5-6"]);
+});
+
+test("a bot thinks as hard as the owner says, and so do its sub-chats on the same model", async () => {
+  const asked: string[] = [];
+  answer = (request) => {
+    const who = isSubchat(request) ? (/part-\w+/.exec(request.said[0] ?? "")?.[0] ?? "") : "chat";
+    if (request.said.length === 1 || who === "chat") asked.push(`${who} ${request.effort}`);
+    if (who !== "chat") return { text: "Done." };
+    if (request.last === "Split it") return { tool: "start_subchats", input: { parts: [{ name: "Same", task: "Do part-same", model: "opus" }, { name: "Other", task: "Do part-other", model: "haiku" }] } };
+    return { text: "Fine." };
+  };
+  const { id } = server.engine.startChat({ projectId: null, firstMessage: "Hi", model: newestClaude(server.snap().claudeModels, "opus"), effort: "low" });
+  const idle = (count: number) => server.until(`answer ${count}`, () => server.said(id).filter((text) => text === "Fine.").length === count && bot(id).state === "idle");
+  await idle(1);
+  assert.deepEqual(asked.splice(0), ["chat low"]);
+  server.engine.updateBot(id, { effort: "max" });
+  server.engine.sendMessage(id, "Again");
+  await idle(2);
+  assert.deepEqual(asked.splice(0), ["chat max"]);
+  server.engine.sendMessage(id, "Split it");
+  await server.until("the reports", () => asked.length >= 4 && server.said(id).filter((text) => text === "Fine.").length === 4 && bot(id).state === "idle");
+  assert.ok(asked.includes("part-same max"), asked.join(", "));
+  assert.ok(asked.some((line) => line.startsWith("part-other") && line !== "part-other max"), asked.join(", "));
 });
 
 test("a paused project stops mid-command and carries on when resumed", async () => {

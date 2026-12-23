@@ -8,7 +8,7 @@ import { useUi } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, inputCls } from "../common/ui";
-import { ModelPicker } from "../common/ModelPicker";
+import { ModelAndEffort, type ModelChoice } from "../common/ModelPicker";
 import { IconPicker } from "../common/IconPicker";
 
 export { IconPicker };
@@ -35,11 +35,13 @@ export function ColorPicker({ value, onChange }: { value: string; onChange: (col
   );
 }
 
-export function ModelField({ value, onChange }: { value: string; onChange: (model: string) => void }) {
+export function ModelField({ value, onChange }: { value: ModelChoice; onChange: (choice: ModelChoice) => void }) {
   return (
     <div className={labelCls}>
-      Model
-      <ModelPicker value={value} onChange={onChange} className="mt-1.5 font-normal" />
+      Model and effort
+      <div className="mt-1.5 flex gap-2 font-normal">
+        <ModelAndEffort value={value} onChange={onChange} className="flex-1" />
+      </div>
     </div>
   );
 }
@@ -51,12 +53,12 @@ function BotForm({ bot, onDone }: { bot: Bot; onDone: () => void }) {
   const [icon, setIcon] = useState(bot.icon);
   const [color, setColor] = useState(bot.color);
   const [instructions, setInstructions] = useState(bot.instructions);
-  const [model, setModel] = useState(bot.model);
+  const [choice, setChoice] = useState<ModelChoice>({ model: bot.model, effort: bot.effort ?? null });
 
   const save = () => {
     backend.updateBot(bot.id, {
       name: name.trim(),
-      ...(director ? {} : { title: title.trim() || bot.title, model }),
+      ...(director ? {} : { title: title.trim() || bot.title, ...choice }),
       icon,
       color,
       instructions: instructions.trim(),
@@ -87,7 +89,7 @@ function BotForm({ bot, onDone }: { bot: Bot; onDone: () => void }) {
         Instructions
         <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={4} className={cn(inputCls, "mt-1.5 font-normal")} />
       </label>
-      {director ? <p className="text-[12px] text-ink-faint">Models are in its Settings tab.</p> : <ModelField value={model} onChange={setModel} />}
+      {director ? <p className="text-[12px] text-ink-faint">Models are in its Settings tab.</p> : <ModelField value={choice} onChange={setChoice} />}
       <div className="flex justify-end gap-2">
         <button onClick={onDone} className={btnCls}>
           Cancel

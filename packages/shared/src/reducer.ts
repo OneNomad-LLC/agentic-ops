@@ -157,7 +157,7 @@ export function applyEvents(snapshot: Snapshot, events: readonly OpsEvent[]): Sn
         s = { ...s, connections: without(s.connections, ev.id) };
         break;
       case "claude_models":
-        s = { ...s, claudeModels: ev.models };
+        s = { ...s, claudeModels: ev.models, claudeEfforts: ev.efforts };
         break;
       case "ai_provider_upsert":
         s = { ...s, aiProviders: upsert(s.aiProviders, ev.provider) };

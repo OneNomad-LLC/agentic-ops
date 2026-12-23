@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { effortsOf } from "@agentic-ops/shared";
 import { startServer } from "./harness";
 import type { Reply } from "../src/stand-in";
 
@@ -14,6 +15,7 @@ interface Asked {
   tools: string[];
   /** The name of the folder that holds the login. */
   home: string;
+  effort?: string;
   /** Everything in the request that is text, oldest first. */
   said: string[];
 }
@@ -41,14 +43,15 @@ const openai = createServer(async (request, response) => {
   let body = "";
   for await (const chunk of request) body += chunk;
   if (request.method !== "POST" || !request.url?.endsWith("/responses")) return void response.writeHead(404).end("{}");
-  const { model, tools, input } = JSON.parse(body) as {
+  const { model, tools, input, reasoning } = JSON.parse(body) as {
     model: string;
+    reasoning?: { effort?: string };
     tools?: Tool[];
     input: { content?: { text?: string }[]; output?: unknown; tools?: Tool[] }[];
   };
   const names = (tools ?? input.flatMap((item) => item.tools ?? [])).flatMap((tool) => (tool.tools ? tool.tools.map((inner) => `${tool.name}:${inner.name}`) : [tool.name ?? tool.type]));
   const said = input.map((item) => item.content?.map((part) => part.text ?? "").join("") ?? JSON.stringify(item.output ?? ""));
-  const now = { model, tools: names, said, home: String(request.headers["x-home"]) };
+  const now = { model, tools: names, said, effort: reasoning?.effort, home: String(request.headers["x-home"]) };
   asked.push(now);
   const reply = answer(now);
   if ("limit" in reply) return void response.writeHead(429, { "content-type": "application/json" }).end(JSON.stringify({ error: { type: "usage_limit_reached", message: "The usage limit has been reached", plan_type: "plus", resets_at: Math.floor(Date.now() / 1000) + 3600 } }));
@@ -167,6 +170,18 @@ test("work on Codex is checked too, by a turn that has no tools and is not kept"
   server.engine.sendMessage(chat, "And?");
   await server.until("the next answer", () => server.said(chat).filter((text) => text === "Look, a fig.").length === 2);
   assert.ok(!asked.at(-1)!.said.some((text) => text.includes("<final-message>")), "the check is no part of the conversation");
+});
+
+test("Codex thinks as hard as the owner says", async () => {
+  const model = `codex/${models()[0]}`;
+  const levels = effortsOf(server.snap(), model);
+  assert.ok(levels.includes("low") && levels.includes("high"), levels.join(", "));
+  answer = () => ({ text: "Thought." });
+  for (const effort of ["low", "high"] as const) {
+    const { id } = server.engine.startChat({ projectId: null, firstMessage: "Think", model, effort });
+    await ends(id, "Thought.");
+    assert.equal(asked.at(-1)!.effort, effort);
+  }
 });
 
 test("Codex sums up the Director's conversation at the point the owner chose", async () => {

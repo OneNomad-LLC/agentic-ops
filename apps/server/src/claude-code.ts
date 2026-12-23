@@ -2,8 +2,8 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { promisify } from "node:util";
-import { isNewer, newestClaude, newestFirst } from "@agentic-ops/shared";
+import { isDeepStrictEqual, promisify } from "node:util";
+import { effortLevels, isNewer, newestClaude, newestFirst, type Efforts } from "@agentic-ops/shared";
 import { accountEnv } from "./ai-accounts";
 import { config } from "./config";
 import { TEMPLATES } from "./initial";
@@ -53,15 +53,16 @@ export function askClaude<T>(account: string, request: object): Promise<T> {
   });
 }
 
-/** The models an account can use, by Claude Code's own list. */
-export async function readClaudeModels(account: string): Promise<string[]> {
-  const { models = [] } = await askClaude<{ models?: { value: string; resolvedModel?: string }[] }>(account, { subtype: "initialize" });
-  return models.map(({ value, resolvedModel }) => resolvedModel ?? value).filter((model) => /^claude-[a-z0-9-]+$/.test(model));
+/** The models an account can use and how hard each can think, by Claude Code's own list. */
+export async function readClaudeModels(account: string): Promise<Efforts> {
+  const { models = [] } = await askClaude<{ models?: { value: string; resolvedModel?: string; supportedEffortLevels?: string[] }[] }>(account, { subtype: "initialize" });
+  const listed = models.map(({ value, resolvedModel, supportedEffortLevels = [] }) => [resolvedModel ?? value, effortLevels.filter((level) => supportedEffortLevels.includes(level))] as const);
+  return Object.fromEntries(listed.filter(([model]) => /^claude-[a-z0-9-]+$/.test(model)));
 }
 
 interface Options {
   keep?: boolean;
-  read?(account: string): Promise<string[]>;
+  read?(account: string): Promise<Efforts>;
   latest?(): Promise<string>;
   install?(version: string, dir: string): Promise<void>;
   /** Why a version must not be used, or null. */
@@ -119,11 +120,13 @@ export function createClaudeModels(ops: Ops, onChange: () => unknown, options: O
 
   async function readAll() {
     const accounts = ops.snap().aiAccounts.filter(({ kind, signedIn }) => kind === "claude" && signedIn).map(({ id }) => id);
-    const lists: string[][] = [];
-    for (const id of accounts.length ? accounts : ["claude"]) lists.push(await read(id));
-    const models = newestFirst([...new Set(lists.flat())]);
-    if (models.length === 0 || JSON.stringify(models) === JSON.stringify(ops.snap().claudeModels)) return;
-    ops.emit({ type: "claude_models", models });
+    const efforts: Efforts = {};
+    for (const id of accounts.length ? accounts : ["claude"]) Object.assign(efforts, await read(id));
+    const models = newestFirst(Object.keys(efforts));
+    const { claudeModels, claudeEfforts } = ops.snap();
+    if (models.length === 0 || isDeepStrictEqual([models, efforts], [claudeModels, claudeEfforts])) return;
+    ops.emit({ type: "claude_models", models, efforts });
+    if (isDeepStrictEqual(models, claudeModels)) return;
     // The templates that came with the app keep up. The owner's own say what the owner chose.
     for (const { id, model } of TEMPLATES) {
       const template = ops.snap().templates.find((entry) => entry.id === id);

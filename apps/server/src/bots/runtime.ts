@@ -113,6 +113,8 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   function launch(chat: Bot, part: QueuedPart) {
     queue.dropPart(part.itemId);
     const item = ops.snap().workItems.find((entry) => entry.id === part.itemId);
+    // A chat that is not on the Claude plan keeps its parts off it too.
+    const model = chat.model.includes("/") ? chat.model : (part.model ?? chat.model);
     const sub: Bot = {
       ...newBot({
         id: `s_${randomUUID().replaceAll("-", "").slice(0, 12)}`,
@@ -122,8 +124,9 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
         projectId: chat.projectId,
         color: chat.color,
         icon: "wrench",
-        // A chat that is not on the Claude plan keeps its parts off it too.
-        model: chat.model.includes("/") ? chat.model : (part.model ?? chat.model),
+        model,
+        // A level means something else on another model.
+        effort: model === chat.model ? chat.effort : null,
         instructions: "",
       }),
       parentId: chat.id,
@@ -210,7 +213,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   /** The bot's own model on the first account that can run it now, or the next model on the owner's list. */
   function choose(bot: Bot): Choice | { wait: string } {
     const chain = ops.snap().director.settings.models.map(({ model, effort }) => ({ ref: model, effort }));
-    const own: { ref: string; effort?: string }[] = bot.kind === "director" ? [] : [{ ref: bot.model }];
+    const own: { ref: string; effort?: string }[] = bot.kind === "director" ? [] : [{ ref: bot.model, effort: bot.effort ?? undefined }];
     const [{ ref } = { ref: "" }] = [...own, ...chain];
     let wait: string | null = null;
     for (const entry of [...own, ...chain.filter(({ ref }) => ref !== own[0]?.ref)]) {
