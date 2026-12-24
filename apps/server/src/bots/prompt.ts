@@ -37,7 +37,7 @@ export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean, model
   const project = ops.projectById(bot.projectId);
   const parent = ops.botById(bot.parentId);
 
-  const agents = ops.snap().bots.filter((other) => other.kind === "agent" && !other.archivedAt && other.id !== bot.id);
+  const agents = ops.agentsFor(bot);
   const place = bot.kind === "director" ? null : project
     ? join(
         `# The project: ${project.name}`,
@@ -51,7 +51,9 @@ export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean, model
 
   const role = {
     chat: join(
-      `You are a chat in the owner's operations platform. You take a goal from the owner, get it done and report back.`,
+      bot.projectAgent
+        ? join(`You are ${bot.name}, an agent in the owner's project ${project?.name ?? ""}. Your role: ${bot.title}.`, bot.instructions)
+        : `You are a chat in the owner's operations platform. You take a goal from the owner, get it done and report back.`,
       `# Splitting the work
 Do small jobs yourself. When a goal has parts that can be done separately, start a sub-chat for each with start_subchats. Up to ${subchatCapPerChat} run at once and the rest wait their turn. A sub-chat sees only the task you write for it, the project's brief and its notes, so put everything it needs in the task: the goal, the files or pages involved, and how to tell it is done. They all share /workspace, so give them separate files, or tell each one to work in its own git worktree.
 
@@ -82,7 +84,7 @@ Notes are your memory. Save what you learn about how the owner wants things run.
     bot.kind !== "subchat" &&
       (bot.goal?.status === "active" || bot.goal?.status === "waiting") &&
       `# Your goal\nThe owner wants you to keep going until this is done:\n<goal>\n${bot.goal.objective}\n</goal>\nEach time you stop, your work is checked against it by someone who only sees what your tools returned and what you wrote. If it is not done, you are sent back. So check it yourself first, in a way that shows. Do not stop to ask what to do next. Stop only when it is done, when sub-chats are doing it, or when you need something only the owner can give.`,
-    agents.length > 0 && `# The owner's ${bot.kind === "agent" ? "other " : ""}agents\n${agents.map((agent) => `- ${agent.name}: ${agent.title}`).join("\n")}`,
+    agents.length > 0 && `# ${bot.kind === "agent" || bot.projectAgent ? "Other agents" : "Agents"}\n${agents.map(({ agent, label }) => `- ${label}: ${agent.title}`).join("\n")}`,
     bot.kind !== "director" && COMPUTER,
     (bot.kind === "chat" || bot.kind === "agent") && SHOWING,
     bot.kind !== "director" && !ownInstructions && WORKING,

@@ -7,6 +7,7 @@ import { useNewestOpus } from "../../hooks/useModels";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { useUi } from "../../state/ui";
+import { byRecent } from "../../lib/bots";
 import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
 import { btnCls, btnPrimaryCls, Chip, inputCls } from "../common/ui";
@@ -17,6 +18,8 @@ const BLANK = { name: "", title: "", instructions: "", icon: "sparkles" as BotIc
 function NewAgentForm({ onDone }: { onDone: () => void }) {
   const snap = useSnapshot();
   const setView = useUi((s) => s.setView);
+  const [projectId, setProjectId] = useState(useUi.getState().newAgentProject);
+  const projects = (snap?.projects ?? []).filter((project) => project.status !== "archived").sort(byRecent);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const newest = useNewestOpus();
   const [fields, setFields] = useState({ ...BLANK, model: newest });
@@ -35,6 +38,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
   const create = () => {
     if (!ready) return;
     const agent = backend.createAgent({
+      projectId,
       name: fields.name.trim(),
       title: fields.title.trim(),
       instructions: fields.instructions.trim(),
@@ -44,8 +48,8 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       effort: fields.effort,
       templateId,
     });
-    for (const id of grants) backend.setConnectionGranted(id, agent.id, true);
-    setView({ kind: "agent", agentId: agent.id });
+    if (!projectId) for (const id of grants) backend.setConnectionGranted(id, agent.id, true);
+    setView(projectId ? { kind: "chat", chatId: agent.id } : { kind: "agent", agentId: agent.id });
     onDone();
   };
 
@@ -85,6 +89,17 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
         </div>
       </div>
       <label className={labelCls}>
+        Works in
+        <select value={projectId ?? ""} onChange={(e) => setProjectId(e.target.value || null)} className={cn(inputCls, "mt-1.5 font-normal")}>
+          <option value="">No project (permanent agent)</option>
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={labelCls}>
         Instructions
         <textarea
           value={fields.instructions}
@@ -97,7 +112,7 @@ function NewAgentForm({ onDone }: { onDone: () => void }) {
       <IconPicker value={fields.icon} onChange={(icon) => set({ icon })} />
       <ColorPicker value={color} onChange={setColor} />
       <ModelField value={fields} onChange={set} />
-      {snap && snap.connections.length > 0 && (
+      {snap && !projectId && snap.connections.length > 0 && (
         <fieldset>
           <legend className={cn(labelCls, "mb-1.5")}>Accounts and tools</legend>
           {snap.connections.map((connection) => {

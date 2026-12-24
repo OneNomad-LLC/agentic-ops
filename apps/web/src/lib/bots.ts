@@ -14,6 +14,10 @@ export const directorOf = (snap: Snapshot): Bot | undefined => snap.bots.find((b
 /** Permanent agents, not archived. */
 export const activeAgents = (snap: Snapshot): Bot[] => snap.bots.filter((b) => b.kind === "agent" && !b.archivedAt);
 
+/** The agents of a project, not archived. */
+export const agentsIn = (snap: Snapshot, projectId: string | null): Bot[] =>
+  projectId === null ? [] : snap.bots.filter((b) => b.projectAgent && b.projectId === projectId && !b.archivedAt);
+
 /** Top-level chats in a project, or in no project when projectId is null. Newest first. */
 export const chatsIn = (snap: Snapshot, projectId: string | null, includeArchived = false): Bot[] =>
   snap.bots
@@ -80,7 +84,9 @@ export function projectRollup(snap: Snapshot, project: Project): ProjectRollup {
     const busy = running.filter((b) => b.state === "working" || b.state === "thinking").length;
     const blocked = running.filter((b) => b.state === "blocked").length;
     const parts = [busy ? `${busy} working` : "", blocked ? `${blocked} blocked` : ""].filter(Boolean);
-    line = parts.join(", ") || `${chats.length} ${chats.length === 1 ? "chat" : "chats"}`;
+    const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+    const agents = chats.filter((chat) => chat.projectAgent).length;
+    line = parts.join(", ") || [agents ? count(agents, "agent") : "", count(chats.length - agents, "chat")].filter(Boolean).join(", ");
   }
   return { chats, pendingCards: pendingInProject(snap, project.id), state, line };
 }

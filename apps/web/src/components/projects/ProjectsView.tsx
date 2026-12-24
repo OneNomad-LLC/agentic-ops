@@ -233,7 +233,8 @@ function InlineField({
 function ChatsTab({ snap, project, readOnly }: { snap: Snapshot; project: Project; readOnly: boolean }) {
   const [showArchived, setShowArchived] = useState(false);
   const chats = chatsIn(snap, project.id, true);
-  const open = chats.filter((c) => !c.archivedAt);
+  const agents = chats.filter((c) => c.projectAgent && !c.archivedAt);
+  const open = chats.filter((c) => !c.projectAgent && !c.archivedAt);
   const archived = chats.filter((c) => c.archivedAt);
   const save = (patch: ProjectPatch) => backend.updateProject(project.id, patch);
 
@@ -260,6 +261,17 @@ function ChatsTab({ snap, project, readOnly }: { snap: Snapshot; project: Projec
         />
         <FolderSection project={project} readOnly={readOnly} />
 
+        {agents.length > 0 && (
+          <>
+            <SectionTitle>Agents</SectionTitle>
+            <Panel>
+              {agents.map((agent) => (
+                <ChatRow key={agent.id} snap={snap} chat={agent} readOnly={readOnly} />
+              ))}
+            </Panel>
+          </>
+        )}
+
         <SectionTitle>Chats</SectionTitle>
         <Panel>
           {open.map((chat) => (
@@ -275,7 +287,7 @@ function ChatsTab({ snap, project, readOnly }: { snap: Snapshot; project: Projec
               className="mt-4 flex items-center gap-1 text-[12.5px] text-ink-soft hover:text-ink"
             >
               {showArchived ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-              Archived chats ({archived.length})
+              Archived ({archived.length})
             </button>
             {showArchived && (
               <Panel className="mt-2">

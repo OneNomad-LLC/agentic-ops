@@ -26,7 +26,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
   const line = (bot: Bot) => {
     const pending = snap().cards.filter((card) => card.status === "pending" && card.botId === bot.id).length;
     const doing = bot.paused ? "paused" : `${bot.state}${bot.currentAction ? `, ${bot.currentAction}` : ""}`;
-    return `${bot.kind} ${bot.id} "${bot.name}": ${doing}${pending ? `, ${pending} waiting on the owner` : ""}, last active ${bot.lastActivityAt}`;
+    return `${bot.projectAgent ? "agent" : bot.kind} ${bot.id} "${bot.name}"${bot.projectAgent ? ` (${bot.title})` : ""}: ${doing}${pending ? `, ${pending} waiting on the owner` : ""}, last active ${bot.lastActivityAt}`;
   };
 
   return [
@@ -51,7 +51,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
         });
         const loose = bots.filter((bot) => bot.kind === "chat" && !bot.projectId && !bot.archivedAt).map(line);
         const agents = bots.filter((bot) => bot.kind === "agent" && !bot.archivedAt).map((bot) => `${line(bot)}. ${bot.title}`);
-        return [...parts, `# Agents\n${agents.join("\n") || "None yet."}`, `# Chats in no project\n${loose.join("\n") || "None."}`].join("\n\n");
+        return [...parts, `# Permanent agents\n${agents.join("\n") || "None yet."}`, `# Chats in no project\n${loose.join("\n") || "None."}`].join("\n\n");
       },
     }),
     defineTool({

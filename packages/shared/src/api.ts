@@ -21,6 +21,8 @@ export interface StartChatInput {
 
 export interface CreateAgentInput {
   id?: string;
+  /** The project it works in. Without one it is a permanent agent, with a computer and memory of its own. */
+  projectId?: string | null;
   name: string;
   /** Its role, such as "Personal assistant". */
   title: string;

@@ -51,6 +51,8 @@ export type Goal = z.infer<typeof goalSchema>;
 export const botSchema = z.object({
   id: z.string(),
   kind: botKindSchema,
+  /** Chats only: an agent of its project, with a name, a role and instructions. It shares all that the project's chats share. */
+  projectAgent: z.boolean().optional(),
   /** An agent's name, or a chat's title. */
   name: z.string(),
   /** An agent's role, such as "Personal assistant". A chat's one-line goal. */
@@ -67,7 +69,7 @@ export const botSchema = z.object({
   model: z.string(),
   /** How hard the model thinks. Null leaves it to the model. */
   effort: z.enum(effortLevels).nullish(),
-  /** Agents and the Director: standing instructions. */
+  /** Agents, project agents and the Director: standing instructions. */
   instructions: z.string(),
   pinned: z.boolean(),
   paused: z.boolean(),

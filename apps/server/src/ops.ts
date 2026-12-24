@@ -233,23 +233,38 @@ export function createOps(store: Store) {
   }
 
   function makeAgent(input: CreateAgentInput, actor: string): Bot {
+    const project = projectById(input.projectId ?? null);
+    if (input.projectId && (!project || project.status === "archived")) throw new Error("That project is gone or archived.");
+    if (project?.status === "parked") emit({ type: "project_upsert", project: { ...project, status: "active" } });
     const template = snap().templates.find((t) => t.id === input.templateId);
     const title = input.title.trim() || template?.title || "Agent";
     const agent = newBot({
       id: claimId("b", input.id, snap().bots),
-      kind: "agent",
+      ...(project ? { kind: "chat", projectAgent: true } : { kind: "agent" }),
       name: input.name.trim() || template?.name || "New agent",
       title,
-      projectId: null,
-      color: input.color ?? colorAt(snap().bots.filter((b) => b.kind === "agent").length * 3 + 2),
+      projectId: project?.id ?? null,
+      color: input.color ?? colorAt(snap().bots.filter((b) => b.kind === "agent" || b.projectAgent).length * 3 + 2),
       icon: input.icon ?? template?.icon ?? iconFor(title),
       model: input.model ?? template?.model ?? newestClaude(snap().claudeModels, "opus"),
       effort: input.effort === undefined ? template?.effort : input.effort,
       instructions: input.instructions ?? template?.instructions ?? "",
     });
     emit({ type: "bot_upsert", bot: agent });
-    record("agent", actor, null, agent.id, `Created the agent ${agent.name}`);
+    record("agent", actor, agent.projectId, agent.id, `Created the agent ${agent.name}${project ? ` in ${project.name}` : ""}`);
     return agent;
+  }
+
+  /** The agents a bot can ask, by what to call them: those of its own project, the permanent ones, and for a permanent agent those of every project. */
+  function agentsFor(from: Bot): { agent: Bot; label: string }[] {
+    return snap().bots.flatMap((agent) => {
+      if (agent.archivedAt || agent.id === from.id) return [];
+      if (agent.kind === "agent") return { agent, label: agent.name };
+      if (!agent.projectAgent) return [];
+      if (agent.projectId === from.projectId) return { agent, label: agent.name };
+      const project = projectById(agent.projectId);
+      return from.kind === "agent" && project && project.status !== "archived" ? { agent, label: `${agent.name} (${project.name})` } : [];
+    });
   }
 
   /** When a schedule in plain words next comes round. Throws, in words for the owner, when it can't be read. */
@@ -279,6 +294,7 @@ export function createOps(store: Store) {
     makeProject,
     makeChat,
     makeAgent,
+    agentsFor,
     nextRunOf,
     addRoutine,
     snap,

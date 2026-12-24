@@ -1,7 +1,7 @@
 import { ArrowLeft, Eye, Hand, Pin, PinOff } from "lucide-react";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { activeAgents, chatRollup, subchatsOf } from "../../lib/bots";
+import { activeAgents, agentsIn, chatRollup, subchatsOf } from "../../lib/bots";
 import { chatMenu, fileMenu, subchatMenu } from "../../lib/menus";
 import { fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
@@ -90,7 +90,7 @@ function Conversation({ snap, chat, live }: { snap: Snapshot; chat: Bot; live: B
           />
         </div>
       ) : (
-        <Composer key={`${chat.id}-composer`} bot={chat} mentionable={activeAgents(snap)} disabledReason={reason} />
+        <Composer key={`${chat.id}-composer`} bot={chat} mentionable={[...agentsIn(snap, chat.projectId).filter(({ id }) => id !== chat.id), ...activeAgents(snap)]} disabledReason={reason} />
       )}
     </div>
   );

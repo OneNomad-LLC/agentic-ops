@@ -56,9 +56,10 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   cards.connect(
     {
       crossing: crossings.approved,
-      create_agent(instructions, { name, title, by }: { name: string; title: string; by?: string }) {
-        const agent = ops.makeAgent({ name, title, instructions }, by ?? ops.directorName());
-        return `${agent.name} now exists, with the id ${agent.id}.`;
+      create_agent(instructions, { name, title, projectId, by }: { name: string; title: string; projectId?: string | null; by?: string }) {
+        const agent = ops.makeAgent({ name, title, instructions, projectId }, by ?? ops.directorName());
+        const project = ops.projectById(agent.projectId);
+        return `${agent.name} now exists${project ? ` in ${project.name}` : ""}, with the id ${agent.id}. It has no work until someone gives it some.`;
       },
       ...connectionEffects(connections),
     },

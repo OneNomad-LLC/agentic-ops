@@ -2,6 +2,7 @@ import {
   Archive,
   ArrowUpRight,
   BookmarkPlus,
+  Bot as BotGlyph,
   CircleParking,
   CircleStop,
   Clock,
@@ -53,6 +54,8 @@ const pin = (pinned: boolean, run: () => void) => ({ label: pinned ? "Unpin from
 const rename = (name: string, save: (name: string) => void) => ({ label: "Rename", icon: TextCursorInput, run: () => ui().ask({ kind: "rename", name, save }) });
 const stop = (bot: Bot) => isBusy(bot) && { label: "Stop", icon: CircleStop, run: () => backend.stopTurn(bot.id) };
 const computer = (bot: Bot) => ({ label: "Show computer", icon: Monitor, run: () => ui().setComputerBotId(bot.id) });
+const edit = (bot: Bot) => ({ label: "Edit", icon: Pencil, run: () => ui().setEditBotId(bot.id) });
+const template = (agent: Bot) => ({ label: "Save as template", icon: BookmarkPlus, run: () => ui().ask({ kind: "template", agent }) });
 const archive = (bot: Bot) => ({ label: bot.archivedAt ? "Reopen" : "Archive", icon: bot.archivedAt ? RotateCcw : Archive, run: () => backend.setBotArchived(bot.id, !bot.archivedAt) });
 
 /** Asks once more, and leaves the page if it was the one of what is deleted. */
@@ -84,11 +87,12 @@ export function chatMenu(chat: Bot, { here }: Place = {}): Menu {
     [!here && open(conversationOf(chat)), live && computer(chat)],
     [
       live && pin(chat.pinned, () => backend.updateBot(chat.id, { pinned: !chat.pinned })),
-      live && rename(chat.name, (name) => backend.updateBot(chat.id, { name })),
+      live && (chat.projectAgent ? edit(chat) : rename(chat.name, (name) => backend.updateBot(chat.id, { name }))),
       live && pause(chat.paused, () => backend.updateBot(chat.id, { paused: !chat.paused })),
       stop(chat),
     ],
     [
+      Boolean(chat.projectAgent) && template(chat),
       archive(chat),
       !live &&
         remove(
@@ -120,13 +124,13 @@ export function agentMenu(agent: Bot, { here }: Place = {}): Menu {
   return [
     [!here && open(conversationOf(agent)), live && computer(agent)],
     [
-      live && { label: "Edit", icon: Pencil, run: () => ui().setEditBotId(agent.id) },
+      live && edit(agent),
       live && { label: "New routine", icon: Clock, run: () => ui().setNewRoutineOpen(true, { agentId: agent.id }) },
       live && pause(agent.paused, () => backend.updateBot(agent.id, { paused: !agent.paused })),
       stop(agent),
     ],
     [
-      { label: "Save as template", icon: BookmarkPlus, run: () => ui().ask({ kind: "template", agent }) },
+      template(agent),
       archive(agent),
       !live &&
         remove(agent.name, "Its conversation, memory, routines and files go with it.", view.kind === "agent" && view.agentId === agent.id, { kind: "director" }, () =>
@@ -157,6 +161,7 @@ export function projectMenu(project: Project, { here }: Place = {}): Menu {
     [
       !here && open({ kind: "projects", projectId: project.id }),
       status !== "archived" && { label: "New chat", icon: SquarePen, run: () => ui().setView({ kind: "new-chat", projectId: project.id }) },
+      status !== "archived" && { label: "New agent", icon: BotGlyph, run: () => ui().setNewAgentOpen(true, project.id) },
       status !== "archived" && { label: "New routine", icon: Clock, run: () => ui().setNewRoutineOpen(true, { projectId: project.id }) },
     ],
     [

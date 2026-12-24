@@ -106,7 +106,7 @@ export function BotEditor() {
   const snap = useSnapshot();
   const botId = useUi((s) => s.editBotId);
   const setEditBotId = useUi((s) => s.setEditBotId);
-  const bot = snap?.bots.find((b) => b.id === botId && (b.kind === "agent" || b.kind === "director"));
+  const bot = snap?.bots.find((b) => b.id === botId && (b.kind === "agent" || b.kind === "director" || b.projectAgent));
   const title = bot ? `Edit ${bot.name}` : "Edit";
   return (
     <Modal open={Boolean(bot)} onOpenChange={(open) => !open && setEditBotId(null)} title={title}>

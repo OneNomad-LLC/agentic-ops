@@ -1132,10 +1132,10 @@ export function createMockBackend(): OpsBackend {
       const title = input.title.trim() || template?.title || "Agent";
       const agent = newBot({
         id: nid("b"),
-        kind: "agent",
+        ...(input.projectId ? { kind: "chat", projectAgent: true } : { kind: "agent" }),
         name: input.name.trim() || template?.name || "New agent",
         title,
-        projectId: null,
+        projectId: input.projectId ?? null,
         color: input.color ?? colorAt(snap.bots.filter((b) => b.kind === "agent").length * 3 + 2),
         icon: input.icon ?? template?.icon ?? iconFor(title),
         model: input.model ?? template?.model ?? CHAT_MODEL,
@@ -1143,7 +1143,7 @@ export function createMockBackend(): OpsBackend {
         instructions: input.instructions ?? template?.instructions ?? "",
       });
       emit({ type: "bot_upsert", bot: agent });
-      record("agent", "You", null, agent.id, `Created the agent ${agent.name}`);
+      record("agent", "You", agent.projectId, agent.id, `Created the agent ${agent.name}`);
       return agent;
     },
 

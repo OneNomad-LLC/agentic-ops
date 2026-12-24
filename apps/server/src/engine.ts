@@ -171,7 +171,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     setBotArchived(botId, archived) {
       const bot = botById(botId);
       if (!bot || bot.kind === "director" || Boolean(bot.archivedAt) === archived) return;
-      const kind = bot.kind === "agent" ? "agent" : "action";
+      const kind = bot.kind === "agent" || bot.projectAgent ? "agent" : "action";
       if (!archived) {
         emit({ type: "bot_upsert", bot: { ...bot, archivedAt: null, state: "idle", currentAction: null } });
         record(kind, "You", bot.projectId, botId, `Reopened ${bot.name}`);
@@ -201,7 +201,8 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       const quiet = Promise.all(botIds.map(runtime.forget));
       for (const folder of snap().agentFolders.filter((entry) => entry.agentId === botId)) machines.unlink(folder.id);
       emit({ type: "bot_removed", botIds });
-      record(bot.kind === "agent" ? "agent" : "action", "You", bot.projectId, null, `Deleted ${bot.kind === "agent" ? "the agent" : "the chat"} ${bot.name}`);
+      const agent = bot.kind === "agent" || bot.projectAgent;
+      record(agent ? "agent" : "action", "You", bot.projectId, null, `Deleted ${agent ? "the agent" : "the chat"} ${bot.name}`);
       if (bot.kind === "agent") erase(botId, quiet);
     },
 

@@ -13,8 +13,8 @@ export function acrossTools(crossings: Crossings, bot: Bot): BotTool[] {
   const askAgent = defineTool({
     name: "ask_agent",
     description:
-      "Ask one of the owner's permanent agents for something, such as figures from the finance advisor. Also use it when the owner mentions an agent as @Name. The Director carries it. The owner approves the first request to each agent.",
-    input: { agent: z.string().max(200).describe("The agent's name"), request },
+      "Give an agent work or ask it for something, such as figures from the finance advisor. Also use it when the owner mentions an agent as @Name. The Director carries it. An agent of your own project needs no approval. Otherwise the owner approves the first request.",
+    input: { agent: z.string().max(200).describe("The agent's name, as it is listed for you"), request },
     view: ({ agent, request: text }) => ({ name: "message", summary: `Asked ${agent}`, input: text }),
     run: (from, { agent, request: text }) => crossings.askAgent(from, agent, text),
   });
@@ -66,33 +66,43 @@ export const projectTool = (ops: Ops, runtime: Pick<Runtime, "deliver">, bot: Bo
     },
   });
 
-/** Agents stay and cost something, so the owner sees each one before it exists. */
-export const agentTool = (ops: Ops, cards: Cards, bot: Bot): BotTool =>
-  defineTool({
+/** Agents stay and cost something, so the owner sees each one before it exists. They work in a project: only the Director can propose a permanent one. */
+export function agentTool(ops: Ops, cards: Cards, bot: Bot): BotTool {
+  const own = ops.projectById(bot.projectId);
+  const director = bot.kind === "director";
+  const projects = () => ops.snap().projects.filter((project) => project.status !== "archived");
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const where = own ? "Leave this out. It joins your project" : `The project's name or id.${director ? " Leave it out only when the owner asks for a permanent agent, one that is for no single project." : ""}`;
+  return defineTool({
     name: "propose_agent",
-    description: `Hire a permanent agent for the owner. ${bot.kind === "director" ? "" : "Only when the owner asks for one. "}It is created once they approve, so propose each one you need. It starts with no accounts.${bot.kind === "director" ? "" : " After that, give it work with ask_agent."}`,
+    description: `Hire an agent into ${own ? "this project" : "a project"}. ${director ? "" : "Only when the owner asks for one. "}It is created once they approve, so propose each one you need. It shares the project's files, notes and accounts with everything else in that project, so one that must not see the others' work belongs in a project of its own.${director ? "" : " After that, give it work with ask_agent."}`,
     input: {
       name: z.string().min(1).max(40),
-      title: z.string().min(1).max(60).describe('Its role, such as "Finance advisor"'),
-      instructions: z.string().min(1).max(8000).describe("What it is for and how it works. It sees nothing of this conversation and has a folder of its own"),
+      title: z.string().min(1).max(60).describe('Its role, such as "Test engineer"'),
+      project: z.string().max(200).optional().describe(where),
+      instructions: z.string().min(1).max(8000).describe("What it is for and how it works. It sees nothing of this conversation"),
       reason: z.string().min(1).max(300),
     },
     view: ({ name, title }) => ({ name: "agent", summary: `Proposed an agent: ${name}, ${title}` }),
-    run(asker, { name, title, instructions, reason }) {
-      const wanted = name.trim().toLowerCase();
-      if (ops.snap().bots.some((other) => other.kind === "agent" && !other.archivedAt && other.name.trim().toLowerCase() === wanted)) throw new ToolError(`There already is an agent called ${name}.`);
+    run(asker, { name, title, project: wanted, instructions, reason }) {
+      const project = own ?? projects().find((entry) => wanted && (entry.id === wanted.trim() || same(entry.name, wanted)));
+      if (!project && (wanted || !director)) throw new ToolError(`${wanted ? `There is no project called ${wanted}.` : "Say which project it is for."} There is: ${projects().map((entry) => entry.name).join(", ") || "none yet. Create one first"}.`);
+      if (ops.snap().bots.some((other) => (project ? other.projectAgent && other.projectId === project.id : other.kind === "agent") && !other.archivedAt && same(other.name, name))) throw new ToolError(`There already is an agent called ${name}${project ? ` in ${project.name}` : ""}.`);
+      const card = `Create the agent ${name.trim()}${project ? ` in ${project.name}` : ""}`;
+      if (ops.snap().cards.some((entry) => entry.status === "pending" && entry.kind === "approval" && same(entry.title, card))) throw new ToolError("The owner has already been asked for that agent and has not answered yet.");
       return cards.ask({
         kind: "approval",
         asker,
         action: "create_agent",
-        title: `Create the agent ${name}`,
+        title: card,
         summary: `${title}. ${reason}`,
         payload: instructions,
         risk: "low",
-        effect: { kind: "create_agent", data: { name, title, by: asker.name } },
+        effect: { kind: "create_agent", data: { name, title, projectId: project?.id ?? null, by: asker.name } },
       });
     },
   });
+}
 
 /** An agent's own routines. It may set these without asking, and tells the owner. */
 export function routineTools(ops: Ops): BotTool[] {

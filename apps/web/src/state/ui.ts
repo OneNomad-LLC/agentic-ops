@@ -72,7 +72,9 @@ interface UiState {
   newProjectOpen: boolean;
   setNewProjectOpen: (open: boolean) => void;
   newAgentOpen: boolean;
-  setNewAgentOpen: (open: boolean) => void;
+  /** The project a new agent starts out in, when it was asked for there. */
+  newAgentProject: string | null;
+  setNewAgentOpen: (open: boolean, projectId?: string) => void;
   newRoutineOpen: boolean;
   newRoutineScope: RoutineScope;
   setNewRoutineOpen: (open: boolean, scope?: RoutineScope) => void;
@@ -125,7 +127,8 @@ export const useUi = create<UiState>((set) => ({
   newProjectOpen: false,
   setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
   newAgentOpen: false,
-  setNewAgentOpen: (newAgentOpen) => set({ newAgentOpen }),
+  newAgentProject: null,
+  setNewAgentOpen: (newAgentOpen, projectId) => set({ newAgentOpen, newAgentProject: projectId ?? null }),
   newRoutineOpen: false,
   newRoutineScope: {},
   setNewRoutineOpen: (newRoutineOpen, scope = {}) => set({ newRoutineOpen, newRoutineScope: newRoutineOpen ? scope : {} }),

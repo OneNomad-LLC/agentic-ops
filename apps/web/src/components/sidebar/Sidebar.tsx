@@ -173,9 +173,9 @@ function Row({
   );
 }
 
-/** A pinned project's chats, newest first. */
+/** A pinned project's agents, then its chats, newest first. */
 const chatsIn = (snap: Snapshot, projectId: string) =>
-  snap.bots.filter((b) => b.kind === "chat" && b.projectId === projectId && !b.archivedAt).sort(byRecent);
+  snap.bots.filter((b) => b.kind === "chat" && b.projectId === projectId && !b.archivedAt).sort((a, b) => Number(b.projectAgent ?? false) - Number(a.projectAgent ?? false) || byRecent(a, b));
 
 /** Whether a pinned project shows its chats under it: by hand if the owner chose, otherwise while it is the one open. */
 function projectIsOpen(snap: Snapshot, view: View, chosen: boolean | undefined, projectId: string): boolean {

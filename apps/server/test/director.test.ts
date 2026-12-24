@@ -120,30 +120,58 @@ test("a proposed agent exists only once approved, and a rejection reaches the Di
   assert.equal(jenny()?.instructions, "Mind the calendar.");
 });
 
-test("an agent hires another once the owner approves, and gives it work", async () => {
+test("an agent hires into a project once the owner approves, and gives the new one work", async () => {
   const { id: lead } = server.engine.createAgent({ name: "Lead", title: "Project lead", instructions: "" });
-  let tools: string[] = [];
+  const projectId = server.engine.createProject({ name: "PDFs", brief: "Tag pages." }).id;
+  const hire = { name: "Scorer", title: "Accessibility scorer", instructions: "Judge pages. Build nothing.", reason: "You asked for one." };
+  let system = "";
   answer = (request) => {
-    if (request.system.includes("You are Scorer")) return { text: "Scored 40 of 40." };
-    if (request.last === "Hire a scorer") return { tool: "propose_agent", input: { name: "Scorer", title: "Accessibility scorer", instructions: "Judge pages. Build nothing.", reason: "You asked for one." } };
+    if (request.system.includes("You are Scorer")) return (system = request.system), { text: "Scored 40 of 40." };
+    if (request.last === "Hire a scorer") return { tool: "propose_agent", input: { ...hire, project: "pdfs" } };
+    if (request.last === "Hire one for nothing") return { tool: "propose_agent", input: hire };
     if (request.last === "Give it work") return { tool: "ask_agent", input: { agent: "Scorer", request: "Score the pages." } };
-    tools = request.tools;
     return { text: request.last };
   };
+  server.engine.sendMessage(lead, "Hire one for nothing");
+  await server.until("the refusal", () => server.said(lead).at(-1)?.includes("Say which project it is for"));
   server.engine.sendMessage(lead, "Hire a scorer");
   await server.until("the card", () => pending().length === 1 && bot(lead).state === "waiting");
+  assert.equal(pending()[0]?.title, "Create the agent Scorer in PDFs");
   const scorer = () => server.snap().bots.find((entry) => entry.name === "Scorer");
   assert.equal(scorer(), undefined);
+  server.engine.sendMessage(lead, "Hire a scorer");
+  await server.until("the second refusal", () => server.said(lead).at(-1)?.includes("already been asked for that agent"));
+  assert.equal(pending().length, 1);
   server.engine.decideCard(pending()[0]!.id, "approved");
-  await server.until("the lead to hear", () => server.said(lead).at(-1)?.includes("now exists"));
-  assert.equal(scorer()?.instructions, "Judge pages. Build nothing.");
-  assert.equal(server.snap().activity.find((entry) => entry.text === "Created the agent Scorer")?.actor, "Lead");
-  assert.ok(tools.some((name) => name.endsWith("ask_agent")));
+  await server.until("the lead to hear", () => server.said(lead).at(-1)?.includes("now exists in PDFs"));
+  const { kind, projectAgent, projectId: home, instructions } = scorer()!;
+  assert.deepEqual({ kind, projectAgent, home, instructions }, { kind: "chat", projectAgent: true, home: projectId, instructions: hire.instructions });
+  assert.equal(server.snap().activity.find((entry) => entry.text === "Created the agent Scorer in PDFs")?.actor, "Lead");
+
   server.engine.sendMessage(lead, "Give it work");
   await server.until("the first request", () => pending().length === 1);
-  assert.equal(pending()[0]?.title, "Let Lead ask Scorer");
+  assert.equal(pending()[0]?.title, "Let Lead ask PDFs");
   server.engine.decideCard(pending()[0]!.id, "approved");
   await server.until("the answer", () => server.said(lead).at(-1)?.includes("Scored 40 of 40."));
+  assert.match(system, /Judge pages\. Build nothing\./);
+  assert.match(system, /# The project: PDFs/);
+
+  // A chat of the same project needs no approval, and one of another project does not see it.
+  const chat = server.engine.startChat({ projectId, firstMessage: "Give it work" }).id;
+  await server.until("the chat's answer", () => server.said(chat).at(-1)?.includes("Scored 40 of 40."));
+  assert.equal(pending().length, 0);
+  const other = server.engine.startChat({ projectId: server.engine.createProject({ name: "Elsewhere", brief: "" }).id, firstMessage: "Give it work" }).id;
+  await server.until("the refusal", () => server.said(other).at(-1)?.includes("There is no agent called Scorer"));
+});
+
+test("a chat hires into its own project, whatever it says", async () => {
+  const projectId = server.engine.createProject({ name: "Own", brief: "" }).id;
+  answer = (request) => (request.last === "Hire" ? { tool: "propose_agent", input: { name: "Tester", title: "Test engineer", project: "PDFs", instructions: "Test.", reason: "You asked." } } : { text: request.last });
+  const chat = server.engine.startChat({ projectId, firstMessage: "Hire" }).id;
+  await server.until("the card", () => pending().length === 1 && bot(chat).state === "waiting");
+  server.engine.decideCard(pending()[0]!.id, "approved");
+  await server.until("Tester", () => server.snap().bots.find((entry) => entry.name === "Tester")?.projectId === projectId);
+  await server.until("the chat to hear", () => server.said(chat).at(-1)?.includes("now exists in Own"));
 });
 
 test("an agent's routine runs when it is due", async () => {

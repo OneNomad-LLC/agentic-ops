@@ -60,6 +60,8 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
   /** A chat or agent that has come to a stop without waiting on the owner. */
   function isStalled(bot: Bot): boolean {
     if (bot.archivedAt || ops.holdReason(bot) || ops.liveSubchats(bot.id).length > 0 || ops.awaitsOwner(bot.id)) return false;
+    // An agent of a project is there to be asked, so it may well have nothing to do.
+    if (bot.projectAgent && bot.state === "idle" && !snap().workItems.some((item) => item.assigneeId === bot.id && item.status !== "done" && item.status !== "idea")) return false;
     // Waiting for a limit, a sign-in or a free slot sorts itself out.
     return (bot.state === "idle" || bot.state === "blocked") && !bot.currentAction?.startsWith("Waiting for");
   }

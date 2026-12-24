@@ -13,7 +13,7 @@ interface Crossing {
 }
 
 export interface Crossings {
-  /** Carries a request to an agent, by name. The first one between any two sides needs the owner. */
+  /** Carries a request to an agent, by name. The first one between any two sides needs the owner, and none do within a project. */
   askAgent(from: Bot, agentName: string, request: string): Promise<string>;
   /** Carries a request from an agent to a project, by name. */
   askProject(from: Bot, projectName: string, request: string): Promise<string>;
@@ -28,7 +28,6 @@ export function createCrossings(ops: Ops, db: Database, cards: Cards, runtime: R
   db.exec("CREATE TABLE IF NOT EXISTS crossings (pair TEXT PRIMARY KEY)");
   const known = db.prepare("SELECT 1 FROM crossings WHERE pair = ?");
   const remember = db.prepare("INSERT OR IGNORE INTO crossings (pair) VALUES (?)");
-  const agents = () => ops.snap().bots.filter((bot) => bot.kind === "agent" && !bot.archivedAt);
   const projects = () => ops.snap().projects.filter((project) => project.status !== "archived");
   const pairOf = (projectId: string | null, agentId: string) => `${projectId ?? "personal"}>${agentId}`;
 
@@ -61,14 +60,25 @@ export function createCrossings(ops: Ops, db: Database, cards: Cards, runtime: R
 
   return {
     async askAgent(from, agentName, request) {
-      const agent = agents().find((bot) => bot.id !== from.id && same(agentName, bot.name));
-      if (!agent) throw new ToolError(`There is no agent called ${agentName}. There is: ${agents().filter((bot) => bot.id !== from.id).map((bot) => bot.name).join(", ") || "none yet"}.`);
+      const agents = ops.agentsFor(from);
+      const exact = agents.filter(({ label }) => same(agentName, label));
+      const found = exact.length > 0 ? exact : agents.filter(({ agent }) => same(agentName, agent.name));
+      const names = (list: typeof agents) => list.map(({ label }) => label).join(", ");
+      if (found.length > 1) throw new ToolError(`There is more than one agent called ${agentName}. Say which: ${names(found)}.`);
+      const agent = found[0]?.agent;
+      if (!agent) throw new ToolError(`There is no agent called ${agentName}. There is: ${names(agents) || "none yet"}.`);
+      const home = ops.projectById(agent.projectId);
+      if (home && home.id === from.projectId) {
+        carry(from, agent, request);
+        return SENT;
+      }
+      if (home) return cross(from, agent, pairOf(home.id, from.id), request, [from.name, home.name]);
       return cross(from, agent, pairOf(from.kind === "agent" ? from.id : from.projectId, agent.id), request, [ops.projectById(from.projectId)?.name ?? from.name, agent.name]);
     },
     async askProject(from, projectName, request) {
       const project = projects().find((entry) => same(projectName, entry.name));
       if (!project) throw new ToolError(`There is no project called ${projectName}. There is: ${projects().map((entry) => entry.name).join(", ") || "none yet"}.`);
-      const chats = ops.snap().bots.filter((bot) => bot.kind === "chat" && bot.projectId === project.id && !bot.archivedAt);
+      const chats = ops.snap().bots.filter((bot) => bot.kind === "chat" && !bot.projectAgent && bot.projectId === project.id && !bot.archivedAt);
       const chat =
         chats.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))[0] ??
         ops.makeChat({ projectId: project.id, firstMessage: `Answer ${from.name}` }, ops.directorName());
