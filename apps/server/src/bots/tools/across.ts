@@ -1,7 +1,8 @@
 import type { Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import type { Crossings } from "../../crossings";
-import type { Ops } from "../../ops";
+import { nid, nowIso, short, type Ops } from "../../ops";
+import type { Runtime } from "../../types";
 import { defineTool, ToolError, type BotTool } from "./tool";
 
 const request = z.string().min(1).max(8000).describe("What you need, written so that it stands on its own. Share only what the other side has to know");
@@ -30,6 +31,41 @@ export function acrossTools(crossings: Crossings, bot: Bot): BotTool[] {
     }),
   ];
 }
+
+/** Anyone the owner talks to can be asked for a project. It starts with no accounts, so it needs no approval. */
+export const projectTool = (ops: Ops, runtime: Pick<Runtime, "deliver">, bot: Bot): BotTool =>
+  defineTool({
+    name: "create_project",
+    description: `Set up a new project and start its first chat on the goal. ${bot.kind === "director" ? "" : "Only when the owner asks for one. "}Write the brief from what they said.`,
+    input: {
+      name: z.string().min(1).max(60),
+      brief: z.string().min(1).max(4000),
+      repo: z.string().max(500).optional().describe("A git address, if the owner gave one"),
+      first_message: z.string().min(1).max(8000).describe("The goal, as an instruction to the first chat. It sees nothing of this conversation"),
+    },
+    view: ({ name }) => ({ name: "create_project", summary: `Created the project ${name}` }),
+    run(from, { name, brief, repo, first_message }) {
+      if (ops.snap().projects.some((project) => project.status !== "archived" && project.name.trim().toLowerCase() === name.trim().toLowerCase())) throw new ToolError(`There already is a project called ${name}.`);
+      const project = ops.makeProject({ name, brief, repo: repo ?? null }, from.name);
+      const chat = ops.makeChat({ projectId: project.id, firstMessage: first_message }, from.name);
+      ops.post({ id: nid("m"), kind: "text", threadId: chat.id, author: "director", botId: from.id, text: first_message, createdAt: nowIso(), streaming: false });
+      runtime.deliver(chat.id, first_message);
+      ops.showCard({
+        id: nid("k"),
+        kind: "info",
+        icon: "project",
+        projectId: project.id,
+        botId: from.id,
+        raisedById: null,
+        title: `Created project ${project.name}`,
+        summary: "You can change any of it on the project page.",
+        lines: [`Brief: ${short(brief, 160)}`, ...(repo ? [`Repo: ${repo}`] : []), `First chat: ${chat.name}`],
+        status: "info",
+        createdAt: nowIso(),
+      });
+      return `Created project ${project.id} and started chat ${chat.id} in it.`;
+    },
+  });
 
 /** An agent's own routines. It may set these without asking, and tells the owner. */
 export function routineTools(ops: Ops): BotTool[] {

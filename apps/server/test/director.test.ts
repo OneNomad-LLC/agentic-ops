@@ -34,6 +34,26 @@ test("the Director sets up a project and its first chat from one message", async
   assert.equal(server.snap().activity.find((entry) => entry.text === "Created project Bakery")?.actor, "Director");
 });
 
+test("an agent the owner asks for a project sets one up, and says who began it", async () => {
+  const { id: agent } = server.engine.createAgent({ name: "Olive", title: "Planner", instructions: "" });
+  answer = (request) => {
+    if (request.last.includes("Lay out the beds")) return { text: "On it." };
+    if (request.last.includes("already is a project") || request.last.includes("Created project")) return { text: request.last };
+    return { tool: "create_project", input: { name: "Garden plan", brief: "Plan the garden.", first_message: "Lay out the beds" } };
+  };
+  server.engine.sendMessage(agent, "Make a project for the garden");
+  await server.until("the project", () => server.said(agent).at(-1)?.includes("Created project"));
+  const project = server.snap().projects.find((entry) => entry.name === "Garden plan")!;
+  const chat = server.snap().bots.find((entry) => entry.projectId === project.id)!;
+  await server.until("its first chat", () => server.said(chat.id).at(-1) === "On it.");
+  const first = server.snap().threads.find((message) => message.threadId === chat.id && message.kind === "text");
+  assert.equal(first?.kind === "text" && first.botId, agent);
+  assert.ok(server.snap().cards.some((card) => card.kind === "info" && card.botId === agent && card.title === "Created project Garden plan"));
+  server.engine.sendMessage(agent, "Make it again");
+  await server.until("the refusal", () => server.said(agent).at(-1)?.includes("already is a project"));
+  assert.equal(server.snap().projects.filter((entry) => entry.name === "Garden plan").length, 1);
+});
+
 test("a ping hands the Director what is stopped, and it gets it moving", async () => {
   const projectId = server.engine.createProject({ name: "Stalled", brief: "" }).id;
   answer = () => ({ text: "I will stop here." });

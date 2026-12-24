@@ -94,37 +94,6 @@ export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "re
       },
     }),
     defineTool({
-      name: "create_project",
-      description: "Set up a new project and start its first chat on the goal. Write the brief from what the owner said.",
-      input: {
-        name: z.string().min(1).max(60),
-        brief: z.string().min(1).max(4000),
-        repo: z.string().max(500).optional().describe("A git address, if the owner gave one"),
-        first_message: z.string().min(1).max(8000).describe("The goal, as an instruction to the first chat"),
-      },
-      view: ({ name }) => ({ name: "create_project", summary: `Created the project ${name}` }),
-      run(director, { name, brief, repo, first_message }) {
-        const project = ops.makeProject({ name, brief, repo: repo ?? null }, director.name);
-        const chat = ops.makeChat({ projectId: project.id, firstMessage: first_message }, director.name);
-        ops.post({ id: nid("m"), kind: "text", threadId: chat.id, author: "director", botId: director.id, text: first_message, createdAt: nowIso(), streaming: false });
-        runtime.deliver(chat.id, first_message);
-        ops.showCard({
-          id: nid("k"),
-          kind: "info",
-          icon: "project",
-          projectId: project.id,
-          botId: director.id,
-          raisedById: null,
-          title: `Created project ${project.name}`,
-          summary: "You can change any of it on the project page.",
-          lines: [`Brief: ${short(brief, 160)}`, ...(repo ? [`Repo: ${repo}`] : []), `First chat: ${chat.name}`],
-          status: "info",
-          createdAt: nowIso(),
-        });
-        return `Created project ${project.id} and started chat ${chat.id} in it.`;
-      },
-    }),
-    defineTool({
       name: "start_chat",
       description: "Start a fresh chat on a piece of work, in a project or in none. Use it for open work nothing is on, or when a chat is stuck beyond saving.",
       input: { project_id: z.string().max(100).nullable(), first_message: z.string().min(1).max(8000), reason: z.string().min(1).max(300) },
