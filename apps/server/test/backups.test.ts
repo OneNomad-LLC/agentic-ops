@@ -69,7 +69,7 @@ test("a backup comes back whole, opens only with its key and gives nothing away"
 
 test("the daily brief says what is done, moving and waiting, once a day", async () => {
   const { createNotices } = await import("../src/notices");
-  const notices = createNotices(server.store, server.ops, server.db, server.vault);
+  const notices = createNotices(server.store, server.ops, server.db, server.accounts);
   const { id: projectId } = server.engine.createProject({ name: "Garden", brief: "" });
   const add = (title: string, status: "done" | "working") => server.ops.addWorkItem({ title, projectId, assigneeId: null, addedBy: "owner", status });
   add("Plant the hedge", "done");

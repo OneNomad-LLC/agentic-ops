@@ -5,7 +5,8 @@ import type { Fields, Vault } from "../vault";
 import { checkApi, SERVICES } from "./api";
 import { checkBank, claimBank } from "./bank";
 import { checkCalendar } from "./calendar";
-import { createLogins, LOGINS, type Logins } from "./logins";
+import { googleAccount } from "./google";
+import { createLogins, LOGINS, type Begun, type Logins } from "./logins";
 import { checkMail } from "./mail";
 import { callTool, checkMcp } from "./mcp";
 
@@ -17,11 +18,13 @@ export interface Account {
 export interface Accounts {
   /** Tries the details, and saves them only if they work. Throws with a reason fit to show. */
   connect(kind: ConnectionKind, given: Fields, replaceId?: string): Promise<Connection>;
-  /** Has the owner sign in to it, in place of giving details. Gives the page to send them to. */
-  signIn(kind: ConnectionKind, given: Fields, replaceId?: string): Promise<{ id: string; link: string }>;
+  /** Has the owner sign in to it, in place of giving details. `again` has them set up this copy with the service anew. */
+  signIn(kind: ConnectionKind, given: Fields, replaceId?: string, again?: boolean): Promise<Begun>;
   logins: Logins;
   /** What it takes to use this account now. A sign-in that is about to run out is renewed first. */
   ready(account: Account): Promise<Fields>;
+  /** The same for one the server itself uses, such as the mailbox that writes to the owner. */
+  detailsOf(connection: Connection): Promise<Fields>;
   remove(id: string): void;
   /** What this bot may use now. */
   usableBy(bot: Bot): Connection[];
@@ -32,7 +35,7 @@ export interface Accounts {
 }
 
 /** Whether bots use this through the tools its server offers, and not through a web API. */
-export const hasTools = ({ kind, login }: Pick<Connection, "kind" | "login">) => kind === "mcp" || kind === "basecamp" || (kind === "porkbun" && login === true);
+export const hasTools = ({ kind, login }: Pick<Connection, "kind" | "login">) => kind === "mcp" || kind === "basecamp" || ((kind === "porkbun" || kind === "vercel") && login === true);
 
 /** Accounts the owner has connected. Their details are read only here, at the moment they are used. */
 export function createAccounts(ops: Ops, vault: Vault): Accounts {
@@ -76,6 +79,13 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
 
   const usableBy = (bot: Bot) => snap().connections.filter((connection) => allows(connection, bot));
 
+  /** Google, GitHub and Slack end every login of an account at once, so there it waits until the last one goes. */
+  function endLogin({ kind, account }: Connection, fields: Fields | null) {
+    const client = LOGINS[kind]?.client;
+    if (!fields?.login || (client && snap().connections.some((other) => other.login && other.account === account && LOGINS[other.kind]?.client === client))) return;
+    void logins.revoke(kind, fields);
+  }
+
   /** Saves an account that works, new or in place of one that is there. */
   async function save(kind: ConnectionKind, fields: Fields, replaceId?: string): Promise<Connection> {
     const account = await check(kind, fields);
@@ -87,12 +97,14 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
       account,
       status: "connected",
       ...(fields.login && { login: true }),
+      ...(fields.page && { page: fields.page }),
       enabled: before?.enabled ?? true,
       grantedTo: before?.grantedTo ?? [],
     };
-    if (before) void logins.revoke(vault.get(before.id));
+    const old = before ? vault.get(before.id) : null;
     vault.put(connection.id, fields);
     emit({ type: "connection_upsert", connection });
+    if (before) endLogin(before, old);
     ops.record("safety", "You", null, null, `${before ? "Signed in again to" : "Connected"} ${connection.label} (${account})`);
     return connection;
   }
@@ -100,7 +112,8 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
   return {
     logins,
     ready: ({ connection, fields }) => logins.fresh(connection.id, fields),
-    async signIn(kind, given, replaceId) {
+    detailsOf: async (connection) => logins.fresh(connection.id, read(connection).fields),
+    async signIn(kind, given, replaceId, again) {
       const kept = replaceId ? (vault.get(replaceId) ?? {}) : {};
       const name = given.name?.trim() || kept.name;
       const url = given.url?.trim() || kept.url;
@@ -111,7 +124,9 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
       const place = kind === "mcp" ? { server: url! } : LOGINS[kind];
       if (!place) throw new Error("There is no login for that. Give it a token instead.");
       const fields: Fields = kind === "mcp" ? { name: name!, url: url! } : place.server ? { url: place.server } : {};
-      return logins.begin(place, fields, (all) => save(kind, all, replaceId));
+      // Mail servers want the address beside the login.
+      const finish = async (all: Fields) => save(kind, kind === "gmail" ? { ...all, address: await googleAccount(all) } : all, replaceId);
+      return logins.begin(place, fields, finish, given, again);
     },
     async connect(kind, given, replaceId) {
       const form = CONNECT_FORMS[kind];
@@ -134,10 +149,11 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
     },
     remove(id) {
       const connection = snap().connections.find((entry) => entry.id === id);
-      void logins.revoke(vault.get(id));
+      const fields = vault.get(id);
       vault.remove(id);
       if (!connection) return;
       emit({ type: "connection_removed", id });
+      endLogin(connection, fields);
       ops.record("safety", "You", null, null, `Removed ${connection.label} (${connection.account})`);
     },
     usableBy,

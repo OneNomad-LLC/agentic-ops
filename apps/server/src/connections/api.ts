@@ -37,6 +37,8 @@ interface Service {
   /** What to call an account that may do too little to say who it is, from the service's refusal. */
   limited?(reply: string): string | null;
   hint: string;
+  /** The same for an account the owner signed in to, where that can do more. */
+  loginHint?: string;
 }
 
 const deletes = (call: ApiCall) => call.method === "DELETE";
@@ -90,6 +92,9 @@ export const SERVICES: Partial<Record<ConnectionKind, Service>> = {
     account: (reply: { user: { emailAddress: string } }) => reply.user.emailAddress,
     action: (call) => (deletes(call) ? "delete" : /\/permissions/.test(call.path) ? "message" : "change"),
     hint: "Google Drive, Sheets and Docs. Find files with GET /drive/v3/files?q=QUERY&fields=files(id,name,mimeType,modifiedTime), read a Doc with GET /drive/v3/files/ID/export?mimeType=text/markdown, a sheet with GET /v4/spreadsheets/ID/values/RANGE, and any other file with GET /drive/v3/files/ID?alt=media and save_as. Change them with PUT /v4/spreadsheets/ID/values/RANGE?valueInputOption=USER_ENTERED and POST /v1/documents/ID:batchUpdate. It cannot create files, only change ones shared with it",
+    get loginHint() {
+      return this.hint.replace(/It cannot create.*$/, 'Create one with POST /drive/v3/files and {"name", "mimeType": "application/vnd.google-apps.document"}, or .spreadsheet or .folder');
+    },
   },
   digitalocean: {
     base: "https://api.digitalocean.com",
@@ -159,6 +164,8 @@ export async function checkApi(service: Service, fields: Fields): Promise<string
   const { ok, status, text } = await callApi(service, fields, { method: "GET", path: service.whoami });
   const limited = ok ? null : service.limited?.(text);
   if (limited) return limited;
+  const said = !ok && fields.login ? /"message":\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1] : null;
+  if (said) throw new Error(`The service says: ${JSON.parse(said) as string}`);
   if (!ok) throw new Error(status === 401 || status === 403 ? "The service did not accept that token." : `The service answered with an error (${status}).`);
   return service.account(JSON.parse(text) as never);
 }

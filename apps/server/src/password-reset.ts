@@ -1,8 +1,8 @@
+import type { Accounts } from "./connections/accounts";
 import { sendMail } from "./connections/mail";
 import { config } from "./config";
 import { db } from "./db";
 import type { Ops } from "./ops";
-import type { Vault } from "./vault";
 
 export const RESET_LIFETIME_S = 3600;
 /** Prints a link on the server, where the installer puts a command for it. */
@@ -20,23 +20,23 @@ interface ResetMail {
   changed(): void;
 }
 
-function createResetMail(ops: Ops, vault: Vault): ResetMail {
+function createResetMail(ops: Ops, accounts: Accounts): ResetMail {
   let lastSent = 0;
   /** The mailbox the owner picked for notices, or else any that is on. */
   function sender() {
     const { connections, workspace } = ops.snap();
-    const mailboxes = connections.filter((entry) => entry.enabled && (entry.kind === "gmail" || entry.kind === "imap"));
-    const chosen = mailboxes.find((entry) => entry.id === workspace.notify.accountId) ?? mailboxes[0];
-    return chosen ? vault.get(chosen.id) : null;
+    const mailboxes = connections.filter((entry) => entry.enabled && entry.status === "connected" && (entry.kind === "gmail" || entry.kind === "imap"));
+    return mailboxes.find((entry) => entry.id === workspace.notify.accountId) ?? mailboxes[0];
   }
   return {
-    ready: () => sender() !== null,
+    ready: () => sender() !== undefined,
     send(to, token) {
-      const fields = sender();
-      if (!fields || Date.now() - lastSent < BETWEEN_EMAILS_MS) return;
+      const mailbox = sender();
+      if (!mailbox || Date.now() - lastSent < BETWEEN_EMAILS_MS) return;
       lastSent = Date.now();
       const text = `Choose a new password here. The link works once, for an hour:\n\n${resetLink(token)}\n\nIf you did not ask for this, you can ignore it. Your password stays as it is.`;
-      sendMail(fields, { to, subject: "Reset your Agentic Ops password", text, forOwnerOnly: true }).catch((error) => {
+      const sent = accounts.detailsOf(mailbox).then((fields) => sendMail(fields, { to, subject: "Reset your Agentic Ops password", text, forOwnerOnly: true }));
+      sent.catch((error) => {
         lastSent = 0;
         console.error("Could not email the password link:", error);
       });
@@ -46,7 +46,7 @@ function createResetMail(ops: Ops, vault: Vault): ResetMail {
 }
 
 let mail: ResetMail | null = null;
-export const startResetMail = (ops: Ops, vault: Vault) => void (mail = createResetMail(ops, vault));
+export const startResetMail = (ops: Ops, accounts: Accounts) => void (mail = createResetMail(ops, accounts));
 
 export const canEmailReset = () => mail?.ready() ?? false;
 /** Returns at once, so the time it takes does not tell a stranger whether the address was right. */

@@ -411,6 +411,8 @@ export const connectionSchema = z.object({
   status: z.enum(["connected", "needs_sign_in"]),
   /** Whether the owner signed in to it, in place of giving a token. */
   login: z.boolean().optional(),
+  /** Where the owner chooses what it covers, for a service that keeps that apart from signing in. */
+  page: z.string().optional(),
   /** Off means nothing uses it. Grants are kept for when it is switched back on. */
   enabled: z.boolean(),
   /** Project ids and agent ids. Chats with no project use every enabled connection. */

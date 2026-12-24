@@ -70,7 +70,7 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   runtime.begin();
   void usage.refresh();
   director.reschedule();
-  const notices = createNotices(store, ops, db, vault);
+  const notices = createNotices(store, ops, db, accounts);
   const backups = createBackups(ops, db, vault);
   const stopKeeper = startKeeper(ops, cards, runtime, [notices.briefWhenDue, backups.runWhenDue, archive.sweep, createTidier(ops, db, archive, runtime)]);
   return {

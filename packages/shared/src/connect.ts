@@ -15,6 +15,22 @@ export interface ConnectForm {
   fields: ConnectField[];
   /** Set where the owner can sign in, in place of filling this in. What the sign-in page will ask of them. */
   login?: string;
+  /** What the other way is called next to a login. */
+  other?: string;
+}
+
+/** Services that only know apps somebody made there. The owner makes one for their copy, once. */
+export type OwnClient = "github" | "google" | "slack";
+
+/** What that takes, where a click is not enough. */
+export interface ClientSetup {
+  name: "google" | "slack";
+  /** Where the service sends the owner back to. */
+  returnTo: string;
+  /** The page that makes it. */
+  create: string;
+  /** The page that switches on what it uses. */
+  enable?: string;
 }
 
 const token = (label: string, placeholder?: string): ConnectField => ({ name: "token", label, secret: true, placeholder });
@@ -22,6 +38,8 @@ const token = (label: string, placeholder?: string): ConnectField => ({ name: "t
 /** What it takes to connect each kind. One that is missing here cannot be connected yet. */
 export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
   gmail: {
+    login: "Bots can read the whole mailbox.",
+    other: "Use an app password",
     help: "Uses an app password, which Google offers once two-step verification is on.",
     link: "https://myaccount.google.com/apppasswords",
     fields: [
@@ -39,15 +57,19 @@ export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
     ],
   },
   calendar: {
+    login: "Bots can see events but not change them.",
+    other: "Use an iCal address",
     help: "Paste the calendar's private address in iCal format. In Google Calendar it is under the calendar's settings, Integrate calendar. Bots can see events but not change them.",
     fields: [{ name: "url", label: "Private iCal address", secret: true, placeholder: "https://calendar.google.com/calendar/ical/..." }],
   },
   github: {
+    login: "There you choose which repositories bots may use.",
     help: "Use a fine-grained token for the repositories bots may work on, with read and write access to contents and pull requests.",
     link: "https://github.com/settings/personal-access-tokens/new",
     fields: [token("Access token", "github_pat_...")],
   },
   slack: {
+    login: "Then invite Agentic Ops to the channels bots may use.",
     help: "Create a Slack app, give its bot channels:history, channels:read and chat:write, install it and copy the bot token.",
     link: "https://api.slack.com/apps",
     fields: [token("Bot token", "xoxb-...")],
@@ -57,7 +79,12 @@ export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
     link: "https://discord.com/developers/applications",
     fields: [token("Bot token")],
   },
-  vercel: { help: "Create a token with the scope of the team bots may use.", link: "https://vercel.com/account/settings/tokens", fields: [token("Access token")] },
+  vercel: {
+    login: "Bots get the tools Vercel offers for this. A token gives them its whole API.",
+    help: "Create a token with the scope of the team bots may use.",
+    link: "https://vercel.com/account/settings/tokens",
+    fields: [token("Access token")],
+  },
   cloudflare: {
     login: "On Cloudflare's page you choose what bots may see and change.",
     help: "Create a token with only the permissions bots need.",
@@ -65,6 +92,8 @@ export const CONNECT_FORMS: Partial<Record<ConnectionKind, ConnectForm>> = {
     fields: [token("API token")],
   },
   drive: {
+    login: "It covers your whole Drive. A service account sees only folders you share with it.",
+    other: "Use a service account",
     help: "In a Google Cloud project, turn on the Drive, Sheets and Docs APIs, create a service account and give it a JSON key. Then share the folders bots may use with the service account's address. Bots see nothing else in your Drive.",
     link: "https://console.cloud.google.com/iam-admin/serviceaccounts",
     fields: [{ name: "key", label: "Everything in the key's .json file", secret: true, placeholder: '{"type": "service_account", ...}' }],

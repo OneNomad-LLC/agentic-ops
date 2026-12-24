@@ -35,7 +35,7 @@ const machines = createMachines(ops);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir, machines.driverFor);
 const vault = openVault(db, config.dataDir);
 const { engine, runtime, accounts, providers, usage, backups, archive, shown, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
-startResetMail(ops, vault);
+startResetMail(ops, accounts);
 
 const app = new Hono();
 app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));

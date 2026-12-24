@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createVerify, generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import type { AddressInfo } from "node:net";
+import { createServer as createSocketServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -250,7 +250,7 @@ test("an email is found, read, answered and sent only with the owner's words", {
   assert.match(got, /From: me@example.com/);
 
   const { canEmailReset, emailReset, resetLink, startResetMail } = await import("../src/password-reset");
-  startResetMail(server.ops, server.vault);
+  startResetMail(server.ops, server.accounts);
   assert.ok(canEmailReset());
   emailReset("me@example.com", "the-token");
   const { ImapFlow } = await import("imapflow");
@@ -398,6 +398,13 @@ test("bank data is claimed once, filtered, and not asked for more than the bridg
   assert.ok(asked <= 20);
 });
 
+/** Begins a sign-in that needs no setup first. */
+async function signIn(...given: Parameters<typeof server.accounts.signIn>) {
+  const begun = await server.accounts.signIn(...given);
+  assert.ok("link" in begun);
+  return begun;
+}
+
 /** A tool server whose owner has to sign in, with everything a login needs in one place. */
 async function signInServer() {
   const seen = { registered: [] as Record<string, unknown>[], refreshed: 0, revoked: [] as string[], good: "", ran: [] as string[] };
@@ -457,9 +464,9 @@ test("the owner can sign in to a service, and stays signed in", async () => {
   const { seen, base, approve, lasting, forget } = await signInServer();
   const { logins } = server.accounts;
   await assert.rejects(server.accounts.signIn("mcp", { name: "Shop", url: "http://example.com/mcp" }), /has to start with https/);
-  await assert.rejects(server.accounts.signIn("github", {}), /There is no login/);
+  await assert.rejects(server.accounts.signIn("bank", {}), /There is no login/);
 
-  const first = await server.accounts.signIn("mcp", { name: "Shop", url: `${base}/mcp` });
+  const first = await signIn("mcp", { name: "Shop", url: `${base}/mcp` });
   const asked = new URL(first.link).searchParams;
   assert.deepEqual(seen.registered[0]!.redirect_uris, ["http://localhost:5173/api/sign-in-return"]);
   assert.equal(asked.get("code_challenge_method"), "S256");
@@ -470,12 +477,12 @@ test("the owner can sign in to a service, and stays signed in", async () => {
   assert.match((await logins.finish({ state: first.id, error: "access_denied" }))!, /did not allow/);
   assert.match((await logins.finish(approve(first.link)))!, /has ended/, "each one is good for one answer");
 
-  const wrong = await server.accounts.signIn("mcp", { name: "Shop", url: `${base}/mcp` });
+  const wrong = await signIn("mcp", { name: "Shop", url: `${base}/mcp` });
   assert.match((await logins.finish({ ...approve(wrong.link), iss: "https://elsewhere.example" }))!, /somewhere else/);
   assert.ok(!server.snap().connections.some(({ label }) => label === "Shop"));
 
   lasting(30);
-  const second = await server.accounts.signIn("mcp", { name: "Shop", url: `${base}/mcp` });
+  const second = await signIn("mcp", { name: "Shop", url: `${base}/mcp` });
   const finished = logins.finish(approve(second.link));
   assert.deepEqual(logins.state(second.id), { waiting: true }, "not over until the account is saved");
   assert.equal(await finished, null);
@@ -507,12 +514,177 @@ test("the owner can sign in to a service, and stays signed in", async () => {
   await assert.rejects(server.accounts.ready(opened()), /has to sign in again/);
   assert.equal(saved().status, "needs_sign_in");
   const { id } = saved();
-  const again = await server.accounts.signIn("mcp", {}, id);
+  const again = await signIn("mcp", {}, id);
   assert.equal(await logins.finish(approve(again.link)), null);
   assert.equal(saved().id, id);
   assert.equal(saved().status, "connected");
   server.accounts.remove(id);
   await server.until("the service to be told", () => seen.revoked.length === 2);
+});
+
+test("GitHub makes the owner an app of their own, and they stay signed in with it", async () => {
+  const { GITHUB } = await import("../src/connections/clients");
+  const { LOGINS } = await import("../src/connections/logins");
+  const { SERVICES } = await import("../src/connections/api");
+  const { createConnectionRoutes } = await import("../src/connections/routes");
+  const seen = { forms: [] as Record<string, string>[], ended: "" };
+  let good = "";
+  let refresh = "";
+  let lasts = 28_800;
+  const base: string = await listen(async (request, response) => {
+    const url = new URL(request.url ?? "/", base);
+    const reply = (status: number, body: unknown) => void response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (url.pathname.startsWith("/.well-known/oauth-authorization-server"))
+      return reply(200, { issuer: `${base}/login/oauth`, authorization_endpoint: `${base}/login/oauth/authorize`, token_endpoint: `${base}/token`, response_types_supported: ["code"], code_challenge_methods_supported: ["S256"] });
+    if (url.pathname === "/app-manifests/made/conversions") return reply(201, { client_id: "Iv1.own", client_secret: "app-secret", slug: "ops-1" });
+    if (url.pathname === "/applications/Iv1.own/grant") {
+      assert.equal(request.headers.authorization, `Basic ${Buffer.from("Iv1.own:app-secret").toString("base64")}`);
+      return (seen.ended = JSON.parse(await bodyOf(request)).access_token), reply(204, null);
+    }
+    if (url.pathname === "/token") {
+      const form = Object.fromEntries(new URLSearchParams(await bodyOf(request)));
+      seen.forms.push(form);
+      // It answers 200 whatever happened.
+      if (form.client_secret !== "app-secret") return reply(200, { error: "incorrect_client_credentials" });
+      if (form.grant_type === "refresh_token" && form.refresh_token !== refresh) return reply(200, { error: "bad_refresh_token", error_description: "The refresh token is no good." });
+      const count = seen.forms.length;
+      return reply(200, { access_token: (good = `ghu_${count}`), refresh_token: (refresh = `ghr_${count}`), token_type: "bearer", expires_in: lasts, scope: "" });
+    }
+    return request.headers.authorization === `Bearer ${good}` ? reply(200, { login: "octo-login" }) : reply(401, {});
+  });
+  Object.assign(GITHUB, { web: base, api: base });
+  LOGINS.github!.issuer = `${base}/login/oauth`;
+  const before = SERVICES.github!.base;
+  SERVICES.github!.base = base;
+  const { logins } = server.accounts;
+  const { back } = createConnectionRoutes(server.ops, server.accounts, server.vault, null as never, () => {});
+
+  const first = await signIn("github", {});
+  assert.equal(first.creates, true);
+  const page = await (await back.request(new URL(first.link).href.replace(/.*sign-in-return/, ""))).text();
+  const manifest = JSON.parse(/name="manifest" value="([^"]*)"/.exec(page)![1]!.replaceAll("&quot;", '"'));
+  assert.equal(manifest.redirect_url, "http://localhost:5173/api/sign-in-return/github");
+  assert.deepEqual(manifest.callback_urls, ["http://localhost:5173/api/sign-in-return"]);
+  assert.ok(manifest.name.length <= 34);
+  assert.equal((await back.request("/github/new?state=made-up")).status, 400);
+  assert.match((await logins.finish({ state: first.id, code: "early" }))!, /has ended/, "there is nothing to sign in with yet");
+  assert.equal((await back.request("/github?state=made-up&code=made")).status, 400);
+  const made = await back.request(`/github?state=${first.id}&code=made`);
+  assert.equal(made.headers.get("location"), `${base}/apps/ops-1/installations/new?state=${first.id}`);
+  assert.equal((await back.request(`/github?state=${first.id}&code=made`)).status, 400, "made once");
+  lasts = 1;
+  assert.equal(await logins.finish({ state: first.id, code: "code-1", installation_id: "7", setup_action: "install" }), null);
+  assert.equal(seen.forms[0]!.code_verifier, undefined, "that way in has no place for a challenge");
+  const saved = () => server.snap().connections.find(({ account }) => account === "octo-login")!;
+  assert.equal(saved().page, `${base}/apps/ops-1/installations/new`);
+  assert.ok(!/app-secret|ghu_|ghr_/.test(JSON.stringify(server.snap())));
+
+  answer = () => ({ text: "Hi" });
+  const asker = bot(server.engine.startChat({ projectId: null, firstMessage: "Hello" }).id);
+  await server.until("the reply", () => server.said(asker.id).includes("Hi"));
+  const opened = () => server.accounts.open(asker, "octo-login");
+  assert.equal((await server.accounts.ready(opened())).token, "ghu_2", "renewed, because it was about to run out");
+  refresh = "gone";
+  await assert.rejects(server.accounts.ready(opened()), /has to sign in again/);
+  assert.equal(saved().status, "needs_sign_in");
+
+  // The app is there now, so signing in is all that is left.
+  lasts = 28_800;
+  const again = await signIn("github", {}, saved().id);
+  const asked = new URL(again.link);
+  assert.equal(asked.pathname, "/login/oauth/authorize");
+  assert.equal(asked.searchParams.get("client_id"), "Iv1.own");
+  assert.equal(await logins.finish({ state: again.id, code: "code-2" }), null);
+  assert.ok(seen.forms.at(-1)!.code_verifier);
+  assert.equal(saved().status, "connected");
+  assert.equal(seen.ended, "", "ending the old one would end the new one too");
+  server.accounts.remove(saved().id);
+  await server.until("GitHub to be told", () => seen.ended === good);
+  SERVICES.github!.base = before;
+});
+
+test("Google is set up once with the owner's client, and each account is a sign-in after that", async () => {
+  const { LOGINS } = await import("../src/connections/logins");
+  const { GOOGLE } = await import("../src/connections/google");
+  const { SERVICES } = await import("../src/connections/api");
+  const revoked: string[] = [];
+  const all = ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/drive"];
+  let allowed = "openid";
+  const base: string = await listen(async (request, response) => {
+    const url = new URL(request.url ?? "/", base);
+    const reply = (status: number, body: unknown) => void response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    if (url.pathname.startsWith("/.well-known/")) return reply(200, { issuer: base, authorization_endpoint: `${base}/auth`, token_endpoint: `${base}/token`, revocation_endpoint: `${base}/revoke`, response_types_supported: ["code"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"] });
+    if (url.pathname === "/token") {
+      const form = new URLSearchParams(await bodyOf(request));
+      return form.get("client_secret") === "shh" ? reply(200, { access_token: "ya29", refresh_token: "1//r", token_type: "Bearer", expires_in: 3600, scope: allowed }) : reply(401, { error: "invalid_client" });
+    }
+    if (url.pathname === "/revoke") return revoked.push(new URLSearchParams(await bodyOf(request)).get("token")!), reply(200, {});
+    if (request.headers.authorization !== "Bearer ya29") return reply(401, {});
+    if (url.pathname === "/userinfo") return reply(200, { email: "me@gmail.test" });
+    if (url.pathname === "/drive/v3/about") return reply(200, { user: { emailAddress: "me@gmail.test" } });
+    if (url.pathname === "/users/me/calendarList") return reply(200, { items: [{ id: "me@gmail.test", summary: "Me", primary: true }, { id: "team#1", summary: "Team", selected: true }, { id: "hidden", summary: "Hidden" }] });
+    if (url.pathname === "/calendars/me%40gmail.test/events") return reply(200, { items: [{ summary: "Dentist", location: "Main St", start: { dateTime: "2026-05-04T15:00:00Z" }, end: { dateTime: "2026-05-04T15:30:00Z" } }] });
+    if (url.pathname === "/calendars/team%231/events") return reply(200, { items: [{ summary: "Offsite", start: { date: "2026-05-04" }, end: { date: "2026-05-05" } }] });
+    return reply(404, {});
+  });
+  Object.assign(GOOGLE, { userinfo: `${base}/userinfo`, calendar: base });
+  SERVICES.drive!.base = base;
+  for (const kind of ["calendar", "drive"] as const) LOGINS[kind]!.issuer = base;
+  const { logins } = server.accounts;
+  const file = (web: object) => JSON.stringify({ web: { client_id: "own.apps", client_secret: "shh", redirect_uris: ["http://localhost:5173/api/sign-in-return"], ...web } });
+
+  const begun = await server.accounts.signIn("calendar", {});
+  assert.ok("setup" in begun && begun.setup.returnTo === "http://localhost:5173/api/sign-in-return");
+  await assert.rejects(server.accounts.signIn("calendar", { clientFile: "nope" }), /not the file/);
+  await assert.rejects(server.accounts.signIn("calendar", { clientFile: '{"installed":{}}' }), /another type/);
+  await assert.rejects(server.accounts.signIn("calendar", { clientFile: file({ redirect_uris: [] }) }), /redirect address/);
+  await assert.rejects(server.accounts.signIn("slack", {}), /only signs in to an https address/);
+
+  const wrong = await signIn("calendar", { clientFile: file({ client_secret: "old" }) });
+  assert.match((await logins.finish({ state: wrong.id, code: "c" }))!, /Set it up again/);
+  assert.ok("setup" in (await server.accounts.signIn("calendar", {})), "one that does not work is not kept");
+  const unticked = await signIn("calendar", { clientFile: file({}) });
+  assert.equal(new URL(unticked.link).searchParams.get("access_type"), "offline");
+  assert.match((await logins.finish({ state: unticked.id, code: "c" }))!, /not ticked/);
+
+  allowed = `openid ${all.join(" ")}`;
+  for (const kind of ["calendar", "drive"] as const) assert.equal(await logins.finish({ state: (await signIn(kind, {})).id, code: "c" }), null);
+  const mine = () => server.snap().connections.filter(({ account }) => account === "me@gmail.test");
+  assert.deepEqual(mine().map(({ kind }) => kind), ["calendar", "drive"]);
+  const { listEvents } = await import("../src/connections/calendar");
+  const fields = server.vault.get(mine()[0]!.id)!;
+  assert.equal(await listEvents(fields, new Date("2026-05-04"), new Date("2026-05-05"), "America/New_York"), "Mon, May 4 (all day): Offsite [Team]\nMon, May 4, 11:00 AM to Mon, May 4, 11:30 AM: Dentist, at Main St [Me]");
+
+  server.accounts.remove(mine()[0]!.id);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(revoked, [], "it would sign Drive out too");
+  server.accounts.remove(mine()[0]!.id);
+  await server.until("Google to be told", () => revoked.length === 1);
+});
+
+test("a mailbox the owner signed in to is opened with the login and no password", async () => {
+  const { checkMail } = await import("../src/connections/mail");
+  const said: string[] = [];
+  const speak = async (greeting: string, answerTo: (line: string) => string) => {
+    const mail = createSocketServer((socket) => {
+      socket.on("error", () => {});
+      socket.write(`${greeting}\r\n`);
+      socket.on("data", (data) => {
+        for (const line of data.toString().split("\r\n").filter(Boolean)) {
+          const token = /XOAUTH2 (\S+)/i.exec(line)?.[1];
+          if (token) said.push(Buffer.from(token, "base64").toString());
+          socket.write(`${answerTo(line)}\r\n`);
+        }
+      });
+    });
+    await new Promise<void>((resolve) => mail.listen(0, "127.0.0.1", resolve));
+    closing.push(() => void mail.close());
+    return `127.0.0.1:${(mail.address() as AddressInfo).port}`;
+  };
+  const imapHost = await speak("* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] ready", (line) => `${line.split(" ")[0]} OK done`);
+  const smtpHost = await speak("220 ready", (line) => (/^EHLO/.test(line) ? "250-here\r\n250 AUTH XOAUTH2" : /^AUTH/.test(line) ? "235 in" : "250 ok"));
+  assert.equal(await checkMail({ address: "me@gmail.test", token: "ya29", login: "{}", imapHost, smtpHost }), "me@gmail.test");
+  assert.deepEqual(said, Array(2).fill("user=me@gmail.test\x01auth=Bearer ya29\x01\x01"));
 });
 
 test("a Cloudflare login goes through its tool server, with the same approvals", async () => {

@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   Eye,
+  FolderGit2,
   Hand,
   KanbanSquare,
   Link,
@@ -204,6 +205,7 @@ export const ruleMenu = (rule: Rule): Menu => [[{ label: "Remove", icon: Trash2,
 export const connectionMenu = (connection: Connection, { signIn, remove }: { signIn: () => void; remove: (() => void) | false }): Menu => [
   [
     connection.status !== "connected" && { label: "Sign in again", icon: LogIn, run: signIn },
+    connection.page !== undefined && { label: "Choose repositories", icon: FolderGit2, run: () => void window.open(connection.page, "_blank", "noreferrer") },
     { label: connection.enabled ? "Turn off" : "Turn on", icon: Power, run: () => backend.setConnectionEnabled(connection.id, !connection.enabled) },
   ],
   [remove !== false && { label: "Remove", icon: Trash2, danger: true, run: remove }],

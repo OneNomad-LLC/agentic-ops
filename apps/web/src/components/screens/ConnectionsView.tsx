@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Copy, ExternalLink, FolderGit2, Plus, Trash2 } from "lucide-react";
 import {
   AI_PROVIDER_FORMS,
   aiProviderKinds,
@@ -7,6 +7,7 @@ import {
   CONNECTION_KINDS,
   connectionKinds,
   type AiProvider,
+  type ClientSetup,
   type ConnectForm,
   type Connection,
   type ConnectionKind,
@@ -30,7 +31,7 @@ import { CodexAccountPanel } from "./CodexAccountPanel";
 import { LocalModels } from "./LocalModels";
 
 /** Several mailboxes or tool servers are normal. One of anything else is enough. */
-const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "digitalocean", "cloudflare", "resend", "mcp"];
+const MANY: ConnectionKind[] = ["gmail", "imap", "calendar", "github", "drive", "digitalocean", "cloudflare", "resend", "mcp"];
 
 function usedBy(snap: Snapshot, grantedTo: string[]): string {
   const projects = snap.projects.filter((p) => grantedTo.includes(p.id) && p.status !== "archived").length;
@@ -55,11 +56,78 @@ const accountTarget = (kind: ConnectionKind, replace?: Connection): Target | nul
   return form ? { title: CONNECTION_KINDS[kind].label, form, path: "/api/connections", body: { kind, replaceId: replace?.id } } : null;
 };
 
+type Begun = { id: string; link: string; creates?: true };
+
+const PageLink = ({ href, children }: { href: string; children: ReactNode }) => (
+  <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-ink hover:underline">
+    {children} <ExternalLink className="h-3 w-3" />
+  </a>
+);
+
+/** What the owner does once at a service that only knows apps somebody made there. */
+function SetupSteps({ setup, values, set }: { setup: ClientSetup; values: Record<string, string>; set: (name: string, value: string) => void }) {
+  const [file, setFile] = useState<string | null>(null);
+  if (setup.name === "slack")
+    return (
+      <>
+        <ol className="list-decimal space-y-2 pl-4 text-[12.5px] leading-relaxed text-ink-soft">
+          <li>
+            <PageLink href={setup.create}>Create the app at Slack</PageLink>. It is filled in already.
+          </li>
+          <li>Copy these from its Basic Information page.</li>
+        </ol>
+        {([["clientId", "Client ID"], ["clientSecret", "Client secret"]] as const).map(([name, label]) => (
+          <label key={name} className="block text-[12px] text-ink-soft">
+            <span className="mb-1 block">{label}</span>
+            <input className={inputCls} required type={name === "clientSecret" ? "password" : "text"} autoComplete={name === "clientSecret" ? "new-password" : "off"} value={values[name] ?? ""} onChange={(e) => set(name, e.target.value)} />
+          </label>
+        ))}
+      </>
+    );
+  return (
+    <ol className="list-decimal space-y-3 pl-4 text-[12.5px] leading-relaxed text-ink-soft">
+      <li>
+        <PageLink href={setup.create}>Create a client at Google</PageLink> of the type Web application, with this redirect address:
+        <span className="mt-1.5 flex items-center gap-1 rounded-lg bg-chip py-1 pl-2.5 pr-1">
+          <code className="min-w-0 flex-1 break-all text-[11.5px]">{setup.returnTo}</code>
+          <button type="button" title="Copy address" onClick={() => void navigator.clipboard.writeText(setup.returnTo)} className="shrink-0 rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        </span>
+        <span className="mt-1 block text-ink-faint">Only the Google account that creates it can sign in.</span>
+      </li>
+      <li>
+        Choose the JSON file you download there.
+        <label className={cn(btnCls, "mt-1.5 block w-fit cursor-pointer focus-within:border-accent")}>
+          {file ?? "Choose file"}
+          <input
+            type="file"
+            accept=".json,application/json"
+            className="sr-only"
+            onChange={async (e) => {
+              const picked = e.target.files?.[0];
+              if (!picked) return;
+              setFile(picked.name);
+              set("clientFile", await picked.text());
+            }}
+          />
+        </label>
+      </li>
+      {setup.enable && (
+        <li>
+          In the same project, <PageLink href={setup.enable}>turn on Drive, Docs, Sheets and Calendar</PageLink>.
+        </li>
+      )}
+    </ol>
+  );
+}
+
 /** Has the owner sign in on the service's own page, and waits for them to come back. */
 function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Target; onDone: () => void; onToken: () => void }) {
   const server = body.kind === "mcp" && !body.replaceId;
   const [values, setValues] = useState<Record<string, string>>({});
-  const [begun, setBegun] = useState<{ id: string; link: string } | null>(null);
+  const [begun, setBegun] = useState<Begun | null>(null);
+  const [setup, setSetup] = useState<ClientSetup | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   useEffect(() => {
@@ -79,31 +147,50 @@ function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Ta
     if (begun) void send(`/api/connections/login/${begun.id}`, undefined, "DELETE");
     onDone();
   };
-  const begin = () => {
+  const set = (name: string, value: string) => setValues((prev) => ({ ...prev, [name]: value }));
+  const begin = (again = false) => {
     setProblem(null);
     void run(
-      () => send<{ id: string; link: string }>("/api/connections/login", { ...body, fields: values }),
-      ({ data }) => setBegun(data ?? null),
+      () => send<Begun | { setup: ClientSetup }>("/api/connections/login", { ...body, again, fields: again ? {} : values }),
+      ({ data }) => {
+        if (!data) return;
+        if (again) setValues({});
+        setSetup("setup" in data ? data.setup : null);
+        setBegun("setup" in data ? null : data);
+      },
     );
   };
+  /** Only where the app is the owner's own can it be missing or for another account. */
+  const startOver = () => {
+    if (begun) void send(`/api/connections/login/${begun.id}`, undefined, "DELETE");
+    setBegun(null);
+    begin(true);
+  };
+  const ownApp = ["gmail", "calendar", "drive", "github", "slack"].includes(String(body.kind));
   return (
-    <Form onSubmit={begin} className="space-y-3 p-5">
+    <Form onSubmit={() => begin()} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
-        {begun ? "Finish signing in in your browser." : <>Sign in on {server ? "the server's" : `${title}'s`} page. {form.login}</>}
+        {setup ? `Once, ${setup.name === "slack" ? "Slack" : "Google"} has to be told about your copy of Agentic Ops.` : begun?.creates ? "GitHub first has you create an app that is yours, then choose its repositories." : begun ? "Finish signing in in your browser." : <>Sign in on {server ? "the server's" : `${title}'s`} page. {form.login}</>}
       </p>
+      {setup && <SetupSteps setup={setup} values={values} set={set} />}
       {server &&
         !begun &&
         form.fields.filter(({ secret }) => !secret).map((field) => (
           <label key={field.name} className="block text-[12px] text-ink-soft">
             <span className="mb-1 block">{field.label}</span>
-            <input className={inputCls} required autoComplete="off" placeholder={field.placeholder} value={values[field.name] ?? ""} onChange={(e) => setValues((prev) => ({ ...prev, [field.name]: e.target.value }))} />
+            <input className={inputCls} required autoComplete="off" placeholder={field.placeholder} value={values[field.name] ?? ""} onChange={(e) => set(field.name, e.target.value)} />
           </label>
         ))}
       <ErrorText>{error ?? problem}</ErrorText>
       <div className="flex items-center justify-end gap-2">
         {!begun && (
           <button type="button" onClick={onToken} className={cn(linkCls, "mr-auto")}>
-            Use a token instead
+            {form.other ?? "Use a token instead"}
+          </button>
+        )}
+        {begun && ownApp && !begun.creates && (
+          <button type="button" disabled={busy} onClick={startOver} className={cn(linkCls, "mr-auto")}>
+            Set up again
           </button>
         )}
         <button type="button" onClick={stop} className={btnCls}>
@@ -114,7 +201,7 @@ function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Ta
             Open sign-in page <ExternalLink className="h-3.5 w-3.5" />
           </a>
         ) : (
-          <button type="submit" disabled={busy} className={btnPrimaryCls}>
+          <button type="submit" disabled={busy || (setup?.name === "google" && !values.clientFile)} className={btnPrimaryCls}>
             {busy ? "One moment" : "Sign in"}
           </button>
         )}
@@ -270,6 +357,11 @@ function ConnectionRow({ snap, connection, onSignIn }: { snap: Snapshot; connect
                 <button onClick={onSignIn} className={btnCls}>
                   Sign in again
                 </button>
+              )}
+              {connection.page && (
+                <a href={connection.page} target="_blank" rel="noreferrer" title="Choose repositories" className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">
+                  <FolderGit2 className="h-3.5 w-3.5" />
+                </a>
               )}
               {live && (
                 <button title="Remove" onClick={() => setRemoving(true)} className="rounded-lg p-1.5 text-ink-faint hover:bg-hover hover:text-ink">

@@ -1,11 +1,11 @@
 import type { Card } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { config } from "./config";
+import type { Accounts } from "./connections/accounts";
 import { sendMail } from "./connections/mail";
 import { DIRECTOR_ID } from "./initial";
 import { nid, nowIso, short, type Ops } from "./ops";
 import type { Store } from "./types";
-import type { Vault } from "./vault";
 
 const DAY_MS = 24 * 3_600_000;
 
@@ -16,7 +16,7 @@ export interface Notices {
 }
 
 /** What reaches the owner without opening the app. It goes only to them, so it needs no approval. */
-export function createNotices(store: Store, ops: Ops, db: Database, vault: Vault): Notices {
+export function createNotices(store: Store, ops: Ops, db: Database, accounts: Accounts): Notices {
   db.exec("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   const read = db.prepare("SELECT value FROM settings WHERE key = 'brief_day'");
   const save = db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('brief_day', ?)");
@@ -26,15 +26,18 @@ export function createNotices(store: Store, ops: Ops, db: Database, vault: Vault
   function mail(subject: string, text: string) {
     const { accountId, to } = snap().workspace.notify;
     const account = snap().connections.find((connection) => connection.id === accountId && connection.enabled);
-    const fields = account && vault.get(account.id);
-    if (!fields?.address) return;
-    sendMail(fields, { to: to || fields.address, subject, text }).then(
+    if (!account) return;
+    const send = async () => {
+      const fields = await accounts.detailsOf(account);
+      await sendMail(fields, { to: to || fields.address!, subject, text });
+    };
+    send().then(
       () => (complained = false),
       (error: Error) => {
         console.error("Could not email the owner:", error);
         if (complained) return;
         complained = true;
-        ops.eventMessage(DIRECTOR_ID, `An email to you could not be sent from ${fields.address}: ${short(error.message, 200)}`, "warn");
+        ops.eventMessage(DIRECTOR_ID, `An email to you could not be sent from ${account.account}: ${short(error.message, 200)}`, "warn");
       },
     );
   }

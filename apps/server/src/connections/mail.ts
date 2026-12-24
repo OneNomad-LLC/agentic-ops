@@ -28,7 +28,7 @@ const isLocal = (host: string) => host === "localhost" || host === "127.0.0.1";
 
 function imapOf(fields: Fields) {
   const { host, port } = hostOf(fields.imapHost || "imap.gmail.com", 993);
-  return new ImapFlow({ host, port, secure: port === 993, auth: { user: fields.address ?? "", pass: fields.password ?? "" }, logger: false, ...(isLocal(host) ? {} : port === 993 ? {} : { doSTARTTLS: true }) });
+  return new ImapFlow({ host, port, secure: port === 993, auth: { user: fields.address ?? "", ...(fields.login ? { accessToken: fields.token ?? "" } : { pass: fields.password ?? "" }) }, logger: false, ...(isLocal(host) ? {} : port === 993 ? {} : { doSTARTTLS: true }) });
 }
 
 function smtpOf(fields: Fields) {
@@ -36,7 +36,7 @@ function smtpOf(fields: Fields) {
   return nodemailer.createTransport({
     // Without this the message carries the server's own host name.
     name: fields.address?.split("@")[1] || "localhost",
-    host, port, secure: port === 465, requireTLS: port !== 465 && !isLocal(host), auth: { user: fields.address ?? "", pass: fields.password ?? "" } });
+    host, port, secure: port === 465, requireTLS: port !== 465 && !isLocal(host), auth: fields.login ? { type: "OAuth2", user: fields.address ?? "", accessToken: fields.token ?? "" } : { user: fields.address ?? "", pass: fields.password ?? "" } });
 }
 
 async function withMailbox<T>(fields: Fields, work: (client: ImapFlow) => Promise<T>): Promise<T> {
@@ -53,7 +53,7 @@ async function withMailbox<T>(fields: Fields, work: (client: ImapFlow) => Promis
 
 export async function checkMail(fields: Fields): Promise<string> {
   await withMailbox(fields, async () => {}).catch((error: Error & { authenticationFailed?: boolean }) => {
-    throw new Error(error.authenticationFailed ? "The mail server did not accept that address and password." : `Could not reach the incoming mail server: ${error.message}`);
+    throw new Error(error.authenticationFailed ? (fields.login ? "Google did not let this app read the mailbox. IMAP may be turned off for that account." : "The mail server did not accept that address and password.") : `Could not reach the incoming mail server: ${error.message}`);
   });
   await smtpOf(fields).verify().catch((error: Error) => {
     throw new Error(`Could not sign in to the outgoing mail server: ${error.message}`);
