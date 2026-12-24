@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createVerify, generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { createServer as createSocketServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -147,6 +147,47 @@ test("a private repository goes in and a branch comes out without the token reac
   assert.equal(git(folder, "-C", "origin.git", "show", "main:a.txt"), "one\n");
   assert.match(await pull(server.computers, bot(chat.id), remote, "site", signal), /Updated origin/);
   await assert.rejects(push(server.computers, bot(chat.id), remote, "site", "nope", signal), /nope|branch/);
+});
+
+test("an agent asks for an account it was not given, and fills an empty repository with it", async () => {
+  const { GITHUB } = await import("../src/connections/clients");
+  const { SERVICES } = await import("../src/connections/api");
+  const folder = mkdtempSync(join(tmpdir(), "agentic-ops-empty-"));
+  mkdirSync(join(folder, "octo"));
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(folder, "octo/new.git")]);
+  const [web, base] = [GITHUB.web, SERVICES.github!.base];
+  GITHUB.web = `file://${folder}`;
+  SERVICES.github!.base = await listen((request, response) => {
+    response.end(JSON.stringify(request.url === "/user" ? { login: "asked-for" } : request.url!.includes("/branches") ? [] : { default_branch: "main" }));
+  });
+  const connection = await server.accounts.connect("github", { token: "t" });
+  const { id: agent } = server.engine.createAgent({ name: "Pusher", title: "Engineer", instructions: "" });
+  let tools: string[] = [];
+  answer = (request) => {
+    tools = request.tools;
+    if (request.last === "Ask") return { tool: "request_account", input: { account: "GitHub (asked-for)", why: "To push the code." } };
+    if (request.last === "Commit") return { tool: "bash", input: { command: "git init -q -b main new && cd new && echo hi > a && git add a && git -c user.name=T -c user.email=t@example.com commit -qm one && echo committed", description: "Commit" } };
+    if (request.last === "Push") return { tool: "open_pull_request", input: { account: "asked-for", repo: "octo/new", path: "new", branch: "main", title: "First", body: "All of it." } };
+    return { text: request.last };
+  };
+  const has = (name: string) => tools.some((entry) => entry.endsWith(name));
+  const said = (text: string) => server.until(text, () => server.said(agent).at(-1)?.includes(text));
+  server.engine.sendMessage(agent, "Ask");
+  await server.until("the card", () => pending().length === 1 && bot(agent).state === "waiting");
+  assert.equal(pending()[0]?.title, "Let Pusher use GitHub (asked-for)");
+  assert.ok(!has("open_pull_request"));
+  server.engine.decideCard(pending()[0]!.id, "approved", { always: true });
+  await said("You have tools for GitHub (asked-for) now");
+  assert.ok(has("open_pull_request"));
+  assert.deepEqual(server.snap().connections.find(({ id }) => id === connection.id)?.grantedTo, [agent]);
+  assert.ok(!server.snap().rules.some((rule) => rule.action === "access"), "taking it back has to last");
+  server.engine.sendMessage(agent, "Commit");
+  await said("committed");
+  server.engine.sendMessage(agent, "Push");
+  await said("The repository was empty");
+  assert.match(execFileSync("git", ["-C", join(folder, "octo/new.git"), "log", "--format=%s", "main"], { encoding: "utf8" }), /^one/);
+  server.accounts.remove(connection.id);
+  [GITHUB.web, SERVICES.github!.base] = [web, base];
 });
 
 test("git sends the token to the repository's own address", async () => {
@@ -590,6 +631,9 @@ test("GitHub makes the owner an app of their own, and they stay signed in with i
 
   // The app is there now, so signing in is all that is left.
   lasts = 28_800;
+  const twice = await signIn("github", {});
+  assert.equal(await logins.finish({ state: twice.id, code: "code-3" }), null);
+  assert.equal(server.snap().connections.filter(({ account }) => account === "octo-login").length, 1, "the same account is not there twice");
   const again = await signIn("github", {}, saved().id);
   const asked = new URL(again.link);
   assert.equal(asked.pathname, "/login/oauth/authorize");

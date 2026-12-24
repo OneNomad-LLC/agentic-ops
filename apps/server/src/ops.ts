@@ -143,6 +143,18 @@ export function createOps(store: Store) {
     return botById(botId)?.kind === "agent" ? { projectId: null, agentId: botId } : { projectId, agentId: null };
   }
 
+  /** Lets a project or an agent use an account, or takes that away. Only ever on the owner's word. */
+  function setGranted(connectionId: string, targetId: string, granted: boolean) {
+    const connection = snap().connections.find((c) => c.id === connectionId);
+    const project = projectById(targetId);
+    const agent = botById(targetId);
+    const name = project?.name ?? agent?.name;
+    if (!connection || !name) return;
+    const grantedTo = granted ? [...new Set([...connection.grantedTo, targetId])] : connection.grantedTo.filter((id) => id !== targetId);
+    emit({ type: "connection_upsert", connection: { ...connection, grantedTo } });
+    record("safety", "You", project?.id ?? null, agent?.id ?? null, `${granted ? "Granted" : "Removed"} ${connection.label} ${granted ? "to" : "from"} ${name}`);
+  }
+
   /** Close off whatever a cut-off turn left half done. */
   function settleThread(botId: string) {
     for (const message of snap().threads.filter((m) => m.threadId === botId)) {
@@ -287,6 +299,7 @@ export function createOps(store: Store) {
     eventMessage,
     showCard,
     ruleScope,
+    setGranted,
     settleThread,
     holdReason,
     addWorkItem,

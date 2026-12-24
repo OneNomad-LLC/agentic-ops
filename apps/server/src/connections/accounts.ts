@@ -28,6 +28,8 @@ export interface Accounts {
   remove(id: string): void;
   /** What this bot may use now. */
   usableBy(bot: Bot): Connection[];
+  /** What the owner has connected but not given to this bot's project or agent. */
+  askableBy(bot: Bot): Connection[];
   /** One of those by name, with what it takes to use it. */
   open(bot: Bot, name: string, which?: ConnectionKind[] | ((connection: Connection) => boolean)): Account;
   /** The same by id, for something the owner has just approved. It must still be granted. */
@@ -64,10 +66,12 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
     throw new Error("That cannot be connected yet.");
   }
 
+  const holderOf = (bot: Bot) => bot.projectId ?? (bot.kind === "agent" ? bot.id : null);
+
   /** Granted to the bot's project or agent and switched on. Chats in no project may use everything that is on. */
   const allows = (connection: Connection, bot: Bot) => {
     if (bot.kind === "director" || !connection.enabled || connection.kind === "browser") return false;
-    const holder = bot.projectId ?? (bot.kind === "agent" ? bot.id : null);
+    const holder = holderOf(bot);
     return holder === null || connection.grantedTo.includes(holder);
   };
 
@@ -89,7 +93,9 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
   /** Saves an account that works, new or in place of one that is there. */
   async function save(kind: ConnectionKind, fields: Fields, replaceId?: string): Promise<Connection> {
     const account = await check(kind, fields);
-    const before = snap().connections.find((entry) => entry.id === replaceId && entry.kind === kind);
+    // Signing in to an account that is there already renews it, in place of having it twice.
+    const same = (entry: Connection) => (replaceId ? entry.id === replaceId : Boolean(fields.login && LOGINS[kind]?.client && entry.login && entry.account === account));
+    const before = snap().connections.find((entry) => entry.kind === kind && same(entry));
     const connection: Connection = {
       id: before?.id ?? nid("cn"),
       kind,
@@ -157,6 +163,7 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
       ops.record("safety", "You", null, null, `Removed ${connection.label} (${connection.account})`);
     },
     usableBy,
+    askableBy: (bot) => (bot.kind === "director" || bot.kind === "subchat" || holderOf(bot) === null ? [] : snap().connections.filter((entry) => entry.enabled && entry.status === "connected" && entry.kind !== "browser" && !allows(entry, bot))),
     open(bot, name, which) {
       const mine = usableBy(bot).filter((connection) => !which || (typeof which === "function" ? which(connection) : which.includes(connection.kind)));
       const wanted = name.trim().toLowerCase();

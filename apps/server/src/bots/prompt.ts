@@ -82,7 +82,7 @@ Notes are your memory. Save what you learn about how the owner wants things run.
     bot.kind !== "subchat" &&
       (bot.goal?.status === "active" || bot.goal?.status === "waiting") &&
       `# Your goal\nThe owner wants you to keep going until this is done:\n<goal>\n${bot.goal.objective}\n</goal>\nEach time you stop, your work is checked against it by someone who only sees what your tools returned and what you wrote. If it is not done, you are sent back. So check it yourself first, in a way that shows. Do not stop to ask what to do next. Stop only when it is done, when sub-chats are doing it, or when you need something only the owner can give.`,
-    bot.kind !== "agent" && agents.length > 0 && `# The owner's agents\n${agents.map((agent) => `- ${agent.name}: ${agent.title}`).join("\n")}`,
+    agents.length > 0 && `# The owner's ${bot.kind === "agent" ? "other " : ""}agents\n${agents.map((agent) => `- ${agent.name}: ${agent.title}`).join("\n")}`,
     bot.kind !== "director" && COMPUTER,
     (bot.kind === "chat" || bot.kind === "agent") && SHOWING,
     bot.kind !== "director" && !ownInstructions && WORKING,

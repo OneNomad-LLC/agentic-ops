@@ -31,6 +31,7 @@ export const ACTION_LABEL: Record<CardAction, string> = {
   push: "Protected branch",
   create_agent: "New agent",
   crossing: "Crossing",
+  access: "Account access",
   change: "Change",
 };
 

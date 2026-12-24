@@ -120,6 +120,32 @@ test("a proposed agent exists only once approved, and a rejection reaches the Di
   assert.equal(jenny()?.instructions, "Mind the calendar.");
 });
 
+test("an agent hires another once the owner approves, and gives it work", async () => {
+  const { id: lead } = server.engine.createAgent({ name: "Lead", title: "Project lead", instructions: "" });
+  let tools: string[] = [];
+  answer = (request) => {
+    if (request.system.includes("You are Scorer")) return { text: "Scored 40 of 40." };
+    if (request.last === "Hire a scorer") return { tool: "propose_agent", input: { name: "Scorer", title: "Accessibility scorer", instructions: "Judge pages. Build nothing.", reason: "You asked for one." } };
+    if (request.last === "Give it work") return { tool: "ask_agent", input: { agent: "Scorer", request: "Score the pages." } };
+    tools = request.tools;
+    return { text: request.last };
+  };
+  server.engine.sendMessage(lead, "Hire a scorer");
+  await server.until("the card", () => pending().length === 1 && bot(lead).state === "waiting");
+  const scorer = () => server.snap().bots.find((entry) => entry.name === "Scorer");
+  assert.equal(scorer(), undefined);
+  server.engine.decideCard(pending()[0]!.id, "approved");
+  await server.until("the lead to hear", () => server.said(lead).at(-1)?.includes("now exists"));
+  assert.equal(scorer()?.instructions, "Judge pages. Build nothing.");
+  assert.equal(server.snap().activity.find((entry) => entry.text === "Created the agent Scorer")?.actor, "Lead");
+  assert.ok(tools.some((name) => name.endsWith("ask_agent")));
+  server.engine.sendMessage(lead, "Give it work");
+  await server.until("the first request", () => pending().length === 1);
+  assert.equal(pending()[0]?.title, "Let Lead ask Scorer");
+  server.engine.decideCard(pending()[0]!.id, "approved");
+  await server.until("the answer", () => server.said(lead).at(-1)?.includes("Scored 40 of 40."));
+});
+
 test("an agent's routine runs when it is due", async () => {
   const agent = server.engine.createAgent({ name: "Sweep", title: "Assistant" }).id;
   answer = (request) => {

@@ -1,5 +1,6 @@
 import type { Bot } from "@agentic-ops/shared";
 import { z } from "zod";
+import type { Cards } from "../../cards";
 import type { Crossings } from "../../crossings";
 import { nid, nowIso, short, type Ops } from "../../ops";
 import type { Runtime } from "../../types";
@@ -7,27 +8,25 @@ import { defineTool, ToolError, type BotTool } from "./tool";
 
 const request = z.string().min(1).max(8000).describe("What you need, written so that it stands on its own. Share only what the other side has to know");
 
-/** Asking someone on the other side of the line between projects and agents. */
+/** Asking an agent, or a project from outside it. */
 export function acrossTools(crossings: Crossings, bot: Bot): BotTool[] {
-  if (bot.kind === "agent") {
-    return [
-      defineTool({
-        name: "ask_project",
-        description: "Ask one of the owner's projects for something. The Director carries it. The owner approves the first request to each project.",
-        input: { project: z.string().max(200).describe("The project's name"), request },
-        view: ({ project, request: text }) => ({ name: "message", summary: `Asked ${project}`, input: text }),
-        run: (from, { project, request: text }) => crossings.askProject(from, project, text),
-      }),
-    ];
-  }
+  const askAgent = defineTool({
+    name: "ask_agent",
+    description:
+      "Ask one of the owner's permanent agents for something, such as figures from the finance advisor. Also use it when the owner mentions an agent as @Name. The Director carries it. The owner approves the first request to each agent.",
+    input: { agent: z.string().max(200).describe("The agent's name"), request },
+    view: ({ agent, request: text }) => ({ name: "message", summary: `Asked ${agent}`, input: text }),
+    run: (from, { agent, request: text }) => crossings.askAgent(from, agent, text),
+  });
+  if (bot.kind !== "agent") return [askAgent];
   return [
+    askAgent,
     defineTool({
-      name: "ask_agent",
-      description:
-        "Ask one of the owner's permanent agents for something, such as figures from the finance advisor. Also use it when the owner mentions an agent as @Name. The Director carries it. The owner approves the first request to each agent.",
-      input: { agent: z.string().max(200).describe("The agent's name"), request },
-      view: ({ agent, request: text }) => ({ name: "message", summary: `Asked ${agent}`, input: text }),
-      run: (from, { agent, request: text }) => crossings.askAgent(from, agent, text),
+      name: "ask_project",
+      description: "Ask one of the owner's projects for something. The Director carries it. The owner approves the first request to each project.",
+      input: { project: z.string().max(200).describe("The project's name"), request },
+      view: ({ project, request: text }) => ({ name: "message", summary: `Asked ${project}`, input: text }),
+      run: (from, { project, request: text }) => crossings.askProject(from, project, text),
     }),
   ];
 }
@@ -64,6 +63,34 @@ export const projectTool = (ops: Ops, runtime: Pick<Runtime, "deliver">, bot: Bo
         createdAt: nowIso(),
       });
       return `Created project ${project.id} and started chat ${chat.id} in it.`;
+    },
+  });
+
+/** Agents stay and cost something, so the owner sees each one before it exists. */
+export const agentTool = (ops: Ops, cards: Cards, bot: Bot): BotTool =>
+  defineTool({
+    name: "propose_agent",
+    description: `Hire a permanent agent for the owner. ${bot.kind === "director" ? "" : "Only when the owner asks for one. "}It is created once they approve, so propose each one you need. It starts with no accounts.${bot.kind === "director" ? "" : " After that, give it work with ask_agent."}`,
+    input: {
+      name: z.string().min(1).max(40),
+      title: z.string().min(1).max(60).describe('Its role, such as "Finance advisor"'),
+      instructions: z.string().min(1).max(8000).describe("What it is for and how it works. It sees nothing of this conversation and has a folder of its own"),
+      reason: z.string().min(1).max(300),
+    },
+    view: ({ name, title }) => ({ name: "agent", summary: `Proposed an agent: ${name}, ${title}` }),
+    run(asker, { name, title, instructions, reason }) {
+      const wanted = name.trim().toLowerCase();
+      if (ops.snap().bots.some((other) => other.kind === "agent" && !other.archivedAt && other.name.trim().toLowerCase() === wanted)) throw new ToolError(`There already is an agent called ${name}.`);
+      return cards.ask({
+        kind: "approval",
+        asker,
+        action: "create_agent",
+        title: `Create the agent ${name}`,
+        summary: `${title}. ${reason}`,
+        payload: instructions,
+        risk: "low",
+        effect: { kind: "create_agent", data: { name, title, by: asker.name } },
+      });
     },
   });
 

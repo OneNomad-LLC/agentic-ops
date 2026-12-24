@@ -281,24 +281,7 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       record("safety", "You", null, null, `${enabled ? "Switched on" : "Switched off"} ${connection.label}`);
     },
 
-    setConnectionGranted(connectionId, targetId, granted) {
-      const connection = snap().connections.find((c) => c.id === connectionId);
-      const project = projectById(targetId);
-      const agent = botById(targetId);
-      const name = project?.name ?? agent?.name;
-      if (!connection || !name) return;
-      const grantedTo = granted
-        ? [...new Set([...connection.grantedTo, targetId])]
-        : connection.grantedTo.filter((id) => id !== targetId);
-      emit({ type: "connection_upsert", connection: { ...connection, grantedTo } });
-      record(
-        "safety",
-        "You",
-        project?.id ?? null,
-        agent?.id ?? null,
-        `${granted ? "Granted" : "Removed"} ${connection.label} ${granted ? "to" : "from"} ${name}`,
-      );
-    },
+    setConnectionGranted: ops.setGranted,
 
     useAccountFirst(accountId) {
       const accounts = snap().aiAccounts;

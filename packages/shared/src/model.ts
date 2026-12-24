@@ -194,7 +194,7 @@ export type Routine = z.infer<typeof routineSchema>;
 // ---------- approvals ----------
 
 /** What a card asks permission for. */
-export const cardActions = ["message", "spend", "deploy", "delete", "push", "create_agent", "crossing", "change"] as const;
+export const cardActions = ["message", "spend", "deploy", "delete", "push", "create_agent", "crossing", "access", "change"] as const;
 export const cardActionSchema = z.enum(cardActions);
 export type CardAction = (typeof cardActions)[number];
 

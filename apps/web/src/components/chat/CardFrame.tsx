@@ -85,7 +85,7 @@ function Decision({ card, approveLabel }: { card: Decidable; approveLabel: strin
         />
       )}
       <div className="flex items-center gap-2">
-        {card.action === "crossing" ? (
+        {card.action === "crossing" || card.action === "access" ? (
           <span className="mr-auto" />
         ) : (
           <label title={`From now on, "${card.title}" goes ahead without asking`} className="mr-auto flex cursor-pointer items-center gap-1.5 text-[11.5px] text-ink-soft">

@@ -1,7 +1,6 @@
 import { priorities, workStatusSchema, type Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import type { Archive } from "../../archive";
-import type { Cards } from "../../cards";
 import { nid, nowIso, short, type Ops } from "../../ops";
 import type { Runtime } from "../../types";
 import { defineTool, ToolError, type BotTool } from "./tool";
@@ -9,7 +8,7 @@ import { defineTool, ToolError, type BotTool } from "./tool";
 const MAX_READ = 24_000;
 
 /** The Director's hands. It has no computer: it works by starting, reading and instructing chats and agents. */
-export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver">): BotTool[] {
+export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver">): BotTool[] {
   const { snap, emit } = ops;
   const log = (subject: string, action: "unblocked" | "retried" | "nudged" | "escalated" | "skipped" | "checked", reason: string) =>
     emit({ type: "director_log", entry: { id: nid("dl"), at: nowIso(), subject, action, reason } });
@@ -127,28 +126,6 @@ export function directorTools(ops: Ops, cards: Cards, archive: Pick<Archive, "re
         ops.record("project", director.name, id, null, `Changed ${project.name}: ${Object.keys(given).join(", ")}`);
         return "Changed.";
       },
-    }),
-    defineTool({
-      name: "propose_agent",
-      description: "Suggest a permanent agent to the owner. It is created only if they approve.",
-      input: {
-        name: z.string().min(1).max(40),
-        title: z.string().min(1).max(60).describe('Its role, such as "Finance advisor"'),
-        instructions: z.string().min(1).max(8000),
-        reason: z.string().min(1).max(300),
-      },
-      view: ({ name, title }) => ({ name: "agent", summary: `Proposed an agent: ${name}, ${title}` }),
-      run: (director, { name, title, instructions, reason }) =>
-        cards.ask({
-          kind: "approval",
-          asker: director,
-          action: "create_agent",
-          title: `Create the agent ${name}`,
-          summary: `${title}. ${reason}`,
-          payload: instructions,
-          risk: "low",
-          effect: { kind: "create_agent", data: { name, title } },
-        }),
     }),
     defineTool({
       name: "add_work",

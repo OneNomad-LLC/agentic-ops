@@ -2,7 +2,7 @@ import type { Bot, OpsBackend } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { createClaudeRuntime } from "./bots/runtime";
 import { createTidier } from "./bots/tidy";
-import { acrossTools, projectTool, routineTools } from "./bots/tools/across";
+import { acrossTools, agentTool, projectTool, routineTools } from "./bots/tools/across";
 import { directorTools } from "./bots/tools/director";
 import { historyTools } from "./bots/tools/history";
 import type { BotTool } from "./bots/tools/tool";
@@ -46,8 +46,8 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   const connections = { ops, cards, vault, accounts, computers };
   let crossings: Crossings;
   const tools = (bot: Bot): BotTool[] => {
-    if (bot.kind === "director") return [projectTool(ops, runtime, bot), ...directorTools(ops, cards, archive, runtime), ...historyTools(ops, archive, bot)];
-    return [...historyTools(ops, archive, bot), ...acrossTools(crossings, bot), ...(bot.kind === "subchat" ? [] : [projectTool(ops, runtime, bot)]), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
+    if (bot.kind === "director") return [projectTool(ops, runtime, bot), agentTool(ops, cards, bot), ...directorTools(ops, archive, runtime), ...historyTools(ops, archive, bot)];
+    return [...historyTools(ops, archive, bot), ...acrossTools(crossings, bot), ...(bot.kind === "subchat" ? [] : [projectTool(ops, runtime, bot), agentTool(ops, cards, bot)]), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
   const providers = createProviders(ops, vault, machines);
   const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
@@ -56,8 +56,8 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   cards.connect(
     {
       crossing: crossings.approved,
-      create_agent(instructions, data: { name: string; title: string }) {
-        const agent = ops.makeAgent({ ...data, instructions }, ops.directorName());
+      create_agent(instructions, { name, title, by }: { name: string; title: string; by?: string }) {
+        const agent = ops.makeAgent({ name, title, instructions }, by ?? ops.directorName());
         return `${agent.name} now exists, with the id ${agent.id}.`;
       },
       ...connectionEffects(connections),

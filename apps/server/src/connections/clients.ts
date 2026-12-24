@@ -83,7 +83,8 @@ export const githubManifest = () => ({
   // Or it could not be used for the owner's organizations. It gives nobody else anything.
   public: true,
   request_oauth_on_install: true,
-  default_permissions: { metadata: "read", contents: "write", pull_requests: "write", issues: "write", actions: "read", checks: "read", statuses: "read" },
+  // Administration is what creating a repository takes. Every change but a pushed branch waits for the owner anyway.
+  default_permissions: { administration: "write", metadata: "read", contents: "write", pull_requests: "write", issues: "write", actions: "read", checks: "read", statuses: "read" },
 });
 
 /** Trades what GitHub sent the owner back with for the app it made. */

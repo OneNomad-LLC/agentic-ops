@@ -13,7 +13,7 @@ interface Crossing {
 }
 
 export interface Crossings {
-  /** Carries a request from a chat to an agent, by name. The first one between a project and an agent needs the owner. */
+  /** Carries a request to an agent, by name. The first one between any two sides needs the owner. */
   askAgent(from: Bot, agentName: string, request: string): Promise<string>;
   /** Carries a request from an agent to a project, by name. */
   askProject(from: Bot, projectName: string, request: string): Promise<string>;
@@ -23,7 +23,7 @@ export interface Crossings {
 const SENT = "Your request is on its way. The answer comes back as a message. If nothing else is left to do, end your turn.";
 const same = (a: string, b: string) => a.trim().toLowerCase().replace(/^@/, "") === b.trim().toLowerCase();
 
-/** Requests between projects and agents. Code carries them, in the Director's name, so none can slip past the owner. */
+/** Requests between projects and agents, and between agents. Code carries them, in the Director's name, so none can slip past the owner. */
 export function createCrossings(ops: Ops, db: Database, cards: Cards, runtime: Runtime): Crossings {
   db.exec("CREATE TABLE IF NOT EXISTS crossings (pair TEXT PRIMARY KEY)");
   const known = db.prepare("SELECT 1 FROM crossings WHERE pair = ?");
@@ -61,9 +61,9 @@ export function createCrossings(ops: Ops, db: Database, cards: Cards, runtime: R
 
   return {
     async askAgent(from, agentName, request) {
-      const agent = agents().find((bot) => same(agentName, bot.name));
-      if (!agent) throw new ToolError(`There is no agent called ${agentName}. There is: ${agents().map((bot) => bot.name).join(", ") || "none yet"}.`);
-      return cross(from, agent, pairOf(from.projectId, agent.id), request, [ops.projectById(from.projectId)?.name ?? from.name, agent.name]);
+      const agent = agents().find((bot) => bot.id !== from.id && same(agentName, bot.name));
+      if (!agent) throw new ToolError(`There is no agent called ${agentName}. There is: ${agents().filter((bot) => bot.id !== from.id).map((bot) => bot.name).join(", ") || "none yet"}.`);
+      return cross(from, agent, pairOf(from.kind === "agent" ? from.id : from.projectId, agent.id), request, [ops.projectById(from.projectId)?.name ?? from.name, agent.name]);
     },
     async askProject(from, projectName, request) {
       const project = projects().find((entry) => same(projectName, entry.name));

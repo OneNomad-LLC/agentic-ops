@@ -10,6 +10,7 @@ import { addressOf, callApi, onlyReads, reach, SERVICES, type ApiCall } from "./
 import { inWorkspace } from "../bots/tools/computer";
 import { balances, MAX_DAYS, transactions } from "./bank";
 import { listEvents } from "./calendar";
+import { GITHUB } from "./clients";
 import { pull, push, type Remote } from "./git";
 import { readMail, searchMail, sendMail } from "./mail";
 import { callTool, listTools } from "./mcp";
@@ -55,7 +56,7 @@ type Data = { botId: string; connectionId: string };
 
 /** GitHub over HTTPS, opened with the owner's token. */
 const githubRemote = (repo: string, token: string): Remote => ({
-  url: `https://github.com/${repo}.git`,
+  url: `${GITHUB.web}/${repo}.git`,
   authorization: `Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`,
 });
 
@@ -64,6 +65,38 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
   const has = (kinds: ConnectionKind[]) => usable.some((connection) => kinds.includes(connection.kind));
   const list = (kinds: ConnectionKind[]) => usable.filter((c) => kinds.includes(c.kind)).map((c) => `${c.label} (${c.account})`).join(", ");
   const tools: BotTool[] = [];
+
+  const askable = accounts.askableBy(bot);
+  if (askable.length > 0) {
+    const names = askable.map((c) => `${c.label} (${c.account})`).join(", ");
+    tools.push(
+      defineTool({
+        name: "request_account",
+        description: `Ask the owner to let you use an account they have connected. You then get tools for it. Accounts are only ever used through such tools: a sign-in does not show up on your computer, and you should not ask for one there. Not given to you yet: ${names}`,
+        input: { account, why: z.string().min(1).max(300).describe("What you need it for, in one sentence for the owner") },
+        view: ({ account: name }) => ({ name: "accounts", summary: `Asked for access to ${name}` }),
+        run(asker, { account: name, why }) {
+          const wanted = name.trim().toLowerCase();
+          const found = askable.find((c) => [c.id, c.label, c.account, c.kind, `${c.label} (${c.account})`].some((entry) => entry.toLowerCase() === wanted));
+          if (!found) throw new ToolError(`There is no such account to ask for. There is: ${names}.`);
+          const holder = asker.projectId ?? asker.id;
+          const who = ops.projectById(asker.projectId)?.name ?? asker.name;
+          const title = `Let ${who} use ${found.label} (${found.account})`;
+          if (ops.snap().cards.some((card) => card.status === "pending" && card.kind === "approval" && card.title === title)) throw new ToolError("The owner has already been asked for that and has not answered yet.");
+          return cards.ask({
+            kind: "approval",
+            asker,
+            action: "access",
+            title,
+            summary: asker.projectId ? "Every chat in the project can use it. You can take it back on the project's Access tab." : "You can take it back on the agent's Access tab.",
+            payload: why,
+            risk: "medium",
+            effect: { kind: "grant_account", data: { holder, connectionId: found.id } },
+          });
+        },
+      }),
+    );
+  }
 
   if (has(MAIL)) {
     tools.push(
@@ -229,7 +262,7 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
       }),
       defineTool({
         name: "open_pull_request",
-        description: "Push a branch you have committed and open a pull request for the owner to review. If the branch already has one, this updates it. Never works on the default branch. Merging is a separate request through call_service, which asks the owner.",
+        description: "Push a branch you have committed and open a pull request for the owner to review. If the branch already has one, this updates it. Never works on the default branch, except that a repository with nothing in it takes any branch as its first, without a pull request. Merging is a separate request through call_service, which asks the owner.",
         input: {
           account,
           repo,
@@ -248,6 +281,12 @@ export function connectionTools({ ops, cards, vault, accounts, computers }: Conn
           };
           const info = await api({ method: "GET", path: `/repos/${full}` });
           if (!info.ok) throw new ToolError(`GitHub says: ${info.data.message ?? info.status}`);
+          const branches = await api({ method: "GET", path: `/repos/${full}/branches?per_page=1` });
+          if (branches.ok && Array.isArray(branches.data) && branches.data.length === 0) {
+            const first = await push(computers, asker, githubRemote(full, fields.token ?? ""), folder, branch, signal);
+            ops.record("action", asker.name, asker.projectId, asker.id, `Pushed the first branch of ${full}: ${branch}`);
+            return `Pushed ${first} as ${branch}. The repository was empty, so there is nothing to open a pull request against.`;
+          }
           const base = String(info.data.default_branch);
           if (branch === base) throw new ToolError(`${base} is the default branch. Commit to a branch of your own.`);
           const there = await api({ method: "GET", path: `/repos/${full}/branches/${encodeURIComponent(branch)}` });
@@ -371,6 +410,12 @@ export function connectionEffects({ ops, vault, accounts }: ConnectionDeps): Rec
     return accounts.reopen(bot, connectionId);
   };
   return {
+    grant_account(_why, { holder, connectionId }: { holder: string; connectionId: string }) {
+      const connection = ops.snap().connections.find((entry) => entry.id === connectionId);
+      if (!connection) throw new Error("That account is no longer connected.");
+      ops.setGranted(connectionId, holder, true);
+      return `You have tools for ${connection.label} (${connection.account}) now.`;
+    },
     send_email: async (body, data: Data & { to: string; subject: string; inReplyTo?: string }) =>
       sendMail(await accounts.ready(open(data)), { to: data.to, subject: data.subject, text: body, inReplyTo: data.inReplyTo }),
     async call_service(text, data: Data) {

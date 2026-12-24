@@ -52,7 +52,7 @@ export const SERVICES: Partial<Record<ConnectionKind, Service>> = {
     account: (reply: { login: string }) => reply.login,
     action: (call) =>
       deletes(call) ? "delete" : /\/merge$|\/merges$|\/git\/refs|\/releases|\/contents\//.test(call.path) ? "push" : /\/dispatches$|\/deployments/.test(call.path) ? "deploy" : /comments|\/issues|\/reviews/.test(call.path) ? "message" : "change",
-    hint: "GitHub's REST API, such as /repos/OWNER/REPO/issues",
+    hint: "GitHub's REST API, such as /repos/OWNER/REPO/issues. Create a repository with POST /user/repos or /orgs/ORG/repos, then put the code in it with open_pull_request. If GitHub says it is not accessible by integration, the owner has to allow that for its app or token, on GitHub",
   },
   slack: {
     base: "https://slack.com/api",
