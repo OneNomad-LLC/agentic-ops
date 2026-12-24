@@ -527,7 +527,7 @@ test("the owner can sign in to a service, and stays signed in", async () => {
   const finished = logins.finish(approve(second.link));
   assert.deepEqual(logins.state(second.id), { waiting: true }, "not over until the account is saved");
   assert.equal(await finished, null);
-  assert.deepEqual(logins.state(second.id), { waiting: false, problem: null });
+  assert.deepEqual(logins.state(second.id), { waiting: false, problem: null, connectionId: server.snap().connections.find(({ label }) => label === "Shop")!.id });
   const saved = () => server.snap().connections.find(({ label }) => label === "Shop")!;
   assert.equal(saved().login, true);
   assert.ok(!JSON.stringify(server.snap()).includes("access-") && !JSON.stringify(server.snap()).includes("refresh-"));
@@ -572,12 +572,15 @@ test("GitHub makes the owner an app of their own, and they stay signed in with i
   let good = "";
   let refresh = "";
   let lasts = 28_800;
+  let rights: Record<string, string> = {};
+  let made2 = 0;
   const base: string = await listen(async (request, response) => {
     const url = new URL(request.url ?? "/", base);
     const reply = (status: number, body: unknown) => void response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     if (url.pathname.startsWith("/.well-known/oauth-authorization-server"))
       return reply(200, { issuer: `${base}/login/oauth`, authorization_endpoint: `${base}/login/oauth/authorize`, token_endpoint: `${base}/token`, response_types_supported: ["code"], code_challenge_methods_supported: ["S256"] });
-    if (url.pathname === "/app-manifests/made/conversions") return reply(201, { client_id: "Iv1.own", client_secret: "app-secret", slug: "ops-1" });
+    if (url.pathname === "/app-manifests/made/conversions") return (made2 += 1), reply(201, { client_id: "Iv1.own", client_secret: "app-secret", slug: `ops-${made2}` });
+    if (url.pathname.startsWith("/apps/ops-")) return reply(200, { permissions: rights });
     if (url.pathname === "/applications/Iv1.own/grant") {
       assert.equal(request.headers.authorization, `Basic ${Buffer.from("Iv1.own:app-secret").toString("base64")}`);
       return (seen.ended = JSON.parse(await bodyOf(request)).access_token), reply(204, null);
@@ -607,6 +610,8 @@ test("GitHub makes the owner an app of their own, and they stay signed in with i
   assert.equal(manifest.redirect_url, "http://localhost:5173/api/sign-in-return/github");
   assert.deepEqual(manifest.callback_urls, ["http://localhost:5173/api/sign-in-return"]);
   assert.ok(manifest.name.length <= 34);
+  assert.equal(manifest.default_permissions.administration, "write");
+  rights = manifest.default_permissions;
   assert.equal((await back.request("/github/new?state=made-up")).status, 400);
   assert.match((await logins.finish({ state: first.id, code: "early" }))!, /has ended/, "there is nothing to sign in with yet");
   assert.equal((await back.request("/github?state=made-up&code=made")).status, 400);
@@ -642,6 +647,29 @@ test("GitHub makes the owner an app of their own, and they stay signed in with i
   assert.ok(seen.forms.at(-1)!.code_verifier);
   assert.equal(saved().status, "connected");
   assert.equal(seen.ended, "", "ending the old one would end the new one too");
+  await server.accounts.checkRights();
+  assert.equal(saved().status, "connected", "it may do all that is needed");
+
+  // An app from when bots needed less is replaced, and everyone keeps their access.
+  const projectId = newProject("Granted");
+  server.engine.setConnectionGranted(saved().id, projectId, true);
+  const twin = { ...saved(), id: "cn_twin", grantedTo: [asker.id] };
+  server.vault.put(twin.id, server.vault.get(saved().id)!);
+  server.ops.emit({ type: "connection_upsert", connection: twin });
+  const { administration: _gone, ...less } = rights;
+  rights = less;
+  await server.accounts.checkRights();
+  assert.equal(saved().status, "needs_sign_in");
+  const kept = saved().id;
+  const wider = await signIn("github", {}, kept);
+  assert.equal(wider.creates, true);
+  await back.request(`/github?state=${wider.id}&code=made`);
+  assert.equal(await logins.finish({ state: wider.id, code: "code-4" }), null);
+  assert.deepEqual(logins.state(wider.id), { waiting: false, problem: null, connectionId: kept });
+  const all = server.snap().connections.filter(({ account }) => account === "octo-login");
+  assert.deepEqual(all.map(({ id, status, grantedTo }) => ({ id, status, grantedTo })), [{ id: kept, status: "connected", grantedTo: [projectId, asker.id] }]);
+  assert.match(all[0]!.page!, /ops-2/);
+  assert.equal(server.vault.get("cn_twin"), null);
   server.accounts.remove(saved().id);
   await server.until("GitHub to be told", () => seen.ended === good);
   SERVICES.github!.base = before;

@@ -43,6 +43,11 @@ function usedBy(snap: Snapshot, grantedTo: string[]): string {
   return parts.length ? `Used by ${parts.join(" and ")}` : "Not used";
 }
 
+const holdersOf = (snap: Snapshot) => [
+  ...snap.projects.filter((project) => project.status !== "archived").map(({ id, name }) => ({ id, name, what: "Project" })),
+  ...activeAgents(snap).map(({ id, name, title }) => ({ id, name, what: title })),
+];
+
 interface Target {
   title: string;
   form: ConnectForm;
@@ -123,7 +128,7 @@ function SetupSteps({ setup, values, set }: { setup: ClientSetup; values: Record
 }
 
 /** Has the owner sign in on the service's own page, and waits for them to come back. */
-function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Target; onDone: () => void; onToken: () => void }) {
+function SignIn({ target: { title, form, body }, onClose, onDone, onToken }: { target: Target; onClose: () => void; onDone: (connectionId?: string) => void; onToken: () => void }) {
   const server = body.kind === "mcp" && !body.replaceId;
   const [values, setValues] = useState<Record<string, string>>({});
   const [begun, setBegun] = useState<Begun | null>(null);
@@ -134,18 +139,18 @@ function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Ta
     if (!begun) return;
     const timer = setInterval(async () => {
       const reply = await fetch(`/api/connections/login/${begun.id}`).catch(() => null);
-      const state = reply?.ok ? ((await reply.json()) as { waiting: boolean; problem?: string | null }) : null;
+      const state = reply?.ok ? ((await reply.json()) as { waiting: boolean; problem?: string | null; connectionId?: string }) : null;
       if (!state || state.waiting) return;
       clearInterval(timer);
       setBegun(null);
       if (state.problem) setProblem(state.problem);
-      else onDone();
+      else onDone(state.connectionId);
     }, 1200);
     return () => clearInterval(timer);
   }, [begun, onDone]);
   const stop = () => {
     if (begun) void send(`/api/connections/login/${begun.id}`, undefined, "DELETE");
-    onDone();
+    onClose();
   };
   const set = (name: string, value: string) => setValues((prev) => ({ ...prev, [name]: value }));
   const begin = (again = false) => {
@@ -210,7 +215,34 @@ function SignIn({ target: { title, form, body }, onDone, onToken }: { target: Ta
   );
 }
 
-function DetailsForm({ target, onDone }: { target: Target; onDone: () => void }) {
+/** Right after connecting, because an account that nobody was given is of no use yet. */
+function WhoMayUse({ snap, connection, onDone }: { snap: Snapshot; connection: Connection; onDone: () => void }) {
+  const holders = holdersOf(snap);
+  return (
+    <div className="space-y-3 p-5">
+      <p className="text-[12.5px] text-ink-soft">
+        Connected as {connection.account}. Who may use it?
+      </p>
+      <Panel className="max-h-72 overflow-y-auto">
+        {holders.map(({ id, name, what }) => (
+          <div key={id} className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+            <span className="min-w-0 flex-1 truncate text-[13px]">
+              {name} <span className="text-ink-faint">· {what}</span>
+            </span>
+            <Toggle on={connection.grantedTo.includes(id)} label={`${connection.label} for ${name}`} onToggle={() => backend.setConnectionGranted(connection.id, id, !connection.grantedTo.includes(id))} />
+          </div>
+        ))}
+      </Panel>
+      <div className="flex justify-end">
+        <button type="button" onClick={onDone} className={btnPrimaryCls}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function DetailsForm({ target, onClose, onDone }: { target: Target; onClose: () => void; onDone: (connectionId?: string) => void }) {
   const { form, path, body } = target;
   const [byToken, setByToken] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -224,8 +256,8 @@ function DetailsForm({ target, onDone }: { target: Target; onDone: () => void })
     if (!machine) return { error: { message: error ?? "Not allowed, so nothing was connected." } };
     return send(path, { ...body, fields: { ...values, machine } });
   }
-  const submit = () => void run(connect, onDone);
-  if (form.login && !byToken) return <SignIn target={target} onDone={onDone} onToken={() => setByToken(true)} />;
+  const submit = () => void run(connect, ({ data }) => onDone((data as { id?: string } | undefined)?.id));
+  if (form.login && !byToken) return <SignIn target={target} onClose={onClose} onDone={onDone} onToken={() => setByToken(true)} />;
   return (
     <Form onSubmit={submit} className="space-y-3 p-5">
       <p className="text-[12.5px] leading-relaxed text-ink-soft">
@@ -253,7 +285,7 @@ function DetailsForm({ target, onDone }: { target: Target; onDone: () => void })
       ))}
       <ErrorText>{error}</ErrorText>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className={btnCls}>
+        <button type="button" onClick={onClose} className={btnCls}>
           Cancel
         </button>
         <button type="submit" disabled={busy} className={btnPrimaryCls}>
@@ -385,9 +417,15 @@ function ConnectionRow({ snap, connection, onSignIn }: { snap: Snapshot; connect
 export function ConnectionsView() {
   const snap = useSnapshot();
   const [target, setTarget] = useState<Target | null>(null);
-  const close = useCallback(() => setTarget(null), []);
+  const [added, setAdded] = useState<string | null>(null);
+  const close = useCallback(() => (setTarget(null), setAdded(null)), []);
+  // Signing in again keeps who may use it, and models are for everyone.
+  const fresh = target?.path === "/api/connections" && !target.body.replaceId;
+  const anyone = Boolean(snap && holdersOf(snap).length);
+  const done = useCallback((id?: string) => (fresh && id && anyone ? setAdded(id) : close()), [fresh, anyone, close]);
   if (!snap) return null;
   const live = BACKEND_MODE === "remote";
+  const newOne = snap.connections.find(({ id }) => id === added);
   const available = connectionKinds.filter(
     (kind) => (!live || CONNECT_FORMS[kind]) && ((live && MANY.includes(kind)) || !snap.connections.some((c) => c.kind === kind)),
   );
@@ -441,11 +479,12 @@ export function ConnectionsView() {
       </div>
       <Modal
         open={target !== null}
-        onOpenChange={(open) => !open && setTarget(null)}
+        onOpenChange={(open) => !open && close()}
         title={target?.title ?? ""}
         className="z-[60]"
       >
-        {target && <DetailsForm target={target} onDone={close} />}
+        {target && !added && <DetailsForm target={target} onClose={close} onDone={done} />}
+        {newOne && <WhoMayUse snap={snap} connection={newOne} onDone={close} />}
       </Modal>
     </div>
   );

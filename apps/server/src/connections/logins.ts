@@ -6,7 +6,7 @@ import type { ClientSetup, ConnectionKind, OwnClient } from "@agentic-ops/shared
 import { ToolError } from "../bots/tools/tool";
 import { config } from "../config";
 import type { Fields, Vault } from "../vault";
-import { claimGithubApp, CLIENT, CLIENT_PAGE, createClients, GITHUB, isPublic, readClient, RETURN_TO, setupOf, SLACK_SCOPES, type Client } from "./clients";
+import { claimGithubApp, CLIENT, CLIENT_PAGE, createClients, GITHUB, isPublic, needsNewApp, readClient, RETURN_TO, setupOf, SLACK_SCOPES, type Client } from "./clients";
 
 const LIFETIME_MS = 15 * 60_000;
 /** A token this close to its end is renewed first. */
@@ -66,7 +66,7 @@ interface Login {
 interface Waiting {
   login: Login;
   verifier: string;
-  finish(fields: Fields): Promise<unknown>;
+  finish(fields: Fields): Promise<{ id: string }>;
   given: Fields;
   timer: NodeJS.Timeout;
   place: Place;
@@ -78,7 +78,7 @@ interface Waiting {
 /** `creates` is set where the service first has the owner make an app. */
 export type Begun = { id: string; link: string; creates?: true } | { setup: ClientSetup };
 
-export type SignInState = { waiting: true } | { waiting: false; problem: string | null };
+export type SignInState = { waiting: true } | { waiting: false; problem: string | null; connectionId?: string };
 
 const safe = (address: string | undefined) => {
   const url = address && URL.canParse(address) ? new URL(address) : null;
@@ -105,15 +105,15 @@ function kept(login: Login, tokens: OAuthTokens): Fields {
 export function createLogins(vault: Vault, onSignedOut: (connectionId: string) => void) {
   const clients = createClients(vault);
   const waiting = new Map<string, Waiting>();
-  const ended = new Map<string, string | null>();
+  const ended = new Map<string, { problem: string | null; connectionId?: string }>();
   /** Back from the service, and being tried. */
   const finishing = new Set<string>();
   const renewing = new Map<string, Promise<Fields>>();
 
-  function end(state: string, problem: string | null) {
+  function end(state: string, problem: string | null, connectionId?: string) {
     clearTimeout(waiting.get(state)?.timer);
     waiting.delete(state);
-    ended.set(state, problem);
+    ended.set(state, { problem, connectionId });
     setTimeout(() => ended.delete(state), LIFETIME_MS).unref();
   }
 
@@ -159,9 +159,10 @@ export function createLogins(vault: Vault, onSignedOut: (connectionId: string) =
      * Gives the page to send the owner to, or what they have to set up before there is one. `details` is that setup once
      * it is done, and `again` starts it over. `finish` gets the details to save once they are back.
      */
-    async begin(place: Place, given: Fields, finish: (fields: Fields) => Promise<unknown>, details: Fields = {}, again = false): Promise<Begun> {
+    async begin(place: Place, given: Fields, finish: (fields: Fields) => Promise<{ id: string }>, details: Fields = {}, again = false): Promise<Begun> {
       const { client: name } = place;
-      const own = name ? (readClient(name, details) ?? (again ? null : clients.get(name))) : null;
+      const saved = name && !again ? clients.get(name) : null;
+      const own = name ? (readClient(name, details) ?? (saved && name === "github" && (await needsNewApp(saved)) ? null : saved)) : null;
       if (name && name !== "github" && !own) return { setup: setupOf(name) };
       const { issuer, metadata, resource } = await find(place).catch((error: Error) => {
         throw new Error(`Could not find where to sign in: ${error.message}`);
@@ -211,6 +212,7 @@ export function createLogins(vault: Vault, onSignedOut: (connectionId: string) =
       // One try each, whatever comes of it.
       waiting.delete(id);
       finishing.add(id);
+      let connectionId: string | undefined;
       const problem = await (async () => {
         if (query.iss && query.iss !== login.metadata.issuer) return "The answer came from somewhere else. Start again.";
         if (query.error || !query.code) return query.error === "access_denied" ? "You did not allow it, so nothing was connected." : `The service said no: ${query.error_description ?? query.error ?? "no reason given"}`;
@@ -239,19 +241,18 @@ export function createLogins(vault: Vault, onSignedOut: (connectionId: string) =
           const allowed = tokens.scope?.split(" ") ?? [];
           if (place.scope!.split(" ").some((scope) => scope.startsWith("https:") && !allowed.includes(scope))) return "The box for this access was not ticked on Google's page. Sign in again and tick it.";
         }
-        await attempt.finish({ ...given, ...kept(login, tokens) });
+        ({ id: connectionId } = await attempt.finish({ ...given, ...kept(login, tokens) }));
         return null;
       })().catch((error: Error) => error.message || "That sign-in did not work.");
       clearTimeout(attempt.timer);
       finishing.delete(id);
-      end(id, problem);
+      end(id, problem, connectionId);
       return problem;
     },
 
     state: (id: string): SignInState => {
       if (waiting.has(id) || finishing.has(id)) return { waiting: true };
-      const problem = ended.get(id);
-      return { waiting: false, problem: problem === undefined ? "That sign-in has ended. Start again." : problem };
+      return { waiting: false, ...(ended.get(id) ?? { problem: "That sign-in has ended. Start again." }) };
     },
 
     cancel: (id: string) => waiting.has(id) && end(id, null),

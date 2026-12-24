@@ -6,6 +6,7 @@ import { checkApi, SERVICES } from "./api";
 import { checkBank, claimBank } from "./bank";
 import { checkCalendar } from "./calendar";
 import { googleAccount } from "./google";
+import { needsNewApp } from "./clients";
 import { createLogins, LOGINS, type Begun, type Logins } from "./logins";
 import { checkMail } from "./mail";
 import { callTool, checkMcp } from "./mcp";
@@ -25,6 +26,8 @@ export interface Accounts {
   ready(account: Account): Promise<Fields>;
   /** The same for one the server itself uses, such as the mailbox that writes to the owner. */
   detailsOf(connection: Connection): Promise<Fields>;
+  /** Asks for a new sign-in where one was made when bots needed less. */
+  checkRights(): Promise<void>;
   remove(id: string): void;
   /** What this bot may use now. */
   usableBy(bot: Bot): Connection[];
@@ -85,8 +88,10 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
 
   /** Google, GitHub and Slack end every login of an account at once, so there it waits until the last one goes. */
   function endLogin({ kind, account }: Connection, fields: Fields | null) {
-    const client = LOGINS[kind]?.client;
-    if (!fields?.login || (client && snap().connections.some((other) => other.login && other.account === account && LOGINS[other.kind]?.client === client))) return;
+    const app = (login: string | undefined) => (login ? (JSON.parse(login) as { client: { client_id: string } }).client.client_id : null);
+    if (!fields?.login) return;
+    const shared = LOGINS[kind]?.client && snap().connections.some((other) => other.login && other.account === account && app(vault.get(other.id)?.login) === app(fields.login));
+    if (shared) return;
     void logins.revoke(kind, fields);
   }
 
@@ -96,6 +101,7 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
     // Signing in to an account that is there already renews it, in place of having it twice.
     const same = (entry: Connection) => (replaceId ? entry.id === replaceId : Boolean(fields.login && LOGINS[kind]?.client && entry.login && entry.account === account));
     const before = snap().connections.find((entry) => entry.kind === kind && same(entry));
+    const twins = snap().connections.filter((entry) => entry.id !== before?.id && entry.kind === kind && LOGINS[kind]?.client && fields.login && entry.login && entry.account === account);
     const connection: Connection = {
       id: before?.id ?? nid("cn"),
       kind,
@@ -105,12 +111,18 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
       ...(fields.login && { login: true }),
       ...(fields.page && { page: fields.page }),
       enabled: before?.enabled ?? true,
-      grantedTo: before?.grantedTo ?? [],
+      grantedTo: [...new Set([before, ...twins].flatMap((entry) => entry?.grantedTo ?? []))],
     };
     const old = before ? vault.get(before.id) : null;
     vault.put(connection.id, fields);
     emit({ type: "connection_upsert", connection });
     if (before) endLogin(before, old);
+    for (const twin of twins) {
+      const fields = vault.get(twin.id);
+      vault.remove(twin.id);
+      emit({ type: "connection_removed", id: twin.id });
+      endLogin(twin, fields);
+    }
     ops.record("safety", "You", null, null, `${before ? "Signed in again to" : "Connected"} ${connection.label} (${account})`);
     return connection;
   }
@@ -152,6 +164,13 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
       // The owner gives the address they know it by. Its tools are at a path of their own.
       if (kind === "basecamp" && URL.canParse(fields.url ?? "")) fields.url = `${new URL(fields.url!).origin}/mcp`;
       return save(kind, fields, replaceId);
+    },
+    async checkRights() {
+      for (const { id, kind, page, status } of snap().connections) {
+        if (kind !== "github" || !page || status !== "connected" || !(await needsNewApp({ page }))) continue;
+        const now = snap().connections.find((entry) => entry.id === id);
+        if (now?.page === page) emit({ type: "connection_upsert", connection: { ...now, status: "needs_sign_in" } });
+      }
     },
     remove(id) {
       const connection = snap().connections.find((entry) => entry.id === id);

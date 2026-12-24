@@ -12,7 +12,12 @@ export const isPublic = config.publicUrl.startsWith("https://");
 
 /** Kept in an object so tests can point it elsewhere. */
 export const GITHUB = { web: "https://github.com", api: "https://api.github.com" };
-export const SLACK_SCOPES = ["channels:history", "channels:read", "chat:write"];
+export const SLACK_SCOPES = ["channels:history", "channels:read", "groups:history", "groups:read", "users:read", "chat:write"];
+/**
+ * What bots do on GitHub. Administration is what creating a repository takes. Not workflows: a branch is pushed without
+ * asking, and one that changes a workflow could run it with the repository's secrets.
+ */
+const GITHUB_RIGHTS = { administration: "write", metadata: "read", contents: "write", pull_requests: "write", issues: "write", actions: "read", checks: "read", statuses: "read" };
 const GOOGLE_APIS = ["drive", "docs", "sheets", "calendar-json"].map((name) => `${name}.googleapis.com`).join(",");
 
 /**
@@ -83,9 +88,18 @@ export const githubManifest = () => ({
   // Or it could not be used for the owner's organizations. It gives nobody else anything.
   public: true,
   request_oauth_on_install: true,
-  // Administration is what creating a repository takes. Every change but a pushed branch waits for the owner anyway.
-  default_permissions: { administration: "write", metadata: "read", contents: "write", pull_requests: "write", issues: "write", actions: "read", checks: "read", statuses: "read" },
+  default_permissions: GITHUB_RIGHTS,
 });
+
+/** Whether the owner's app is gone, or was made when bots needed less. GitHub tells anyone what a public app may do. */
+export async function needsNewApp({ page }: Pick<Client, "page">): Promise<boolean> {
+  const slug = /\/apps\/([^/]+)\//.exec(page ?? "")?.[1];
+  if (!slug) return false;
+  const response = await fetch(`${GITHUB.api}/apps/${slug}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "agentic-ops" }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!response?.ok) return response?.status === 404;
+  const { permissions = {} } = (await response.json().catch(() => ({}))) as { permissions?: Record<string, string> };
+  return Object.entries(GITHUB_RIGHTS).some(([name, level]) => permissions[name] !== level && !(level === "read" && permissions[name]));
+}
 
 /** Trades what GitHub sent the owner back with for the app it made. */
 export async function claimGithubApp(code: string): Promise<Client> {
