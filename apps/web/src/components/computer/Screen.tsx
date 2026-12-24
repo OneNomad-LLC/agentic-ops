@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { Bot } from "@agentic-ops/shared";
+import { letPaste } from "../../lib/screenPaste";
 import { BACKEND_MODE } from "../../state/backend";
 import { btnCls } from "../common/ui";
 import { FakeScreen } from "./FakeScreen";
@@ -51,7 +52,7 @@ function LiveScreen({ bot, mode }: { bot: Bot; mode: Mode }) {
       <iframe
         title={`${bot.name}'s screen`}
         src={viewerUrl(bot.id, mode)}
-        allow={mode === "drive" ? "clipboard-read; clipboard-write" : undefined}
+        onLoad={mode === "drive" ? (event) => letPaste(event.currentTarget) : undefined}
         className={
           mode === "drive"
             ? "h-full w-full rounded-xl border border-line bg-black"
