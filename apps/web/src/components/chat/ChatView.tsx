@@ -1,7 +1,7 @@
 import { ArrowLeft, Eye, Hand, Pin, PinOff } from "lucide-react";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { activeAgents, agentsIn, chatRollup, subchatsOf } from "../../lib/bots";
+import { activeAgents, agentsIn, chatRollup, isLead, subchatsOf } from "../../lib/bots";
 import { chatMenu, fileMenu, subchatMenu } from "../../lib/menus";
 import { fmtRel } from "../../lib/time";
 import { useSnapshot } from "../../hooks/useSnapshot";
@@ -13,7 +13,7 @@ import { FileName } from "../common/FileName";
 import { MoreMenu, RightClick } from "../common/Menu";
 import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
-import { btnCls, Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
+import { btnCls, Empty, fmtBytes, LeadBadge, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { GoalStrip } from "./GoalStrip";
@@ -223,6 +223,7 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
   const { live, past, state } = chatRollup(snap, chat);
   const project = snap.projects.find((p) => p.id === chat.projectId);
   const archived = Boolean(chat.archivedAt);
+  const lead = isLead(snap, chat);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-canvas/40">
@@ -240,6 +241,7 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
                 {project.name}
               </button>
             )}
+            {lead && chat.name !== "Lead" && <LeadBadge />}
             {archived && <span className="shrink-0 rounded-full bg-chip px-2 py-0.5 text-[11px] text-ink-soft">Archived</span>}
             {chat.paused && <span className="shrink-0 rounded-full bg-warn-bg px-2 py-0.5 text-[11px] text-warn-ink">Paused</span>}
           </div>
@@ -264,7 +266,7 @@ export function ChatView({ chatId, tab = "chat", subchatId }: { chatId: string; 
           </button>
         )}
         {!archived && <ComputerButton botId={chat.id} />}
-        <MoreMenu menu={() => chatMenu(chat, { here: true })} />
+        <MoreMenu menu={() => chatMenu(chat, { here: true, lead })} />
       </header>
 
       <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-panel px-5">

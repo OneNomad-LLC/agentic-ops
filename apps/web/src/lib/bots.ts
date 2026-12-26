@@ -14,9 +14,18 @@ export const directorOf = (snap: Snapshot): Bot | undefined => snap.bots.find((b
 /** Permanent agents, not archived. */
 export const activeAgents = (snap: Snapshot): Bot[] => snap.bots.filter((b) => b.kind === "agent" && !b.archivedAt);
 
-/** The agents of a project, not archived. */
+/** Whether a chat is the one that runs its project. */
+export const isLead = (snap: Snapshot, bot: Bot): boolean => bot.projectId !== null && snap.projects.some((p) => p.id === bot.projectId && p.leadId === bot.id);
+
+/** The lead first, then the agents, then the other chats, each newest first. */
+export const byPlace = (snap: Snapshot) => {
+  const place = (bot: Bot) => (isLead(snap, bot) ? 0 : bot.projectAgent ? 1 : 2);
+  return (a: Bot, b: Bot) => place(a) - place(b) || byRecent(a, b);
+};
+
+/** The lead and the agents of a project, not archived. */
 export const agentsIn = (snap: Snapshot, projectId: string | null): Bot[] =>
-  projectId === null ? [] : snap.bots.filter((b) => b.projectAgent && b.projectId === projectId && !b.archivedAt);
+  projectId === null ? [] : snap.bots.filter((b) => (b.projectAgent || isLead(snap, b)) && b.projectId === projectId && !b.archivedAt).sort(byPlace(snap));
 
 /** Top-level chats in a project, or in no project when projectId is null. Newest first. */
 export const chatsIn = (snap: Snapshot, projectId: string | null, includeArchived = false): Bot[] =>

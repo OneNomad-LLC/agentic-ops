@@ -47,7 +47,7 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   let crossings: Crossings;
   const tools = (bot: Bot): BotTool[] => {
     if (bot.kind === "director") return [projectTool(ops, runtime, bot), agentTool(ops, cards, bot), ...directorTools(ops, archive, runtime), ...historyTools(ops, archive, bot)];
-    return [...historyTools(ops, archive, bot), ...acrossTools(crossings, bot), ...(bot.kind === "subchat" ? [] : [projectTool(ops, runtime, bot), agentTool(ops, cards, bot)]), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
+    return [...historyTools(ops, archive, bot), ...acrossTools(ops, crossings, bot), ...(bot.kind === "subchat" ? [] : [projectTool(ops, runtime, bot), ...(bot.projectId ? [agentTool(ops, cards, bot)] : [])]), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
   const providers = createProviders(ops, vault, machines);
   const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
@@ -67,6 +67,7 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   );
   const director = createDirector(ops, db, runtime);
   const engine = createEngine(store, ops, cards, runtime, director, vault, machines, computers);
+  for (const project of ops.snap().projects) if (project.status !== "archived") ops.ensureLead(project.id);
   machines.begin(runtime);
   runtime.begin();
   void usage.refresh();

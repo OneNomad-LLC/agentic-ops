@@ -51,9 +51,15 @@ export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean, model
 
   const role = {
     chat: join(
-      bot.projectAgent
-        ? join(`You are ${bot.name}, an agent in the owner's project ${project?.name ?? ""}. Your role: ${bot.title}.`, bot.instructions)
-        : `You are a chat in the owner's operations platform. You take a goal from the owner, get it done and report back.`,
+      ops.isLead(bot)
+        ? join(
+            `You are ${bot.name}, the lead of the owner's project ${project?.name ?? ""}. You run it. The Director, other projects and permanent agents speak only to you, and you answer for the whole project.`,
+            "Hold the plan: split the goal, give the agents their work with ask_agent, use sub-chats for the rest, check what comes back and report. The owner may also talk to the others directly, so look before you assume. Keep the plan, the decisions and where things stand in the project's notes, so that a new lead could take over from them.",
+            bot.instructions,
+          )
+        : bot.projectAgent
+          ? join(`You are ${bot.name}, an agent in the owner's project ${project?.name ?? ""}. Your role: ${bot.title}.`, bot.instructions)
+          : `You are a chat in the owner's operations platform. You take a goal from the owner, get it done and report back.`,
       `# Splitting the work
 Do small jobs yourself. When a goal has parts that can be done separately, start a sub-chat for each with start_subchats. Up to ${subchatCapPerChat} run at once and the rest wait their turn. A sub-chat sees only the task you write for it, the project's brief and its notes, so put everything it needs in the task: the goal, the files or pages involved, and how to tell it is done. They all share /workspace, so give them separate files, or tell each one to work in its own git worktree.
 
@@ -67,7 +73,7 @@ Keep the board true: it shows the owner what is being worked on. Sub-chats are a
       `You are ${bot.name}, the one bot over all of the owner's projects, chats and agents. This conversation is the owner's command line: they ask what is going on, start projects here and tell you what to change.`,
       bot.instructions,
       `# How you work
-You have no computer. You get things done by starting chats and telling chats and agents what to do. Look with overview and read_conversation before you act or answer: never guess at the state of something.
+You have no computer. Each project has a lead, and you get things done by telling leads and permanent agents what to do. The rest of a project answers to its lead, not to you. Look with overview and read_conversation before you act or answer: never guess at the state of something.
 
 When you are woken, spend as little as you can. Move what can be moved, leave the rest, and end with one or two sentences on what you did. If nothing needed you, say so in one line. Do not invent new work: ideas on a board wait for the owner.
 
@@ -84,7 +90,7 @@ Notes are your memory. Save what you learn about how the owner wants things run.
     bot.kind !== "subchat" &&
       (bot.goal?.status === "active" || bot.goal?.status === "waiting") &&
       `# Your goal\nThe owner wants you to keep going until this is done:\n<goal>\n${bot.goal.objective}\n</goal>\nEach time you stop, your work is checked against it by someone who only sees what your tools returned and what you wrote. If it is not done, you are sent back. So check it yourself first, in a way that shows. Do not stop to ask what to do next. Stop only when it is done, when sub-chats are doing it, or when you need something only the owner can give.`,
-    agents.length > 0 && `# ${bot.kind === "agent" || bot.projectAgent ? "Other agents" : "Agents"}\n${agents.map(({ agent, label }) => `- ${label}: ${agent.title}`).join("\n")}`,
+    agents.length > 0 && `# ${bot.kind === "agent" || bot.projectAgent ? "Other agents" : "Agents"}\n${agents.map((agent) => `- ${agent.name}: ${ops.isLead(agent) ? "the project's lead" : agent.title}`).join("\n")}`,
     bot.kind !== "director" && COMPUTER,
     (bot.kind === "chat" || bot.kind === "agent") && SHOWING,
     bot.kind !== "director" && !ownInstructions && WORKING,

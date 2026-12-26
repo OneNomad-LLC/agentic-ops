@@ -21,6 +21,8 @@ export interface Runtime {
   relay(fromId: string, toId: string, request: string): void;
   /** Ends the bot's turn and drops whatever it still had to do. */
   stop(botId: string): void;
+  /** Tells whoever waits for this bot's answer that none will come. */
+  unanswered(botId: string): void;
   /** Ends a sub-chat for good and tells the chat that started it. */
   dismiss(botId: string): void;
   /** One question to a bot's model outside its conversation, without tools. Null when it cannot be asked now. */

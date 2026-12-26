@@ -861,7 +861,7 @@ export function seedSnapshot(): Snapshot {
   return structuredClone({
     workspace,
     director,
-    projects: projects.map((p) => ({ ...p, ...totals(usage.filter((row) => row.projectId === p.id)) })),
+    projects: projects.map((p) => ({ ...p, leadId: bots.find((b) => b.kind === "chat" && b.projectId === p.id && !b.archivedAt)?.id ?? null, ...totals(usage.filter((row) => row.projectId === p.id)) })),
     bots: bots.map((b) => (b.kind === "agent" || b.kind === "chat" ? { ...b, ...totals(usage.filter((row) => row.botId === b.id)) } : b)),
     machines: [
       { id: "mc_laptop", name: "MacBook", named: false, system: "macOS", online: true, seenAt: null },

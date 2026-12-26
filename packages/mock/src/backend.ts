@@ -871,7 +871,9 @@ export function createMockBackend(): OpsBackend {
       lastActivityAt: nowIso(),
       createdAt: nowIso(),
     };
-    emit({ type: "project_upsert", project });
+    const lead = newBot({ id: nid("c"), kind: "chat", name: "Lead", title: "Project lead", projectId: project.id, color: project.color, icon: "flag", model: CHAT_MODEL, effort: null, instructions: "" });
+    project.leadId = lead.id;
+    emit({ type: "project_upsert", project }, { type: "bot_upsert", bot: lead });
     record("project", actor, project.id, null, `Created project ${project.name}`);
     return project;
   }

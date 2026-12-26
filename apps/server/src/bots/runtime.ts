@@ -545,6 +545,11 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
       if (goal && goal.status !== "done") ops.setGoal(botId, { ...goal, status: "stopped", reason: "Stopped by you." });
       void halt([botId]);
     },
+    unanswered(botId) {
+      const name = ops.botById(botId)?.name ?? "The one you asked";
+      for (const askerId of queue.dropAsks(botId)) queue.addMail(askerId, "message", `${name} was archived before it answered your request. Ask again if you still need it.`);
+      pump();
+    },
     dismiss(botId) {
       const sub = ops.botById(botId);
       if (sub?.kind !== "subchat" || sub.archivedAt) return;

@@ -87,6 +87,8 @@ export function newBot(base: Pick<Bot, "id" | "kind" | "name" | "title" | "proje
   };
 }
 
+export const LEAD_TITLE = "Project lead";
+
 /** Reads and writes that both the owner's commands and the bots' own work go through. */
 export function createOps(store: Store) {
   const snap = () => store.snapshot();
@@ -94,6 +96,12 @@ export function createOps(store: Store) {
 
   const botById = (id: string | null | undefined) => (id ? snap().bots.find((b) => b.id === id) : undefined);
   const projectById = (id: string | null | undefined) => (id ? snap().projects.find((p) => p.id === id) : undefined);
+  /** The chat that runs a project. */
+  function leadOf(projectId: string | null | undefined): Bot | undefined {
+    const lead = botById(projectById(projectId)?.leadId);
+    return lead?.archivedAt ? undefined : lead;
+  }
+  const isLead = (bot: Bot) => projectById(bot.projectId)?.leadId === bot.id;
   const directorName = () => botById(DIRECTOR_ID)?.name ?? "Director";
   const liveSubchats = (chatId: string) =>
     snap().bots.filter((b) => b.kind === "subchat" && !b.archivedAt && b.parentId === chatId);
@@ -188,6 +196,7 @@ export function createOps(store: Store) {
       id: claimId("p", input.id, snap().projects),
       name: input.name.trim() || "New project",
       color: colorAt(snap().projects.length * 3),
+      leadId: null,
       brief: input.brief?.trim() ?? "",
       repo,
       localFolder: null,
@@ -207,7 +216,38 @@ export function createOps(store: Store) {
     };
     emit({ type: "project_upsert", project });
     record("project", actor, project.id, null, `Created project ${project.name}`);
-    return project;
+    makeLead(project.id);
+    return projectById(project.id)!;
+  }
+
+  /** Puts a new chat in charge of a project. */
+  function makeLead(projectId: string, like: Partial<Bot> = {}): Bot {
+    const project = projectById(projectId)!;
+    const base = newBot({
+      id: nid("c"),
+      kind: "chat",
+      name: "Lead",
+      title: LEAD_TITLE,
+      projectId,
+      color: project.color,
+      icon: "flag",
+      model: newestClaude(snap().claudeModels, "opus"),
+      effort: null,
+      instructions: "",
+    });
+    const lead = { ...base, ...like };
+    emit({ type: "bot_upsert", bot: lead }, { type: "project_upsert", project: { ...project, leadId: lead.id } });
+    return lead;
+  }
+
+  /** The project's lead. One from before projects had leads gets its oldest open chat. */
+  function ensureLead(projectId: string): Bot {
+    const lead = leadOf(projectId);
+    if (lead) return lead;
+    const [oldest] = snap().bots.filter((bot) => bot.kind === "chat" && !bot.projectAgent && !bot.archivedAt && bot.projectId === projectId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    if (!oldest) return makeLead(projectId);
+    emit({ type: "project_upsert", project: { ...projectById(projectId)!, leadId: oldest.id } });
+    return oldest;
   }
 
   /** Makes the chat. The caller hands it its first message. */
@@ -255,16 +295,11 @@ export function createOps(store: Store) {
     return agent;
   }
 
-  /** The agents a bot can ask, by what to call them: those of its own project, the permanent ones, and for a permanent agent those of every project. */
-  function agentsFor(from: Bot): { agent: Bot; label: string }[] {
-    return snap().bots.flatMap((agent) => {
-      if (agent.archivedAt || agent.id === from.id) return [];
-      if (agent.kind === "agent") return { agent, label: agent.name };
-      if (!agent.projectAgent) return [];
-      if (agent.projectId === from.projectId) return { agent, label: agent.name };
-      const project = projectById(agent.projectId);
-      return from.kind === "agent" && project && project.status !== "archived" ? { agent, label: `${agent.name} (${project.name})` } : [];
-    });
+  /** Who a bot can ask by name: the lead and the agents of its own project first, then the permanent agents. */
+  function agentsFor(from: Bot): Bot[] {
+    const others = snap().bots.filter((bot) => !bot.archivedAt && bot.id !== from.id);
+    const own = from.projectId ? others.filter((bot) => bot.projectId === from.projectId && (bot.projectAgent || isLead(bot))) : [];
+    return [...own, ...others.filter((bot) => bot.kind === "agent")];
   }
 
   /** When a schedule in plain words next comes round. Throws, in words for the owner, when it can't be read. */
@@ -293,6 +328,10 @@ export function createOps(store: Store) {
   return {
     makeProject,
     makeChat,
+    makeLead,
+    ensureLead,
+    leadOf,
+    isLead,
     makeAgent,
     agentsFor,
     nextRunOf,

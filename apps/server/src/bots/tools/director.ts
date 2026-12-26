@@ -2,13 +2,15 @@ import { priorities, workStatusSchema, type Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import type { Archive } from "../../archive";
 import { nid, nowIso, short, type Ops } from "../../ops";
+import { restartLead } from "../../leads";
 import type { Runtime } from "../../types";
 import { defineTool, ToolError, type BotTool } from "./tool";
 
 const MAX_READ = 24_000;
+const DAY = 24 * 60 * 60 * 1000;
 
-/** The Director's hands. It has no computer: it works by starting, reading and instructing chats and agents. */
-export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver">): BotTool[] {
+/** The Director's hands. It has no computer: it works through the leads of projects and through permanent agents, and can read everything. */
+export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver" | "stop" | "unanswered">): BotTool[] {
   const { snap, emit } = ops;
   const log = (subject: string, action: "unblocked" | "retried" | "nudged" | "escalated" | "skipped" | "checked", reason: string) =>
     emit({ type: "director_log", entry: { id: nid("dl"), at: nowIso(), subject, action, reason } });
@@ -26,7 +28,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
   const line = (bot: Bot) => {
     const pending = snap().cards.filter((card) => card.status === "pending" && card.botId === bot.id).length;
     const doing = bot.paused ? "paused" : `${bot.state}${bot.currentAction ? `, ${bot.currentAction}` : ""}`;
-    return `${bot.projectAgent ? "agent" : bot.kind} ${bot.id} "${bot.name}"${bot.projectAgent ? ` (${bot.title})` : ""}: ${doing}${pending ? `, ${pending} waiting on the owner` : ""}, last active ${bot.lastActivityAt}`;
+    return `${ops.isLead(bot) ? "lead" : bot.projectAgent ? "agent" : bot.kind} ${bot.id} "${bot.name}"${bot.projectAgent ? ` (${bot.title})` : ""}: ${doing}${pending ? `, ${pending} waiting on the owner` : ""}, last active ${bot.lastActivityAt}`;
   };
 
   return [
@@ -73,7 +75,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
     }),
     defineTool({
       name: "message",
-      description: "Tell a chat or an agent what to do next. It reads this as an instruction given for the owner. Never for a sub-chat.",
+      description: "Tell a project's lead, a permanent agent or a chat in no project what to do next. It reads this as an instruction given for the owner. In a project the lead passes on what is for the others.",
       input: {
         id: z.string().max(100),
         text: z.string().min(1).max(8000),
@@ -84,6 +86,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
       run(director, { id, text, kind, reason }) {
         const bot = findBot(id);
         if (bot.kind === "subchat") throw new ToolError("Sub-chats answer only to their chat. Message the chat instead.");
+        if (bot.projectId && !ops.isLead(bot)) throw new ToolError(`In a project only the lead answers to you. Message ${ops.ensureLead(bot.projectId).id} instead.`);
         const hold = ops.holdReason(bot);
         if (hold) throw new ToolError(`It cannot run now. ${hold}`);
         ops.post({ id: nid("m"), kind: "text", threadId: bot.id, author: "director", botId: director.id, text, createdAt: nowIso(), streaming: false });
@@ -94,17 +97,39 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
     }),
     defineTool({
       name: "start_chat",
-      description: "Start a fresh chat on a piece of work, in a project or in none. Use it for open work nothing is on, or when a chat is stuck beyond saving.",
-      input: { project_id: z.string().max(100).nullable(), first_message: z.string().min(1).max(8000), reason: z.string().min(1).max(300) },
-      view: ({ project_id }) => ({ name: "thread", summary: `Started a chat${project_id ? ` in ${ops.projectById(project_id)?.name ?? "a project"}` : ""}` }),
-      run(director, { project_id, first_message, reason }) {
-        const project = project_id ? findProject(project_id) : null;
-        if (project && (project.paused || project.status === "archived")) throw new ToolError("That project is paused or archived. Only the owner can change that.");
-        const chat = ops.makeChat({ projectId: project?.id ?? null, firstMessage: first_message, goal: ops.snap().workspace.checkWork }, director.name);
+      description: "Start a chat in no project, for a one-off task. Work in a project goes to its lead instead.",
+      input: { first_message: z.string().min(1).max(8000), reason: z.string().min(1).max(300) },
+      view: () => ({ name: "thread", summary: "Started a chat" }),
+      run(director, { first_message, reason }) {
+        const chat = ops.makeChat({ projectId: null, firstMessage: first_message, goal: ops.snap().workspace.checkWork }, director.name);
         ops.post({ id: nid("m"), kind: "text", threadId: chat.id, author: "director", botId: director.id, text: first_message, createdAt: nowIso(), streaming: false });
-        log(project?.name ?? chat.name, "nudged", reason);
+        log(chat.name, "nudged", reason);
         runtime.deliver(chat.id, first_message);
         return `Started chat ${chat.id}.`;
+      },
+    }),
+    defineTool({
+      name: "restart_lead",
+      description:
+        "Replace a project's lead with one that starts over, when it is stuck beyond what a message can fix, such as repeating itself. Its conversation and its running sub-chats are archived. The project's notes, files, board and agents stay. Once a day per project at most.",
+      input: {
+        project_id: z.string().max(100),
+        first_message: z.string().min(1).max(8000).describe("Where the work stands and what to do next. It remembers nothing of the old conversation"),
+        reason: z.string().min(1).max(300),
+      },
+      view: ({ project_id }) => ({ name: "thread", summary: `Started the lead of ${ops.projectById(project_id)?.name ?? "a project"} over` }),
+      run(director, { project_id, first_message, reason }) {
+        const project = findProject(project_id);
+        const lead = ops.leadOf(project.id);
+        if (!lead) throw new ToolError("That project has no lead, because it is archived.");
+        const hold = ops.holdReason(lead);
+        if (hold) throw new ToolError(`It cannot run now. ${hold}`);
+        if (lead.state === "waiting" || ops.awaitsOwner(lead.id)) throw new ToolError("It is waiting on the owner, not stuck. Leave it.");
+        const subject = `${project.name}, lead`;
+        if (snap().directorLog.some((entry) => entry.subject === subject && entry.action === "retried" && Date.now() - Date.parse(entry.at) < DAY)) throw new ToolError("You already started this lead over in the last day. Leave it to the owner.");
+        const fresh = restartLead(ops, runtime, lead, first_message, director.name);
+        log(subject, "retried", reason);
+        return `Started over. The lead is ${fresh.id} now.`;
       },
     }),
     defineTool({

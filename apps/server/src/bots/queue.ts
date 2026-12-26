@@ -48,6 +48,7 @@ export function openQueue(db: Database) {
   const addRelay = db.prepare("INSERT INTO bot_relays (from_id, to_id) VALUES (?, ?)");
   const takeRelays = db.prepare("UPDATE bot_relays SET taken = 1 WHERE to_id = ?");
   const answered = db.prepare("DELETE FROM bot_relays WHERE to_id = ? AND taken = 1 RETURNING from_id");
+  const dropAsks = db.prepare("DELETE FROM bot_relays WHERE to_id = ? RETURNING from_id");
   const openRelay = db.prepare("SELECT to_id FROM bot_relays WHERE from_id = ? LIMIT 1");
   const dropRelays = db.prepare("DELETE FROM bot_relays WHERE from_id = ?");
 
@@ -88,6 +89,8 @@ export function openQueue(db: Database) {
     addRelay: (fromId: string, toId: string) => void addRelay.run(fromId, toId),
     /** Who asked for what the bot has just finished. Clears them. */
     askersOf: (botId: string) => [...new Set((answered.all(botId) as { from_id: string }[]).map((row) => row.from_id))],
+    /** Everyone who asked it for something, answered or not. Clears them. */
+    dropAsks: (botId: string) => [...new Set((dropAsks.all(botId) as { from_id: string }[]).map((row) => row.from_id))],
     /** Who the bot is waiting to hear back from, if anyone. */
     asked: (botId: string) => (openRelay.get(botId) as { to_id: string } | undefined)?.to_id,
   };

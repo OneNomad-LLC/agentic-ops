@@ -17,9 +17,11 @@ import type { Bot, BotState, Project, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import {
   activeAgents,
+  byPlace,
   byRecent,
   chatRollup,
   directorOf,
+  isLead,
   pendingFor,
   projectName,
   projectRollup,
@@ -173,9 +175,9 @@ function Row({
   );
 }
 
-/** A pinned project's agents, then its chats, newest first. */
+/** A pinned project's lead, its agents, then its chats, newest first. */
 const chatsIn = (snap: Snapshot, projectId: string) =>
-  snap.bots.filter((b) => b.kind === "chat" && b.projectId === projectId && !b.archivedAt).sort((a, b) => Number(b.projectAgent ?? false) - Number(a.projectAgent ?? false) || byRecent(a, b));
+  snap.bots.filter((b) => b.kind === "chat" && b.projectId === projectId && !b.archivedAt).sort(byPlace(snap));
 
 /** Whether a pinned project shows its chats under it: by hand if the owner chose, otherwise while it is the one open. */
 function projectIsOpen(snap: Snapshot, view: View, chosen: boolean | undefined, projectId: string): boolean {
@@ -253,7 +255,7 @@ function ChatRow({ snap, chat, nested = false }: { snap: Snapshot; chat: Bot; ne
         onClick={() => setView({ kind: "chat", chatId: chat.id })}
         open={open}
         onToggle={expandable ? () => toggleCollapsed(chat.id) : undefined}
-        menu={() => chatMenu(chat)}
+        menu={() => chatMenu(chat, { lead: isLead(snap, chat) })}
       />
       {open &&
         rollup.live.map((sub) => (

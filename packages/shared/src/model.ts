@@ -69,7 +69,7 @@ export const botSchema = z.object({
   model: z.string(),
   /** How hard the model thinks. Null leaves it to the model. */
   effort: z.enum(effortLevels).nullish(),
-  /** Agents, project agents and the Director: standing instructions. */
+  /** Agents, project agents, leads and the Director: standing instructions. */
   instructions: z.string(),
   pinned: z.boolean(),
   paused: z.boolean(),
@@ -115,6 +115,8 @@ export const projectSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
+  /** The chat that runs the project. It is the only one in it that the Director, other projects and permanent agents speak to. */
+  leadId: z.string().nullish(),
   brief: z.string(),
   /** A git remote or a path, when the project is code. */
   repo: z.string().nullable(),
@@ -469,7 +471,7 @@ export const limitGuards = ["off", "auto", "80", "90"] as const;
 export type LimitGuard = (typeof limitGuards)[number];
 
 export const DEFAULT_PING_MESSAGE =
-  "Look over the chats and agents that have stopped. Choose the few most worth moving and clear whatever is holding them up.";
+  "Look over the projects and agents that have stopped. Choose the few most worth moving and clear whatever is holding them up.";
 
 export const directorModelSchema = z.object({
   model: z.string(),

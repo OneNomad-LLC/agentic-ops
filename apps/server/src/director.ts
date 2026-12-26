@@ -70,7 +70,7 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
     const last = lastSaid(bot.id);
     const state = bot.state === "blocked" ? `blocked, ${bot.currentAction ?? "no reason given"}` : "idle";
     const said = last?.kind === "text" ? ` It last said: "${short(last.text.replace(/\s+/g, " "), 400)}"` : "";
-    return `- ${bot.kind} ${bot.id} "${bot.name}" (${state}).${said}`;
+    return `- ${ops.isLead(bot) ? "lead" : bot.projectAgent ? "agent" : bot.kind} ${bot.id} "${bot.name}" (${state}).${said}`;
   }
 
   function examine(subject: Subject): Finding | null {
@@ -94,15 +94,17 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
     if (busy) return { entry: entry("skipped", "Work is running and nothing is needed.") };
 
     const stalled = bots.filter(isStalled);
-    const movable = stalled.filter((bot) => nudges(bot.id) < MAX_NUDGES);
+    // In a project only the lead can be moved, and it moves the others.
+    const lead = own ? undefined : ops.leadOf(subject.id);
+    const movable = (lead && stalled.length > 0 ? [lead] : stalled).filter((bot) => nudges(bot.id) < MAX_NUDGES);
     if (stalled.length > 0 && movable.length === 0) {
       return { entry: entry("escalated", `Pushed ${MAX_NUDGES} times without getting it moving. It needs you.`) };
     }
     const items = open.map((item) => `- ${item.id} [${item.status}] ${item.title}`).join("\n");
-    const place = own ? "" : `\nProject ${subject.id} "${subject.name}", priority ${subject.priority}`;
+    const place = own ? "" : `\nProject ${subject.id} "${subject.name}", priority ${subject.priority}, lead ${lead?.id}`;
     return {
       entry: entry("checked", `${open.length} open ${open.length === 1 ? "item" : "items"}, nothing running.`),
-      brief: [place.trim(), ...movable.map(describe), items && `Open work:\n${items}`].filter(Boolean).join("\n"),
+      brief: [place.trim(), ...[...new Set([...movable, ...(lead ? stalled : [])])].map(describe), items && `Open work:\n${items}`].filter(Boolean).join("\n"),
     };
   }
 

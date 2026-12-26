@@ -4,6 +4,7 @@ import { cn } from "../../lib/cn";
 import { PALETTE } from "../../lib/states";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
+import { isLead } from "../../lib/bots";
 import { useUi } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { Modal } from "../common/Modal";
@@ -106,7 +107,7 @@ export function BotEditor() {
   const snap = useSnapshot();
   const botId = useUi((s) => s.editBotId);
   const setEditBotId = useUi((s) => s.setEditBotId);
-  const bot = snap?.bots.find((b) => b.id === botId && (b.kind === "agent" || b.kind === "director" || b.projectAgent));
+  const bot = snap?.bots.find((b) => b.id === botId && (b.kind === "agent" || b.kind === "director" || b.projectAgent || isLead(snap, b)));
   const title = bot ? `Edit ${bot.name}` : "Edit";
   return (
     <Modal open={Boolean(bot)} onOpenChange={(open) => !open && setEditBotId(null)} title={title}>

@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   Eye,
+  Flag,
   FolderGit2,
   Hand,
   KanbanSquare,
@@ -80,20 +81,21 @@ interface Place {
   here?: boolean;
 }
 
-export function chatMenu(chat: Bot, { here }: Place = {}): Menu {
+export function chatMenu(chat: Bot, { here, lead = false }: Place & { lead?: boolean } = {}): Menu {
   const { view } = ui();
   const live = !chat.archivedAt;
   return [
     [!here && open(conversationOf(chat)), live && computer(chat)],
     [
       live && pin(chat.pinned, () => backend.updateBot(chat.id, { pinned: !chat.pinned })),
-      live && (chat.projectAgent ? edit(chat) : rename(chat.name, (name) => backend.updateBot(chat.id, { name }))),
+      live && (chat.projectAgent || lead ? edit(chat) : rename(chat.name, (name) => backend.updateBot(chat.id, { name }))),
       live && pause(chat.paused, () => backend.updateBot(chat.id, { paused: !chat.paused })),
       stop(chat),
     ],
     [
+      live && chat.projectId !== null && !chat.projectAgent && !lead && { label: "Make lead", icon: Flag, run: () => backend.updateProject(chat.projectId!, { leadId: chat.id }) },
       Boolean(chat.projectAgent) && template(chat),
-      archive(chat),
+      !lead && archive(chat),
       !live &&
         remove(
           chat.name,

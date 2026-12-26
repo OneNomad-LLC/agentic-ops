@@ -6,8 +6,9 @@ import {
 } from "@agentic-ops/shared";
 import { createFreezer } from "./freeze";
 import { DIRECTOR_ID } from "./initial";
+import { archiveBot } from "./leads";
 import type { Machines } from "./machines";
-import { newGoal, nid, nowIso, type Ops } from "./ops";
+import { LEAD_TITLE, newGoal, nid, nowIso, type Ops } from "./ops";
 import type { Computers } from "./sandbox/computers";
 import type { Cards } from "./cards";
 import type { Director } from "./director";
@@ -98,6 +99,13 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     updateProject(projectId, patch) {
       const project = projectById(projectId);
       if (!project) return;
+      if (patch.leadId !== undefined && patch.leadId !== project.leadId) {
+        const lead = botById(patch.leadId);
+        if (lead?.kind !== "chat" || lead.projectId !== projectId || lead.archivedAt) return;
+        const former = botById(project.leadId);
+        if (former?.title === LEAD_TITLE) emit({ type: "bot_upsert", bot: { ...former, title: "Former lead" } });
+        record("project", "You", projectId, lead.id, `Made ${lead.name} the lead of ${project.name}`);
+      }
       emit({ type: "project_upsert", project: { ...project, ...patch } });
       const changed = <K extends keyof typeof patch>(key: K) => patch[key] !== undefined && patch[key] !== project[key];
       const bots = () =>
@@ -112,8 +120,9 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       if (changed("status")) {
         const verb = patch.status === "archived" ? "Archived" : patch.status === "parked" ? "Parked" : "Reopened";
         record("project", "You", projectId, null, `${verb} ${project.name}`);
-        if (patch.status === "archived") freeze(bots(), "Archived");
-        else if (project.status === "archived") thaw(bots());
+        if (patch.status === "archived") return freeze(bots(), "Archived");
+        ops.ensureLead(projectId);
+        if (project.status === "archived") thaw(bots());
       }
     },
 
@@ -177,21 +186,9 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
         record(kind, "You", bot.projectId, botId, `Reopened ${bot.name}`);
         return;
       }
-      const members = family(bot);
-      for (const member of members) {
-        runtime.stop(member.id);
-        settleThread(member.id);
-        const current = botById(member.id);
-        if (current) emit({ type: "bot_upsert", bot: { ...current, state: "idle", currentAction: null, archivedAt: nowIso() } });
-      }
-      const ids = new Set(members.map((m) => m.id));
-      for (const card of snap().cards) {
-        if (card.kind === "info" || card.status !== "pending") continue;
-        if (ids.has(card.botId) || ids.has(card.raisedById ?? "")) {
-          emit({ type: "card_upsert", card: { ...card, status: "expired" } });
-        }
-      }
-      record(kind, "You", bot.projectId, botId, `Archived ${bot.name}`);
+      // An open project always has a lead. The owner can hand that over to another chat first.
+      if (ops.isLead(bot) && projectById(bot.projectId)?.status !== "archived") return;
+      archiveBot(ops, runtime, bot, "You");
     },
 
     removeBot(botId) {

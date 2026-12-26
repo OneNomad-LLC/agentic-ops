@@ -15,6 +15,7 @@ after(() => server.close());
 const isDirector = (request: Request) => request.system.includes("the one bot over all");
 const isAgent = (request: Request) => request.system.includes("a permanent agent working for the owner");
 const bot = (id: string) => server.snap().bots.find((b) => b.id === id)!;
+const leadOf = (projectId: string) => server.snap().projects.find((project) => project.id === projectId)!.leadId!;
 const pending = () => server.snap().cards.filter((card) => card.status === "pending");
 
 test("the Director sets up a project and its first chat from one message", async () => {
@@ -57,7 +58,8 @@ test("an agent the owner asks for a project sets one up, and says who began it",
 test("a ping hands the Director what is stopped, and it gets it moving", async () => {
   const projectId = server.engine.createProject({ name: "Stalled", brief: "" }).id;
   answer = () => ({ text: "I will stop here." });
-  const chat = server.engine.startChat({ projectId, firstMessage: "Write the copy" }).id;
+  const chat = leadOf(projectId);
+  server.engine.sendMessage(chat, "Write the copy");
   server.engine.addWorkItem({ projectId, assigneeId: null, title: "Write the copy" });
   await server.until("the chat to stop", () => bot(chat).state === "idle" && server.said(chat).length === 2);
   let woken = "";
@@ -120,20 +122,23 @@ test("a proposed agent exists only once approved, and a rejection reaches the Di
   assert.equal(jenny()?.instructions, "Mind the calendar.");
 });
 
-test("an agent hires into a project once the owner approves, and gives the new one work", async () => {
-  const { id: lead } = server.engine.createAgent({ name: "Lead", title: "Project lead", instructions: "" });
+test("a project's lead hires, hands out work, and is the only one spoken to from outside", async () => {
+  const { id: outsider } = server.engine.createAgent({ name: "Lead of leads", title: "Planner", instructions: "" });
   const projectId = server.engine.createProject({ name: "PDFs", brief: "Tag pages." }).id;
-  const hire = { name: "Scorer", title: "Accessibility scorer", instructions: "Judge pages. Build nothing.", reason: "You asked for one." };
+  const lead = leadOf(projectId);
+  const hire = { name: "Scorer", title: "Accessibility scorer", instructions: "Judge pages. Build nothing.", reason: "The plan needs one." };
   let system = "";
+  const tools: Record<string, string[]> = {};
   answer = (request) => {
     if (request.system.includes("You are Scorer")) return (system = request.system), { text: "Scored 40 of 40." };
-    if (request.last === "Hire a scorer") return { tool: "propose_agent", input: { ...hire, project: "pdfs" } };
-    if (request.last === "Hire one for nothing") return { tool: "propose_agent", input: hire };
-    if (request.last === "Give it work") return { tool: "ask_agent", input: { agent: "Scorer", request: "Score the pages." } };
+    const who = request.system.includes("the lead of the owner's project PDFs") ? "lead" : isAgent(request) ? "outsider" : "chat";
+    tools[who] = request.tools.map((name) => name.split("__").at(-1)!);
+    if (request.last === "Hire a scorer") return { tool: "propose_agent", input: hire };
+    if (request.last.endsWith("Score the pages")) return { tool: "ask_agent", input: { agent: "Scorer", request: "Score the pages." } };
+    if (request.last === "Ask the project") return { tool: "ask_project", input: { project: "pdfs", request: "Score the pages" } };
+    if (request.last === "Ask the scorer") return { tool: "ask_agent", input: { agent: "Scorer", request: "Score the pages." } };
     return { text: request.last };
   };
-  server.engine.sendMessage(lead, "Hire one for nothing");
-  await server.until("the refusal", () => server.said(lead).at(-1)?.includes("Say which project it is for"));
   server.engine.sendMessage(lead, "Hire a scorer");
   await server.until("the card", () => pending().length === 1 && bot(lead).state === "waiting");
   assert.equal(pending()[0]?.title, "Create the agent Scorer in PDFs");
@@ -141,37 +146,103 @@ test("an agent hires into a project once the owner approves, and gives the new o
   assert.equal(scorer(), undefined);
   server.engine.sendMessage(lead, "Hire a scorer");
   await server.until("the second refusal", () => server.said(lead).at(-1)?.includes("already been asked for that agent"));
-  assert.equal(pending().length, 1);
   server.engine.decideCard(pending()[0]!.id, "approved");
   await server.until("the lead to hear", () => server.said(lead).at(-1)?.includes("now exists in PDFs"));
   const { kind, projectAgent, projectId: home, instructions } = scorer()!;
   assert.deepEqual({ kind, projectAgent, home, instructions }, { kind: "chat", projectAgent: true, home: projectId, instructions: hire.instructions });
-  assert.equal(server.snap().activity.find((entry) => entry.text === "Created the agent Scorer in PDFs")?.actor, "Lead");
 
-  server.engine.sendMessage(lead, "Give it work");
-  await server.until("the first request", () => pending().length === 1);
-  assert.equal(pending()[0]?.title, "Let Lead ask PDFs");
-  server.engine.decideCard(pending()[0]!.id, "approved");
+  // Inside the project nobody needs approval.
+  server.engine.sendMessage(lead, "Score the pages");
   await server.until("the answer", () => server.said(lead).at(-1)?.includes("Scored 40 of 40."));
-  assert.match(system, /Judge pages\. Build nothing\./);
-  assert.match(system, /# The project: PDFs/);
-
-  // A chat of the same project needs no approval, and one of another project does not see it.
-  const chat = server.engine.startChat({ projectId, firstMessage: "Give it work" }).id;
-  await server.until("the chat's answer", () => server.said(chat).at(-1)?.includes("Scored 40 of 40."));
   assert.equal(pending().length, 0);
-  const other = server.engine.startChat({ projectId: server.engine.createProject({ name: "Elsewhere", brief: "" }).id, firstMessage: "Give it work" }).id;
-  await server.until("the refusal", () => server.said(other).at(-1)?.includes("There is no agent called Scorer"));
+  assert.match(system, /Judge pages\. Build nothing\./);
+  assert.match(system, /- Lead: the project's lead/);
+
+  // From outside, a project's agent is not to be had. The project is, by its lead.
+  server.engine.sendMessage(outsider, "Ask the scorer");
+  await server.until("the refusal", () => server.said(outsider).at(-1)?.includes("reached through the project's lead"));
+  server.engine.sendMessage(outsider, "Ask the project");
+  await server.until("the first request", () => pending().length === 1);
+  assert.equal(pending()[0]?.title, "Let Lead of leads ask PDFs");
+  const before = server.said(lead).length;
+  server.engine.decideCard(pending()[0]!.id, "approved");
+  await server.until("the lead to be asked", () => server.said(lead).length > before && server.said(outsider).at(-1)?.startsWith("Answer from Lead"));
+
+  const chat = server.engine.startChat({ projectId, firstMessage: "Hello" }).id;
+  await server.until("the chat", () => server.said(chat).at(-1) === "Hello" && bot(chat).state === "idle");
+  assert.ok(!tools.outsider!.includes("propose_agent"));
+  assert.ok(!tools.chat!.includes("ask_project"), "only the lead speaks for the project");
+  assert.ok(tools.lead!.includes("ask_project"));
 });
 
-test("a chat hires into its own project, whatever it says", async () => {
-  const projectId = server.engine.createProject({ name: "Own", brief: "" }).id;
-  answer = (request) => (request.last === "Hire" ? { tool: "propose_agent", input: { name: "Tester", title: "Test engineer", project: "PDFs", instructions: "Test.", reason: "You asked." } } : { text: request.last });
-  const chat = server.engine.startChat({ projectId, firstMessage: "Hire" }).id;
-  await server.until("the card", () => pending().length === 1 && bot(chat).state === "waiting");
+test("two projects ask each other through their leads, approved once for both ways", async () => {
+  const [one, two] = ["Work", "Testing"].map((name) => leadOf(server.engine.createProject({ name, brief: "" }).id)) as [string, string];
+  answer = (request) => {
+    if (request.last === "Ask testing") return { tool: "ask_project", input: { project: "Testing", request: "The scores?" } };
+    if (request.last === "Ask work") return { tool: "ask_project", input: { project: "Work", request: "The files?" } };
+    if (request.last.includes("The scores?")) return { text: "Seven of ten." };
+    if (request.last.includes("The files?")) return { text: "All there." };
+    return { text: request.last };
+  };
+  server.engine.sendMessage(one, "Ask testing");
+  await server.until("the card", () => pending().length === 1);
+  assert.equal(pending()[0]?.title, "Let Work ask Testing");
   server.engine.decideCard(pending()[0]!.id, "approved");
-  await server.until("Tester", () => server.snap().bots.find((entry) => entry.name === "Tester")?.projectId === projectId);
-  await server.until("the chat to hear", () => server.said(chat).at(-1)?.includes("now exists in Own"));
+  await server.until("the scores", () => server.said(one).at(-1)?.includes("Seven of ten."));
+  server.engine.sendMessage(two, "Ask work");
+  await server.until("the files", () => server.said(two).at(-1)?.includes("All there."));
+  assert.equal(pending().length, 0);
+});
+
+test("the Director speaks to leads only, and can start one over once", async () => {
+  const projectId = server.engine.createProject({ name: "Stuck", brief: "" }).id;
+  const old = leadOf(projectId);
+  const chat = server.engine.startChat({ projectId, firstMessage: "Hello" }).id;
+  const other = leadOf(server.engine.createProject({ name: "Waiting on it", brief: "" }).id);
+  let heard = "";
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  answer = async (request) => {
+    if (!isDirector(request)) {
+      if (request.last === "Ask stuck") return { tool: "ask_project", input: { project: "Stuck", request: "Are you there?" } };
+      if (request.last.includes("Are you there?")) await held;
+      if (request.last.includes("You take over from the lead before you")) heard = request.last;
+      return { text: request.last };
+    }
+    if (request.last === "Tell the chat") return { tool: "message", input: { id: chat, text: "Go on.", kind: "nudged", reason: "x" } };
+    if (request.last === "Start it over") return { tool: "restart_lead", input: { project_id: projectId, first_message: "Finish the page.", reason: "It repeats itself." } };
+    return { text: request.last };
+  };
+  server.engine.setBotArchived(old, true);
+  assert.equal(bot(old).archivedAt, null, "an open project keeps its lead");
+  server.engine.sendMessage(DIRECTOR, "Tell the chat");
+  await server.until("the refusal", () => server.said(DIRECTOR).at(-1)?.includes(`Message ${old} instead`));
+  server.engine.sendMessage(other, "Ask stuck");
+  await server.until("the card", () => pending().length === 1);
+  server.engine.decideCard(pending()[0]!.id, "approved");
+  await server.until("the old lead to hang", () => bot(old).state === "working" || bot(old).state === "thinking");
+  server.engine.sendMessage(DIRECTOR, "Start it over");
+  await server.until("a new lead", () => leadOf(projectId) !== old);
+  release();
+  await server.until("the new lead to start", () => heard.includes("Finish the page."));
+  assert.ok(bot(old).archivedAt);
+  await server.until("the one who waited to hear", () => server.said(other).at(-1)?.includes("was archived before it answered"));
+  server.engine.sendMessage(DIRECTOR, "Start it over");
+  await server.until("the second refusal", () => server.said(DIRECTOR).at(-1)?.includes("in the last day"));
+  server.engine.updateProject(projectId, { leadId: chat });
+  assert.equal(leadOf(projectId), chat);
+  server.engine.updateProject(projectId, { leadId: other });
+  assert.equal(leadOf(projectId), chat, "a lead comes from the project itself");
+});
+
+test("a project from before there were leads gets its oldest open chat", () => {
+  const projectId = server.engine.createProject({ name: "Old", brief: "" }).id;
+  const first = server.engine.startChat({ projectId, firstMessage: "First" }).id;
+  server.engine.startChat({ projectId, firstMessage: "Second" });
+  const project = server.snap().projects.find((entry) => entry.id === projectId)!;
+  server.ops.emit({ type: "bot_removed", botIds: [project.leadId!] }, { type: "project_upsert", project: { ...project, leadId: undefined } });
+  assert.equal(server.ops.ensureLead(projectId).id, first);
+  assert.equal(leadOf(projectId), first);
 });
 
 test("an agent's routine runs when it is due", async () => {

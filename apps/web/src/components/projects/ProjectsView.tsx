@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import type { Bot, Project, ProjectPatch, Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
-import { byRecent, chatRollup, chatsIn, projectRollup } from "../../lib/bots";
+import { agentsIn, byRecent, chatRollup, chatsIn, isLead, projectRollup } from "../../lib/bots";
 import { chatMenu, projectLoses, projectMenu } from "../../lib/menus";
 import { tint } from "../../lib/states";
 import { fmtRel } from "../../lib/time";
@@ -21,7 +21,7 @@ import { BotTile } from "../common/BotTile";
 import { DeleteButton } from "../common/DeleteButton";
 import { MoreMenu, RightClick } from "../common/Menu";
 import { StateDot } from "../common/StateBadge";
-import { btnCls, btnPrimaryCls, Empty, inputCls, PageHeader, Panel, SectionTitle } from "../common/ui";
+import { btnCls, btnPrimaryCls, Empty, inputCls, LeadBadge, PageHeader, Panel, SectionTitle } from "../common/ui";
 import { FolderSection } from "./FolderSection";
 import { AccessPanel, BudgetPanel, FilesPanel, NotesPanel, RoutineList, SecretsPanel, WorkPanel } from "../panels";
 
@@ -166,13 +166,17 @@ function ProjectGrid({ snap }: { snap: Snapshot }) {
 function ChatRow({ snap, chat, readOnly }: { snap: Snapshot; chat: Bot; readOnly: boolean }) {
   const setView = useUi((s) => s.setView);
   const rollup = chatRollup(snap, chat);
+  const lead = isLead(snap, chat);
   return (
-    <RightClick menu={() => chatMenu(chat)}>
+    <RightClick menu={() => chatMenu(chat, { lead })}>
       <div className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0 data-[state=open]:bg-hover">
         <button onClick={() => setView({ kind: "chat", chatId: chat.id })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <BotTile bot={chat} size={30} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{chat.name}</span>
+            <span className="flex items-center gap-2 text-[13px] font-medium">
+              <span className="truncate">{chat.name}</span>
+              {lead && chat.name !== "Lead" && <LeadBadge />}
+            </span>
             <span className="block truncate text-[11.5px] text-ink-faint">
               {rollup.line} · {fmtRel(chat.lastActivityAt)}
             </span>
@@ -233,8 +237,8 @@ function InlineField({
 function ChatsTab({ snap, project, readOnly }: { snap: Snapshot; project: Project; readOnly: boolean }) {
   const [showArchived, setShowArchived] = useState(false);
   const chats = chatsIn(snap, project.id, true);
-  const agents = chats.filter((c) => c.projectAgent && !c.archivedAt);
-  const open = chats.filter((c) => !c.projectAgent && !c.archivedAt);
+  const agents = agentsIn(snap, project.id);
+  const open = chats.filter((c) => !agents.includes(c) && !c.archivedAt);
   const archived = chats.filter((c) => c.archivedAt);
   const save = (patch: ProjectPatch) => backend.updateProject(project.id, patch);
 

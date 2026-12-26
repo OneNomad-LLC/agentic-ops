@@ -60,7 +60,7 @@ export interface DecideCardOptions {
 export type ProjectPatch = Partial<
   Pick<
     Project,
-    "name" | "color" | "brief" | "repo" | "status" | "paused" | "pinned" | "priority" | "budgetMonthlyUsd" | "planShareLimitPct"
+    "name" | "color" | "leadId" | "brief" | "repo" | "status" | "paused" | "pinned" | "priority" | "budgetMonthlyUsd" | "planShareLimitPct"
   >
 >;
 
@@ -107,6 +107,7 @@ export interface OpsBackend {
   decideCard(cardId: string, decision: "approved" | "rejected", options?: DecideCardOptions): void;
   removeRule(ruleId: string): void;
 
+  /** A new project comes with its lead. */
   createProject(input: CreateProjectInput): Created;
   updateProject(projectId: string, patch: ProjectPatch): void;
   /** Takes a project back to its folder on the server, or takes one linked folder from an agent. The folder is left as it is. */
@@ -124,6 +125,7 @@ export interface OpsBackend {
   createAgent(input: CreateAgentInput): Created;
   /** Chats, agents and the Director. */
   updateBot(botId: string, patch: BotPatch): void;
+  /** Not the lead of an open project. */
   setBotArchived(botId: string, archived: boolean): void;
   /** Deletes an archived chat or agent for good, with its conversation, memory and files. */
   removeBot(botId: string): void;
