@@ -160,3 +160,6 @@ export interface OpsBackend {
   updateDirectorSettings(patch: Partial<DirectorSettings>): void;
   resetDirectorChat(): void;
 }
+
+/** What the owner types to confirm a master reset. */
+export const RESET_WORD = "RESET";

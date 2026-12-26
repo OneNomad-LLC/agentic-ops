@@ -1,3 +1,5 @@
+// First, because it empties the folder that the others open.
+import { wasReset } from "./wipe";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { serve } from "@hono/node-server";
@@ -20,6 +22,7 @@ import { addPages } from "./pages";
 import { startResetMail } from "./password-reset";
 import { createComputers } from "./sandbox/computers";
 import { createDockerDriver } from "@agentic-ops/sandbox";
+import { createResetRoutes } from "./reset";
 import { addScreenRoutes, isScreenUpgrade, upgradeScreen } from "./screens";
 import { createSetupRoutes } from "./setup";
 import { attachSocket } from "./socket";
@@ -33,6 +36,7 @@ const store = openStore(db, emptySnapshot);
 const ops = createOps(store);
 const machines = createMachines(ops);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir, machines.driverFor);
+if (wasReset) await computers.eraseAll().catch((error) => console.error("The reset could not delete the old sandboxes:", error));
 const vault = openVault(db, config.dataDir);
 const { engine, runtime, accounts, providers, usage, backups, archive, shown, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
 startResetMail(ops, accounts);
@@ -68,6 +72,20 @@ const updates = createUpdates(ops);
 app.route("/api/updates", updates.routes);
 app.route("/api/shown", shown.routes);
 void updates.check();
+app.route(
+  "/api/reset",
+  createResetRoutes({
+    updating: () => updates.status().state === "installing",
+    backupFolder: () => vault.get("backup")?.folder ?? null,
+    async letGo() {
+      engine.updateWorkspace({ stopped: true });
+      for (const { id, localMachine } of ops.snap().projects) if (localMachine) machines.unlink(id);
+      for (const { id } of ops.snap().agentFolders) machines.unlink(id);
+      await accounts.removeAll();
+    },
+    restart: () => void shutdown(() => computers.eraseAll()),
+  }),
+);
 app.route("/api/voice", createVoiceRoutes());
 addScreenRoutes(app, computers);
 addFileRoutes(app, ops, computers);
@@ -90,15 +108,18 @@ server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
 });
 
 let stopping = false;
-async function shutdown() {
+async function shutdown(last?: () => Promise<void>) {
   if (stopping) return;
   stopping = true;
+  // A reset is not told to stop by the system, so nothing else would end a wait that hangs.
+  if (last) setTimeout(() => process.exit(1), 60_000).unref();
   updates.close();
   claudeModels.close();
   claude.close();
   codex.close();
   machineSocket.close();
   await closeWork();
+  await last?.().catch((error) => console.error("Not everything could be cleared:", error));
   for (const client of wss.clients) client.terminate();
   server.close();
   store.close();

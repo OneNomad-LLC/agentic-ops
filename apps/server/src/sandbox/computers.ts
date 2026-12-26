@@ -59,6 +59,8 @@ export interface Computers {
   onReleased(listener: (botId: string) => void): void;
   /** Deletes the sandbox of a project or an agent, and its folder on this server. */
   erase(id: string): Promise<void>;
+  /** Deletes every sandbox of this install on this server. The folders stay. */
+  eraseAll(): Promise<void>;
 }
 
 function collect() {
@@ -290,6 +292,9 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
       });
     },
     onReleased: (listener) => void releaseListeners.add(listener),
+    async eraseAll() {
+      for (const { name } of await driver.list(`ops-${install}-`)) await driver.remove(name);
+    },
     async erase(id) {
       if (!SAFE_ID.test(id)) throw new SandboxError("That is not the id of a project or an agent.");
       const { name, workspace } = specOf(id);

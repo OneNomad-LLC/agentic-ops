@@ -14,7 +14,7 @@ export type ChatTab = (typeof CHAT_TABS)[number];
 export const DIRECTOR_TABS = ["chat", "logs", "settings"] as const;
 export type DirectorTab = (typeof DIRECTOR_TABS)[number];
 
-export const SETTINGS_TABS = ["about", "agents", "connections", "computers", "notifications", "usage", "security", "backups", "updates", "activity", "appearance"] as const;
+export const SETTINGS_TABS = ["about", "agents", "connections", "computers", "notifications", "usage", "security", "backups", "updates", "activity", "appearance", "reset"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export type View =

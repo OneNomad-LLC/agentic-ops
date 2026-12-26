@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Bot as BotIcon, Gauge, History, Laptop, type LucideIcon, Moon, Palette, Plug, Plus, Search, Shield, Sun, Trash2, X, UserRound, Bell, CircleArrowUp, DatabaseBackup } from "lucide-react";
+import { ArrowUpRight, Bot as BotIcon, Gauge, History, Laptop, type LucideIcon, Moon, Palette, Plug, Plus, RotateCcw, Search, Shield, Sun, Trash2, X, UserRound, Bell, CircleArrowUp, DatabaseBackup } from "lucide-react";
 import { accountsInUse, ACTIVITY, activityKinds, CONNECTION_KINDS, connectionKinds, workStatuses, type ActivityEntry, type Bot, type Message, type Snapshot, type WorkItem, type WorkStatus } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { CONNECTION_ICONS } from "../../lib/icons";
@@ -20,6 +20,7 @@ import { btnCls, btnPrimaryCls, Chip, Empty, inputCls, PageHeader, Panel, Sectio
 import { CardFrame } from "../chat/CardFrame";
 import { RoutineList } from "../panels";
 import { AboutView } from "./AboutView";
+import { ResetView } from "./ResetView";
 import { BackupsView } from "./BackupsView";
 import { ConnectionsView } from "./ConnectionsView";
 import { MachinesView } from "./MachinesView";
@@ -506,6 +507,7 @@ const SETTINGS_LABEL: Record<SettingsTab, { label: string; icon: LucideIcon }> =
   usage: { label: "Usage", icon: Gauge },
   activity: { label: "Activity", icon: History },
   appearance: { label: "Appearance", icon: Palette },
+  reset: { label: "Reset", icon: RotateCcw },
 };
 
 function AppearanceView() {
@@ -582,6 +584,7 @@ export function SettingsModal() {
             {tab === "usage" && <UsageView />}
             {tab === "activity" && <ActivityView />}
             {tab === "appearance" && <AppearanceView />}
+            {tab === "reset" && <ResetView />}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

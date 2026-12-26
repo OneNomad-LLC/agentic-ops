@@ -1,12 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dataDir } from "./data-dir";
 
 const env = process.env;
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const dataDir = resolve(env.DATA_DIR || join(repoRoot, "data"));
-mkdirSync(dataDir, { recursive: true });
 
 function storedSecret(): string {
   const file = join(dataDir, "auth-secret");

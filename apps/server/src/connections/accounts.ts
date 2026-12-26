@@ -29,6 +29,8 @@ export interface Accounts {
   /** Asks for a new sign-in where one was made when bots needed less. */
   checkRights(): Promise<void>;
   remove(id: string): void;
+  /** Resolves once every service was told, or did not answer. */
+  removeAll(): Promise<void>;
   /** What this bot may use now. */
   usableBy(bot: Bot): Connection[];
   /** What the owner has connected but not given to this bot's project or agent. */
@@ -87,12 +89,23 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
   const usableBy = (bot: Bot) => snap().connections.filter((connection) => allows(connection, bot));
 
   /** Google, GitHub and Slack end every login of an account at once, so there it waits until the last one goes. */
-  function endLogin({ kind, account }: Connection, fields: Fields | null) {
+  async function endLogin({ kind, account }: Connection, fields: Fields | null) {
     const app = (login: string | undefined) => (login ? (JSON.parse(login) as { client: { client_id: string } }).client.client_id : null);
     if (!fields?.login) return;
     const shared = LOGINS[kind]?.client && snap().connections.some((other) => other.login && other.account === account && app(vault.get(other.id)?.login) === app(fields.login));
     if (shared) return;
-    void logins.revoke(kind, fields);
+    await logins.revoke(kind, fields);
+  }
+
+  /** Resolves once the service was told. */
+  async function remove(id: string) {
+    const connection = snap().connections.find((entry) => entry.id === id);
+    const fields = vault.get(id);
+    vault.remove(id);
+    if (!connection) return;
+    emit({ type: "connection_removed", id });
+    ops.record("safety", "You", null, null, `Removed ${connection.label} (${connection.account})`);
+    await endLogin(connection, fields);
   }
 
   /** Saves an account that works, new or in place of one that is there. */
@@ -116,12 +129,12 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
     const old = before ? vault.get(before.id) : null;
     vault.put(connection.id, fields);
     emit({ type: "connection_upsert", connection });
-    if (before) endLogin(before, old);
+    if (before) void endLogin(before, old);
     for (const twin of twins) {
       const fields = vault.get(twin.id);
       vault.remove(twin.id);
       emit({ type: "connection_removed", id: twin.id });
-      endLogin(twin, fields);
+      void endLogin(twin, fields);
     }
     ops.record("safety", "You", null, null, `${before ? "Signed in again to" : "Connected"} ${connection.label} (${account})`);
     return connection;
@@ -172,14 +185,9 @@ export function createAccounts(ops: Ops, vault: Vault): Accounts {
         if (now?.page === page) emit({ type: "connection_upsert", connection: { ...now, status: "needs_sign_in" } });
       }
     },
-    remove(id) {
-      const connection = snap().connections.find((entry) => entry.id === id);
-      const fields = vault.get(id);
-      vault.remove(id);
-      if (!connection) return;
-      emit({ type: "connection_removed", id });
-      endLogin(connection, fields);
-      ops.record("safety", "You", null, null, `Removed ${connection.label} (${connection.account})`);
+    remove: (id) => void remove(id),
+    async removeAll() {
+      await Promise.allSettled(snap().connections.map(({ id }) => remove(id)));
     },
     usableBy,
     askableBy: (bot) => (bot.kind === "director" || bot.kind === "subchat" || holderOf(bot) === null ? [] : snap().connections.filter((entry) => entry.enabled && entry.status === "connected" && entry.kind !== "browser" && !allows(entry, bot))),

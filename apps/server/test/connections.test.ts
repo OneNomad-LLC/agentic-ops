@@ -670,8 +670,9 @@ test("GitHub makes the owner an app of their own, and they stay signed in with i
   assert.deepEqual(all.map(({ id, status, grantedTo }) => ({ id, status, grantedTo })), [{ id: kept, status: "connected", grantedTo: [projectId, asker.id] }]);
   assert.match(all[0]!.page!, /ops-2/);
   assert.equal(server.vault.get("cn_twin"), null);
-  server.accounts.remove(saved().id);
-  await server.until("GitHub to be told", () => seen.ended === good);
+  await server.accounts.removeAll();
+  assert.equal(seen.ended, good, "GitHub was told by then");
+  assert.equal(server.snap().connections.length, 0);
   SERVICES.github!.base = before;
 });
 
