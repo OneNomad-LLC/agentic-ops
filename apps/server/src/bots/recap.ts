@@ -1,5 +1,6 @@
 import type { Bot, Message } from "@agentic-ops/shared";
 import type { Archive } from "../archive";
+import { inWords } from "../attachments";
 import { ends, short, type Ops } from "../ops";
 
 export type History = Pick<Archive, "read">;
@@ -43,7 +44,7 @@ export function pastOf(ops: Ops, history: History, bot: Bot): { whole: string } 
   const messages = history.read(bot.id, MESSAGES);
   const last = messages.findLastIndex((message) => message.kind === "text" && message.author === "bot" && message.botId === bot.id);
   const lines = messages.slice(0, last + 1).flatMap((message) => {
-    if (message.kind === "text" && message.text) return [`${sayer(ops, message, bot.id)}: ${ends(message.text, EACH)}`];
+    if (message.kind === "text" && inWords(message)) return [`${sayer(ops, message, bot.id)}: ${ends(inWords(message), EACH)}`];
     if (message.kind === "tool") return [`(${message.call.summary}${message.call.status === "error" ? `, which failed: ${short(message.call.output ?? "", 300)}` : ""})`];
     return [];
   });

@@ -1,5 +1,5 @@
 import { ArrowLeft, Eye, Hand, Pin, PinOff } from "lucide-react";
-import type { Bot, Snapshot } from "@agentic-ops/shared";
+import { fmtBytes, type Bot, type Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { activeAgents, agentsIn, chatRollup, isLead, subchatsOf } from "../../lib/bots";
 import { chatMenu, fileMenu, subchatMenu } from "../../lib/menus";
@@ -13,7 +13,7 @@ import { FileName } from "../common/FileName";
 import { MoreMenu, RightClick } from "../common/Menu";
 import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
-import { btnCls, Empty, fmtBytes, LeadBadge, Panel, SectionTitle } from "../common/ui";
+import { btnCls, Empty, LeadBadge, Panel, SectionTitle } from "../common/ui";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { GoalStrip } from "./GoalStrip";

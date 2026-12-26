@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Bot, Goal } from "@agentic-ops/shared";
+import { SandboxError } from "@agentic-ops/sandbox";
 import type { Database } from "better-sqlite3";
 import { DIRECTOR_ID } from "../initial";
 import { newBot, newGoal, nowIso, short, type Ops } from "../ops";
@@ -54,7 +55,7 @@ interface Outcome {
 }
 
 /** Runs every bot's turns in Claude Code, one at a time per bot and within the owner's caps. */
-export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, history: History, extraTools: (bot: Bot) => BotTool[]): Promise<Runtime> {
+export async function createClaudeRuntime(ops: Ops, db: Database, computers: Computers, providers: Providers, usage: Usage, history: History, extraTools: (bot: Bot) => BotTool[], bringFiles: (bot: Bot, signal: AbortSignal) => Promise<void>): Promise<Runtime> {
   const queue = openQueue(db);
   const running = new Map<string, Running>();
   /** Questions asked outside any conversation. */
@@ -292,6 +293,13 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   }
 
   async function turn(bot: Bot, { ref, effort, access }: Choice, prompt: string, signal: AbortSignal): Promise<TurnEnd> {
+    try {
+      if (bot.kind !== "director") await bringFiles(bot, signal);
+    } catch (error) {
+      if (signal.aborted) return { kind: "stopped" };
+      if (!(error instanceof SandboxError)) throw error;
+      return { kind: "failed", message: `The attached files could not be brought to its computer. ${error.message}` };
+    }
     const since = new Date();
     const pass = toolServer.admit(bot.id, signal);
     const log = transcribe(ops, bot.id, toolsFor(bot));

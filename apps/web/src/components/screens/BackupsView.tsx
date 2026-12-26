@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BackupStatus } from "@agentic-ops/shared";
+import { fmtBytes, type BackupStatus } from "@agentic-ops/shared";
 import { ErrorText, Field, Form } from "../../auth/fields";
 import { useAction } from "../../auth/useAction";
 import { send } from "../../lib/server";
 import { fmtRel } from "../../lib/time";
 import { BACKEND_MODE } from "../../state/backend";
-import { btnCls, btnPrimaryCls, Chip, fmtBytes, Panel, SectionTitle } from "../common/ui";
+import { btnCls, btnPrimaryCls, Chip, Panel, SectionTitle } from "../common/ui";
 
 const KEY = ["backups"];
 const PATH = "/api/backups";

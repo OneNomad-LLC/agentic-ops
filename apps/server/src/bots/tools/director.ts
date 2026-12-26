@@ -1,16 +1,22 @@
 import { priorities, workStatusSchema, type Bot } from "@agentic-ops/shared";
 import { z } from "zod";
+import { createReadStream } from "node:fs";
+import { open } from "node:fs/promises";
 import type { Archive } from "../../archive";
+import { inWords, type Attachments } from "../../attachments";
 import { nid, nowIso, short, type Ops } from "../../ops";
 import { restartLead } from "../../leads";
 import type { Runtime } from "../../types";
+import type { Computers } from "../../sandbox/computers";
+import { filesInput } from "./across";
+import { pagesInput, readAny, READING } from "./reader";
 import { defineTool, ToolError, type BotTool } from "./tool";
 
 const MAX_READ = 24_000;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The Director's hands. It has no computer: it works through the leads of projects and through permanent agents, and can read everything. */
-export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver" | "stop" | "unanswered">): BotTool[] {
+export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime: Pick<Runtime, "deliver" | "stop" | "unanswered">, attachments: Pick<Attachments, "find" | "pass">, computers: Pick<Computers, "runIn">): BotTool[] {
   const { snap, emit } = ops;
   const log = (subject: string, action: "unblocked" | "retried" | "nudged" | "escalated" | "skipped" | "checked", reason: string) =>
     emit({ type: "director_log", entry: { id: nid("dl"), at: nowIso(), subject, action, reason } });
@@ -25,6 +31,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
     if (!project) throw new ToolError("There is no project with that id. Use overview for the ids.");
     return project;
   }
+  const attachedName = (id: string) => snap().threads.flatMap((message) => (message.kind === "text" ? (message.files ?? []) : [])).find((file) => file.id === id)?.name ?? "a file";
   const line = (bot: Bot) => {
     const pending = snap().cards.filter((card) => card.status === "pending" && card.botId === bot.id).length;
     const doing = bot.paused ? "paused" : `${bot.state}${bot.currentAction ? `, ${bot.currentAction}` : ""}`;
@@ -65,7 +72,7 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
       run(_director, { id, messages }) {
         const bot = findBot(id);
         const said = archive.read(bot.id, messages).map((message) => {
-          if (message.kind === "text") return `${message.author === "user" ? "Owner" : message.author === "director" ? "Director" : bot.name}: ${message.text}`;
+          if (message.kind === "text") return `${message.author === "user" ? "Owner" : message.author === "director" ? "Director" : bot.name}: ${inWords(message)}`;
           if (message.kind === "tool") return `(${message.call.summary}: ${message.call.status}${message.call.status === "error" ? `, ${short(message.call.output ?? "", 300)}` : ""})`;
           if (message.kind === "file") return `(showed the owner ${message.path})`;
           return message.kind === "event" ? `(${message.text})` : "(an approval card)";
@@ -74,37 +81,72 @@ export function directorTools(ops: Ops, archive: Pick<Archive, "read">, runtime:
       },
     }),
     defineTool({
+      name: "read_attachment",
+      readOnly: true,
+      description: `Read a file the owner attached in this conversation. Lines come back numbered. ${READING} What cannot be read here, such as a video or an archive, can be passed on with files to someone who has a computer.`,
+      input: {
+        file: z.string().max(500).describe("Its id"),
+        offset: z.number().int().min(1).optional().describe("First line to read"),
+        limit: z.number().int().min(1).max(5000).optional(),
+        pages: pagesInput,
+      },
+      view: ({ file }) => ({ name: "read_file", summary: `Read ${attachedName(file)}` }),
+      async run(director, { file: wanted, ...part }, signal) {
+        const { file, name } = attachments.find(director, wanted);
+        // It has no computer, so the one that chats in no project share opens what has to be converted, and keeps nothing.
+        const run = (argv: string[]) => {
+          const [bash = "", flag = "", script = "", as = "", kind = "", , ...rest] = argv;
+          const held = `file=$(mktemp); trap 'rm -f "$file"' EXIT; cat > "$file"; kind=$1; shift; set -- "$kind" "$file" "$@"\n(${script}\n)`;
+          return computers.runIn({ projectId: null, botId: null }, [bash, flag, held, as, kind, ...rest], { input: createReadStream(file), signal });
+        };
+        const start = async (bytes: number) => {
+          const handle = await open(file);
+          try {
+            const { buffer, bytesRead } = await handle.read(Buffer.alloc(bytes), 0, bytes, 0);
+            return buffer.subarray(0, bytesRead);
+          } finally {
+            await handle.close();
+          }
+        };
+        return readAny({ path: name, run, start }, part);
+      },
+    }),
+    defineTool({
       name: "message",
       description: "Tell a project's lead, a permanent agent or a chat in no project what to do next. It reads this as an instruction given for the owner. In a project the lead passes on what is for the others.",
       input: {
         id: z.string().max(100),
         text: z.string().min(1).max(8000),
+        files: filesInput,
         kind: z.enum(["unblocked", "retried", "nudged"]).default("nudged").describe("What this does, for the log"),
         reason: z.string().min(1).max(300).describe("Why, in one sentence for the owner's log"),
       },
       view: ({ id, text }) => ({ name: "message", summary: `Told ${ops.botById(id)?.name ?? "a chat"} what to do next`, input: text }),
-      run(director, { id, text, kind, reason }) {
+      run(director, { id, text, files, kind, reason }) {
         const bot = findBot(id);
         if (bot.kind === "subchat") throw new ToolError("Sub-chats answer only to their chat. Message the chat instead.");
         if (bot.projectId && !ops.isLead(bot)) throw new ToolError(`In a project only the lead answers to you. Message ${ops.ensureLead(bot.projectId).id} instead.`);
         const hold = ops.holdReason(bot);
         if (hold) throw new ToolError(`It cannot run now. ${hold}`);
-        ops.post({ id: nid("m"), kind: "text", threadId: bot.id, author: "director", botId: director.id, text, createdAt: nowIso(), streaming: false });
+        const said = { text, files: attachments.pass(director, files)(bot) };
+        ops.post({ id: nid("m"), kind: "text", threadId: bot.id, author: "director", botId: director.id, ...said, createdAt: nowIso(), streaming: false });
         log(bot.name, kind, reason);
-        runtime.deliver(bot.id, `From the Director, for the owner:\n${text}`);
+        runtime.deliver(bot.id, `From the Director, for the owner:\n${inWords(said)}`);
         return "Sent.";
       },
     }),
     defineTool({
       name: "start_chat",
       description: "Start a chat in no project, for a one-off task. Work in a project goes to its lead instead.",
-      input: { first_message: z.string().min(1).max(8000), reason: z.string().min(1).max(300) },
+      input: { first_message: z.string().min(1).max(8000), files: filesInput, reason: z.string().min(1).max(300) },
       view: () => ({ name: "thread", summary: "Started a chat" }),
-      run(director, { first_message, reason }) {
+      run(director, { first_message, files, reason }) {
+        const pass = attachments.pass(director, files);
         const chat = ops.makeChat({ projectId: null, firstMessage: first_message, goal: ops.snap().workspace.checkWork }, director.name);
-        ops.post({ id: nid("m"), kind: "text", threadId: chat.id, author: "director", botId: director.id, text: first_message, createdAt: nowIso(), streaming: false });
+        const said = { text: first_message, files: pass(chat) };
+        ops.post({ id: nid("m"), kind: "text", threadId: chat.id, author: "director", botId: director.id, ...said, createdAt: nowIso(), streaming: false });
         log(chat.name, "nudged", reason);
-        runtime.deliver(chat.id, first_message);
+        runtime.deliver(chat.id, inWords(said));
         return `Started chat ${chat.id}.`;
       },
     }),

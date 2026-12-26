@@ -6,17 +6,13 @@ import { short } from "../../ops";
 import type { CommandResult, Computers } from "../../sandbox/computers";
 import type { Instructions } from "../instructions";
 import type { Snapshots } from "../snapshots";
+import { MAX_FILE, MAX_TEXT, pagesInput, readAny, READING } from "./reader";
 import { replaceText } from "./replace";
 import { defineTool, ToolError, type BotTool, type ToolContent } from "./tool";
 
-const MAX_TEXT = 48_000;
-const MAX_LINE = 2000;
-const MAX_FILE = 5 * 1024 * 1024;
 const MAX_PAGE = 16_000;
-const DEFAULT_LINES = 2000;
 /** Where output that is too long to show is kept, on the bot's own computer. Not in /workspace, so it stays out of the owner's files. */
 const OUTPUT_FOLDER = "/tmp/tool-output";
-const IMAGES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
 const text = (value: string): ToolContent => ({ type: "text", text: value });
 export const oneLine = (value: string, max = 110) => short(value.replace(/\s+/g, " ").trim(), max);
@@ -55,10 +51,14 @@ export function computerTools(computers: Computers, instructions: Instructions, 
     return rules ? `${result}\n\n${rules}` : result;
   }
 
-  async function readBytes(bot: Bot, path: string, signal: AbortSignal): Promise<Buffer> {
-    const full = inWorkspace(path);
-    const { code, stdout, stderr } = await computers.run(bot.id, ["head", "-c", String(MAX_FILE + 1), "--", full], { signal });
+  async function head(bot: Bot, full: string, bytes: number, signal: AbortSignal): Promise<Buffer> {
+    const { code, stdout, stderr } = await computers.run(bot.id, ["head", "-c", String(bytes), "--", full], { signal });
     if (code !== 0) throw new ToolError(stderr.trim() || `Could not read ${full}.`);
+    return stdout;
+  }
+
+  async function readBytes(bot: Bot, path: string, signal: AbortSignal): Promise<Buffer> {
+    const stdout = await head(bot, inWorkspace(path), MAX_FILE + 1, signal);
     if (stdout.length > MAX_FILE) throw new ToolError("That file is over 5 MB. Use bash to read part of it.");
     return stdout;
   }
@@ -100,35 +100,20 @@ export function computerTools(computers: Computers, instructions: Instructions, 
     }),
     defineTool({
       name: "read_file",
-      description: "Read a file on your computer. Lines come back numbered. Images come back as images. Read several files at once by making the calls together.",
+      description: `Read a file on your computer. Lines come back numbered. ${READING} Read several files at once by making the calls together.`,
       readOnly: true,
       input: {
         path: pathInput,
         offset: z.number().int().min(1).optional().describe("First line to read"),
         limit: z.number().int().min(1).max(5000).optional(),
+        pages: pagesInput,
       },
       view: ({ path }) => ({ name: "read_file", summary: `Read ${path}` }),
-      async run(bot, { path, offset = 1, limit = DEFAULT_LINES }, signal) {
-        const bytes = await readBytes(bot, path, signal);
-        const mimeType = IMAGES[posix.extname(path).toLowerCase()];
-        if (mimeType) return [{ type: "image", data: bytes.toString("base64"), mimeType }];
-        if (bytes.subarray(0, 8000).includes(0)) throw new ToolError("That is not a text file.");
-        const lines = bytes.toString().replaceAll("\r\n", "\n").split("\n");
-        if (lines.at(-1) === "") lines.pop();
-        if (lines.length === 0) return "(empty file)";
-        if (offset > lines.length) throw new ToolError(`The file has ${lines.length} lines.`);
-        const part: string[] = [];
-        let size = 0;
-        for (const [i, line] of lines.slice(offset - 1, offset - 1 + limit).entries()) {
-          const shown = line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)} [line cut, ${line.length} characters in all]` : line;
-          const numbered = `${offset + i}: ${shown}`;
-          if (size + numbered.length > MAX_TEXT) break;
-          size += numbered.length + 1;
-          part.push(numbered);
-        }
-        const end = offset - 1 + part.length;
-        const more = end < lines.length ? `\n[lines ${offset} to ${end} of ${lines.length}. Read on with offset ${end + 1}.]` : "";
-        return withRules(bot, part.join("\n") + more, inWorkspace(path), signal);
+      async run(bot, { path, offset, limit, pages }, signal) {
+        const full = inWorkspace(path);
+        const source = { path: full, run: (argv: string[]) => computers.run(bot.id, argv, { signal }), start: (bytes: number) => head(bot, full, bytes, signal) };
+        const read = await readAny(source, { offset, limit, pages });
+        return typeof read === "string" ? withRules(bot, read, full, signal) : read;
       },
     }),
     defineTool({

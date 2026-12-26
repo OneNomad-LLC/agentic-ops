@@ -1,8 +1,8 @@
 import { Download } from "lucide-react";
-import type { Bot, Message } from "@agentic-ops/shared";
+import { fmtBytes, type Bot, type Message } from "@agentic-ops/shared";
 import { nameOf, shownFile, viewUrl, type OpenFile } from "../../lib/files";
 import { useUi } from "../../state/ui";
-import { btnCls, fmtBytes } from "../common/ui";
+import { btnCls } from "../common/ui";
 import { cn } from "../../lib/cn";
 import { TextBody } from "./FileBody";
 import { FileIcon } from "./FileIcon";

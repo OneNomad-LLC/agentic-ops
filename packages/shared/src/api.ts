@@ -8,6 +8,13 @@ export interface CreateProjectInput {
   repo?: string | null;
 }
 
+/** A file on the server that is not part of a message yet. */
+export interface Upload {
+  id: string;
+  name: string;
+  sizeBytes: number;
+}
+
 export interface StartChatInput {
   id?: string;
   /** Null starts a chat in no project. */
@@ -17,6 +24,7 @@ export interface StartChatInput {
   effort?: EffortLevel | null;
   /** Keeps going until a check finds the work done. */
   goal?: boolean;
+  files?: Upload[];
 }
 
 export interface CreateAgentInput {
@@ -97,7 +105,7 @@ export interface OpsBackend {
 
   /** botId is a chat, an agent or the Director. Sub-chats are watched, never messaged. */
   /** With goal, the bot keeps going until a check finds that what the text asks for is done. */
-  sendMessage(botId: string, text: string, goal?: boolean): void;
+  sendMessage(botId: string, text: string, goal?: boolean, files?: Upload[]): void;
   /** Takes up a goal again that is waiting or stopped, or drops it. */
   setGoal(botId: string, action: "resume" | "clear"): void;
   stopTurn(botId: string): void;

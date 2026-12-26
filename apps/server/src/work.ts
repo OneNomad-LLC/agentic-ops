@@ -6,6 +6,7 @@ import { acrossTools, agentTool, projectTool, routineTools } from "./bots/tools/
 import { directorTools } from "./bots/tools/director";
 import { historyTools } from "./bots/tools/history";
 import type { BotTool } from "./bots/tools/tool";
+import { createAttachments, type Attachments } from "./attachments";
 import { createArchive, type Archive } from "./archive";
 import { createBackups, type Backups } from "./backups";
 import { createCards } from "./cards";
@@ -34,6 +35,7 @@ export interface Work {
   backups: Backups;
   archive: Archive;
   shown: Shown;
+  attachments: Attachments;
   close(): Promise<void>;
 }
 
@@ -43,15 +45,16 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
   const archive = createArchive(db, ops);
   const accounts = createAccounts(ops, vault);
   const shown = createShown(ops, computers);
+  const attachments = createAttachments(ops, db, computers, archive);
   const connections = { ops, cards, vault, accounts, computers };
   let crossings: Crossings;
   const tools = (bot: Bot): BotTool[] => {
-    if (bot.kind === "director") return [projectTool(ops, runtime, bot), agentTool(ops, cards, bot), ...directorTools(ops, archive, runtime), ...historyTools(ops, archive, bot)];
-    return [...historyTools(ops, archive, bot), ...acrossTools(ops, crossings, bot), ...(bot.kind === "subchat" ? [] : [projectTool(ops, runtime, bot), ...(bot.projectId ? [agentTool(ops, cards, bot)] : [])]), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
+    if (bot.kind === "director") return [projectTool(ops, runtime, attachments, bot), agentTool(ops, cards, bot), ...directorTools(ops, archive, runtime, attachments, computers), ...historyTools(ops, archive, bot)];
+    return [...historyTools(ops, archive, bot), ...acrossTools(ops, crossings, bot), ...(bot.kind === "subchat" ? [] : [projectTool(ops, runtime, attachments, bot), ...(bot.projectId ? [agentTool(ops, cards, bot)] : [])]), ...connectionTools(connections, bot), ...shown.tools(bot), ...(bot.kind === "agent" ? routineTools(ops) : [])];
   };
   const providers = createProviders(ops, vault, machines);
   const usage = createUsage(ops, db, readPlan, () => runtime.recheck());
-  const runtime = await createClaudeRuntime(ops, db, computers, providers, usage, archive, tools);
+  const runtime = await createClaudeRuntime(ops, db, computers, providers, usage, archive, tools, attachments.bring);
   crossings = createCrossings(ops, db, cards, runtime);
   cards.connect(
     {
@@ -66,7 +69,7 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     runtime.deliver,
   );
   const director = createDirector(ops, db, runtime);
-  const engine = createEngine(store, ops, cards, runtime, director, vault, machines, computers);
+  const engine = createEngine(store, ops, cards, runtime, director, vault, machines, computers, attachments);
   for (const project of ops.snap().projects) if (project.status !== "archived") ops.ensureLead(project.id);
   machines.begin(runtime);
   runtime.begin();
@@ -84,8 +87,10 @@ export async function createWork(store: Store, ops: Ops, db: Database, computers
     backups,
     archive,
     shown,
+    attachments,
     async close() {
       shown.close();
+      attachments.close();
       archive.close();
       stopKeeper();
       notices.close();

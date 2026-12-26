@@ -17,10 +17,11 @@ import type {
   Project,
   Snapshot,
   StartChatInput,
+  Upload,
   WorkItem,
   WorkStatus,
 } from "@agentic-ops/shared";
-import { applyEvents, CONNECTION_KINDS, withFirst } from "@agentic-ops/shared";
+import { applyEvents, CONNECTION_KINDS, fileViewOf, withFirst } from "@agentic-ops/shared";
 import { DIRECTOR_ID, PALETTE, seedSnapshot } from "./seed";
 
 let seq = 0;
@@ -161,8 +162,9 @@ export function createMockBackend(): OpsBackend {
     emit({ type: "message_upsert", message });
   }
 
-  function say(threadId: string, author: "user" | "bot" | "director", botId: string | null, text: string) {
-    post({ id: nid("m"), kind: "text", threadId, author, botId, text, createdAt: nowIso(), streaming: false });
+  function say(threadId: string, author: "user" | "bot" | "director", botId: string | null, text: string, uploads: Upload[] = []) {
+    const files = uploads.map((file) => ({ ...file, view: fileViewOf(file.name), path: `uploads/${file.name}` }));
+    post({ id: nid("m"), kind: "text", threadId, author, botId, text, ...(files.length && { files }), createdAt: nowIso(), streaming: false });
   }
 
   function eventMessage(threadId: string, text: string, tone: "muted" | "good" | "warn" = "muted") {
@@ -899,8 +901,8 @@ export function createMockBackend(): OpsBackend {
   }
 
   /** The owner's words in a chat or agent thread: carry, queue or run them. */
-  function deliver(bot: Bot, text: string) {
-    say(bot.id, "user", null, text);
+  function deliver(bot: Bot, text: string, files?: Upload[]) {
+    say(bot.id, "user", null, text, files);
     touch(bot.id);
     const hold = holdReason(bot);
     if (hold) {
@@ -946,7 +948,7 @@ export function createMockBackend(): OpsBackend {
     // The first turn starts on a delay, so the page is up before it streams.
     after(chat.id, 500, () => {
       const current = botById(chat.id);
-      if (current) deliver(current, input.firstMessage);
+      if (current) deliver(current, input.firstMessage, input.files);
     });
     return chat;
   }
@@ -971,11 +973,11 @@ export function createMockBackend(): OpsBackend {
       };
     },
 
-    sendMessage(botId, text, goal) {
+    sendMessage(botId, text, goal, files) {
       const bot = botById(botId);
       if (!bot || bot.kind === "subchat") return;
       if (goal) emit({ type: "bot_upsert", bot: { ...bot, goal: { objective: text, status: "active", reason: null, rounds: 0, stalls: 0, since: nowIso() } } });
-      deliver(bot, text);
+      deliver(bot, text, files);
     },
 
     setGoal(botId, action) {

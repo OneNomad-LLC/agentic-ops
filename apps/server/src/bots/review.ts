@@ -1,4 +1,5 @@
 import type { Bot, Goal } from "@agentic-ops/shared";
+import { inWords } from "../attachments";
 import { ends, short, type Ops } from "../ops";
 import type { History } from "./recap";
 import type { TurnEnd } from "./turn";
@@ -34,9 +35,9 @@ export function evidence(ops: Ops, history: History, bot: Bot, goal: Goal, repor
       const { name, summary, status, input, output } = message.call;
       return [`[${name}] ${summary}${status === "error" ? " (failed)" : ""}${input ? `\nGiven: ${ends(input, 1200)}` : ""}${output ? `\nCame back: ${ends(output, 2500)}` : ""}`];
     }
-    if (message.kind !== "text" || !message.text) return [];
+    if (message.kind !== "text" || !inWords(message)) return [];
     const who = message.author === "user" ? "Owner" : message.author === "director" ? "Director" : message.botId === bot.id ? "Worker" : "The task as given";
-    return [`${who}: ${ends(message.text, 4000)}`];
+    return [`${who}: ${ends(inWords(message), 4000)}`];
   });
   // Their own work was checked already, so what they reported will do.
   for (const sub of bots) {

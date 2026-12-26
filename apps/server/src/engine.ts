@@ -3,7 +3,9 @@ import {
   withFirst,
   type Bot,
   type OpsBackend,
+  type Upload,
 } from "@agentic-ops/shared";
+import { inWords, type Attachments } from "./attachments";
 import { createFreezer } from "./freeze";
 import { DIRECTOR_ID } from "./initial";
 import { archiveBot } from "./leads";
@@ -15,7 +17,10 @@ import type { Director } from "./director";
 import type { Runtime, Store } from "./types";
 import type { Vault } from "./vault";
 
-export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault, machines: Machines, computers: Computers): OpsBackend {
+/** The goal of a message that is only files. */
+const SEE_FILES = "What the attached files ask for.";
+
+export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runtime, director: Director, vault: Vault, machines: Machines, computers: Computers, attachments: Attachments): OpsBackend {
   const { snap, emit, botById, projectById, directorName, family } = ops;
   const { setState, touch, record, post, eventMessage, showCard, ruleScope, settleThread, holdReason } = ops;
 
@@ -27,22 +32,25 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
   }
 
   /** The owner's words in a thread: queue them or run them. */
-  function deliver(bot: Bot, text: string) {
+  function deliver(bot: Bot, text: string, uploads: Upload[] = []) {
+    const files = attachments.take(bot, uploads);
+    const said = { text, ...(files.length && { files }) };
     post({
       id: nid("m"),
       kind: "text",
       threadId: bot.id,
       author: "user",
       botId: null,
-      text,
+      ...said,
       createdAt: nowIso(),
       streaming: false,
     });
+    if (files.length < uploads.length) eventMessage(bot.id, "A file did not arrive. Attach it again.", "warn");
     touch(bot.id);
     const hold = holdReason(bot);
     if (hold) eventMessage(bot.id, hold, "warn");
     // The runtime holds on to it until the bot can run.
-    if (!bot.archivedAt) runtime.deliver(bot.id, text);
+    if (!bot.archivedAt) runtime.deliver(bot.id, inWords(said));
     runtime.retry();
   }
 
@@ -53,11 +61,11 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
       return store.subscribe((events) => listener(events));
     },
 
-    sendMessage(botId, text, goal) {
+    sendMessage(botId, text, goal, files) {
       const bot = botById(botId);
       if (!bot || bot.kind === "subchat") return;
-      if (goal && bot.kind !== "director") ops.setGoal(botId, newGoal(text));
-      deliver(bot, text);
+      if (goal && bot.kind !== "director") ops.setGoal(botId, newGoal(text || SEE_FILES));
+      deliver(bot, text, files);
     },
 
     setGoal(botId, action) {
@@ -156,8 +164,10 @@ export function createEngine(store: Store, ops: Ops, cards: Cards, runtime: Runt
     },
 
     startChat(input) {
-      const chat = ops.makeChat(input, "You");
-      deliver(chat, input.firstMessage);
+      const { firstMessage, files } = input;
+      const chat = ops.makeChat({ ...input, firstMessage: firstMessage || files?.[0]?.name || "" }, "You");
+      if (chat.goal && !firstMessage) ops.setGoal(chat.id, newGoal(SEE_FILES));
+      deliver(chat, firstMessage, files);
       return { id: chat.id };
     },
 

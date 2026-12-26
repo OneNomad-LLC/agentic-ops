@@ -35,6 +35,13 @@ const BINARY = new Set(
   "7z aac ai apk app avi bin blend bz2 class db dmg doc docx dylib eot exe fbx fig glb gz heic iso jar key mkv mpg numbers o obj odp ods odt otf pages parquet pkg ppt pptx psd pyc rar rpm so sqlite tar tgz tif tiff ttf wasm wma woff woff2 xls xlsx xz zip zst".split(" "),
 );
 
+export const MAX_UPLOAD_MB = 200;
+
+export function fmtBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 const extensionOf = (path: string) => /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
 
 export const fileViewOf = (path: string): FileView => TYPES[extensionOf(path)]?.[0] ?? (BINARY.has(extensionOf(path)) ? "none" : "text");

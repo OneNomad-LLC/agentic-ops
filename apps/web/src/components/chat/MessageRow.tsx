@@ -10,6 +10,7 @@ import { RightClick } from "../common/Menu";
 import { BotTile } from "../common/BotTile";
 import { FileMessage } from "../files/FileMessage";
 import { ToolCallRow } from "./ToolCallRow";
+import { MessageFiles } from "./Attachments";
 import { CardFrame } from "./CardFrame";
 import { CheckCircle2, ChevronDown, FileDiff } from "lucide-react";
 import { backend } from "../../state/backend";
@@ -24,13 +25,20 @@ interface MessageRowProps {
   bots: Bot[];
 }
 
-function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text" }>; bot: Bot | undefined }) {
-  if (message.author === "user") {
+function TextMessage({ message, bot, thread }: { message: Extract<Message, { kind: "text" }>; bot: Bot | undefined; thread: Bot | undefined }) {
+  const mine = message.author === "user";
+  const files = message.files?.length ? (
+    <MessageFiles files={message.files} threadId={message.threadId} shelf={thread ? shelfOf(thread) : { projectId: null, botId: null }} end={mine} />
+  ) : null;
+  if (mine) {
     return (
-      <div className="flex justify-end px-5 py-1">
-        <div className="max-w-[70%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-[13.5px] leading-relaxed text-white">
-          {message.text}
-        </div>
+      <div className="flex flex-col items-end gap-1.5 px-5 py-1">
+        {files}
+        {message.text && (
+          <div className="max-w-[70%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-[13.5px] leading-relaxed text-white">
+            {message.text}
+          </div>
+        )}
       </div>
     );
   }
@@ -55,6 +63,7 @@ function TextMessage({ message, bot }: { message: Extract<Message, { kind: "text
         >
           <Markdown shelf={bot && shelfOf(bot)}>{message.text || "\u200B"}</Markdown>
         </div>
+        {files && <div className="mt-1.5">{files}</div>}
       </div>
     </div>
   );
@@ -146,7 +155,7 @@ export function MessageRow(props: MessageRowProps) {
 function Content({ message, bot, cards, bots }: MessageRowProps) {
   switch (message.kind) {
     case "text":
-      return <TextMessage message={message} bot={bot} />;
+      return <TextMessage message={message} bot={bot} thread={bots.find(({ id }) => id === message.threadId)} />;
     case "tool":
       return (
         <div className="px-5 py-0.5">

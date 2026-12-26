@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, AtSign, LoaderCircle, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, AtSign, LoaderCircle, Mic, Square } from "lucide-react";
 import type { Bot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
+import { useAttachments } from "../../hooks/useAttachments";
 import { useDraft } from "../../hooks/useDraft";
-import { uploadTo } from "../../lib/upload";
 import { backend } from "../../state/backend";
 import { useDictation } from "../../voice/dictation";
+import { AttachButton, AttachmentTray } from "./Attachments";
 import { GoalToggle } from "./GoalStrip";
 
 interface ComposerProps {
@@ -17,12 +18,11 @@ interface ComposerProps {
 
 export function Composer({ bot, mentionable = [], disabledReason = null }: ComposerProps) {
   const [text, setText] = useDraft(bot.id);
-  const [attached, setAttached] = useState<File[]>([]);
+  const attachments = useAttachments(bot.id);
+  const { files, problem, setProblem } = attachments;
+  const sending = attachments.progress !== null;
   const [untilDone, setUntilDone] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const dictation = useDictation((heard) => {
     setText((before) => `${before}${before && !/\s$/.test(before) ? " " : ""}${heard}`);
     ref.current?.focus();
@@ -41,23 +41,13 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
 
   const send = async () => {
     const trimmed = text.trim();
-    if (sending || (!trimmed && attached.length === 0)) return;
-    setProblem(null);
-    let paths: string[] = [];
-    if (attached.length) {
-      setSending(true);
-      try {
-        paths = await Promise.all(attached.map((file) => uploadTo(bot.id, file)));
-      } catch (error) {
-        return setProblem((error as Error).message);
-      } finally {
-        setSending(false);
-      }
-    }
-    backend.sendMessage(bot.id, paths.length ? `${trimmed}\n\nAttached: ${paths.join(", ")}`.trim() : trimmed, untilDone);
+    if (sending || (!trimmed && files.length === 0)) return;
+    const uploads = await attachments.upload();
+    if (!uploads) return;
+    backend.sendMessage(bot.id, trimmed, untilDone, uploads);
     setUntilDone(false);
     setText("");
-    setAttached([]);
+    attachments.clear();
     if (ref.current) {
       ref.current.style.height = "auto";
       ref.current.focus();
@@ -71,29 +61,20 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
       {disabledReason && <p className="mb-2 rounded-lg bg-warn-bg px-3 py-1.5 text-[12px] text-warn-ink">{disabledReason}</p>}
       {problem && <p className="mb-2 rounded-lg bg-bad-bg px-3 py-1.5 text-[12px] text-bad-ink">{problem}</p>}
       <div className="rounded-2xl border border-line bg-canvas/50 px-3 py-2 transition-colors focus-within:border-accent/50">
-        {attached.length > 0 && (
-          <div className="mb-1.5 flex flex-wrap gap-1.5">
-            {attached.map((file, i) => (
-              <span key={`${file.name}-${i}`} className="flex items-center gap-1 rounded-full bg-chip px-2 py-0.5 text-[11.5px] text-ink-soft">
-                {file.name}
-                <button title="Remove" onClick={() => setAttached((prev) => prev.filter((f) => f !== file))}>
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <AttachmentTray attachments={attachments} />
         <div className="flex items-end gap-1">
           <textarea
             ref={ref}
             rows={1}
             value={text}
+            readOnly={sending}
+            onPaste={attachments.onPaste}
             onChange={(e) => {
               setText(e.target.value);
               autoResize(e.target);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void send();
               }
@@ -101,23 +82,8 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
             placeholder={busy ? `${bot.name} is busy. Your message will queue.` : `Message ${bot.name}…`}
             className="max-h-40 flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed outline-none placeholder:text-ink-faint"
           />
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              const files = Array.from(e.target.files ?? []);
-              setAttached((prev) => [...prev, ...files]);
-              e.target.value = "";
-            }}
-          />
           {bot.kind !== "director" && <GoalToggle on={untilDone} onToggle={() => setUntilDone(!untilDone)} />}
-          {bot.kind !== "director" && (
-            <button title="Attach files" onClick={() => fileRef.current?.click()} className={iconBtn}>
-              <Paperclip className="h-4 w-4" />
-            </button>
-          )}
+          <AttachButton attachments={attachments} />
           {dictation.supported && (
             <button
               title={dictation.state === "listening" ? "Finish" : dictation.state === "writing" ? "Transcribing" : "Dictate"}
@@ -152,10 +118,10 @@ export function Composer({ bot, mentionable = [], disabledReason = null }: Compo
           <button
             title={busy ? "Queue message" : "Send"}
             onClick={() => void send()}
-            disabled={sending || (!text.trim() && attached.length === 0)}
+            disabled={sending || (!text.trim() && files.length === 0)}
             className={cn(
               "rounded-lg p-1.5 transition-colors",
-              text.trim() || attached.length ? "bg-accent text-white hover:bg-accent-hover" : "text-ink-faint",
+              text.trim() || files.length ? "bg-accent text-white hover:bg-accent-hover" : "text-ink-faint",
             )}
           >
             <ArrowUp className="h-4 w-4" />

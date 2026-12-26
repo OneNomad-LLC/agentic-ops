@@ -1,8 +1,9 @@
+import { fmtBytes } from "@agentic-ops/shared";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, X } from "lucide-react";
 import { nameOf } from "../../lib/files";
 import { useUi } from "../../state/ui";
-import { btnCls, fmtBytes } from "../common/ui";
+import { btnCls } from "../common/ui";
 import { cn } from "../../lib/cn";
 import { FileBody } from "./FileBody";
 import { FileIcon } from "./FileIcon";

@@ -1,5 +1,6 @@
 import type { Bot } from "@agentic-ops/shared";
 import { z } from "zod";
+import { inWords, type Attachments } from "../../attachments";
 import type { Cards } from "../../cards";
 import type { Crossings } from "../../crossings";
 import { nid, nowIso, short, type Ops } from "../../ops";
@@ -7,6 +8,8 @@ import type { Runtime } from "../../types";
 import { defineTool, ToolError, type BotTool } from "./tool";
 
 const request = z.string().min(1).max(8000).describe("What you need, written so that it stands on its own. Share only what the other side has to know");
+
+export const filesInput = z.array(z.string().max(500)).max(50).default([]).describe("Files the owner attached in this conversation to pass on, by id or by path");
 
 /** Asking an agent, and for whoever speaks for itself or for a project, asking another project. */
 export function acrossTools(ops: Ops, crossings: Crossings, bot: Bot): BotTool[] {
@@ -31,7 +34,7 @@ export function acrossTools(ops: Ops, crossings: Crossings, bot: Bot): BotTool[]
 }
 
 /** Anyone the owner talks to can be asked for a project. It starts with no accounts, so it needs no approval. */
-export const projectTool = (ops: Ops, runtime: Pick<Runtime, "deliver">, bot: Bot): BotTool =>
+export const projectTool = (ops: Ops, runtime: Pick<Runtime, "deliver">, attachments: Pick<Attachments, "pass">, bot: Bot): BotTool =>
   defineTool({
     name: "create_project",
     description: `Set up a new project and start its lead on the goal. The lead splits the work and hires agents for it. ${bot.kind === "director" ? "" : "Only when the owner asks for one. "}Write the brief from what they said.`,
@@ -40,14 +43,17 @@ export const projectTool = (ops: Ops, runtime: Pick<Runtime, "deliver">, bot: Bo
       brief: z.string().min(1).max(4000),
       repo: z.string().max(500).optional().describe("A git address, if the owner gave one"),
       first_message: z.string().min(1).max(8000).describe("The goal, as an instruction to the lead. It sees nothing of this conversation"),
+      files: filesInput,
     },
     view: ({ name }) => ({ name: "create_project", summary: `Created the project ${name}` }),
-    run(from, { name, brief, repo, first_message }) {
+    run(from, { name, brief, repo, first_message, files }) {
       if (ops.snap().projects.some((project) => project.status !== "archived" && project.name.trim().toLowerCase() === name.trim().toLowerCase())) throw new ToolError(`There already is a project called ${name}.`);
+      const pass = attachments.pass(from, files);
       const project = ops.makeProject({ name, brief, repo: repo ?? null }, from.name);
       const lead = ops.ensureLead(project.id);
-      ops.post({ id: nid("m"), kind: "text", threadId: lead.id, author: "director", botId: from.id, text: first_message, createdAt: nowIso(), streaming: false });
-      runtime.deliver(lead.id, first_message);
+      const said = { text: first_message, files: pass(lead) };
+      ops.post({ id: nid("m"), kind: "text", threadId: lead.id, author: "director", botId: from.id, ...said, createdAt: nowIso(), streaming: false });
+      runtime.deliver(lead.id, inWords(said));
       ops.showCard({
         id: nid("k"),
         kind: "info",

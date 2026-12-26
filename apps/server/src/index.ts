@@ -38,7 +38,7 @@ const machines = createMachines(ops);
 const computers = createComputers(store, createDockerDriver(config.sandbox), config.dataDir, machines.driverFor);
 if (wasReset) await computers.eraseAll().catch((error) => console.error("The reset could not delete the old sandboxes:", error));
 const vault = openVault(db, config.dataDir);
-const { engine, runtime, accounts, providers, usage, backups, archive, shown, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
+const { engine, runtime, accounts, providers, usage, backups, archive, shown, attachments, close: closeWork } = await createWork(store, ops, db, computers, vault, machines);
 startResetMail(ops, accounts);
 void accounts.checkRights();
 
@@ -71,6 +71,7 @@ app.route("/api/earlier", archive.routes);
 const updates = createUpdates(ops);
 app.route("/api/updates", updates.routes);
 app.route("/api/shown", shown.routes);
+app.route("/api/uploads", attachments.routes);
 void updates.check();
 app.route(
   "/api/reset",

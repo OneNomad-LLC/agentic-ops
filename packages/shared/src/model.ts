@@ -279,6 +279,17 @@ export type ToolCall = z.infer<typeof toolCallSchema>;
 export const fileChangeSchema = z.object({ path: z.string(), how: z.enum(["added", "changed", "deleted"]) });
 export type FileChange = z.infer<typeof fileChangeSchema>;
 
+/** A file that came with a message. The server keeps a copy with the conversation. */
+export const attachedFileSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  sizeBytes: z.number(),
+  view: z.enum(fileViews),
+  /** Where it is in the bot's folder. Null for the Director, who has none. */
+  path: z.string().nullable(),
+});
+export type AttachedFile = z.infer<typeof attachedFileSchema>;
+
 /** threadId is the id of the bot whose conversation it is. */
 export const messageSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -290,6 +301,7 @@ export const messageSchema = z.discriminatedUnion("kind", [
     text: z.string(),
     createdAt: z.string(),
     streaming: z.boolean(),
+    files: z.array(attachedFileSchema).optional(),
     /** What wrote it, by the program that ran it, not by what was chosen. */
     model: z.string().optional(),
   }),

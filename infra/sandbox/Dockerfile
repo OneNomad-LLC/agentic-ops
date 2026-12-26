@@ -11,6 +11,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       bash ca-certificates curl git iptables jq less locales openssh-client procps python3 python3-pip python3-venv python3-websocket build-essential ripgrep socat unzip util-linux \
       dbus-x11 fonts-liberation fonts-noto-cjk fonts-noto-color-emoji fonts-noto-core \
+      ffmpeg poppler-utils libvips-tools 7zip file python3-docx python3-openpyxl \
       chromium scrot xdotool xclip x11-utils xterm \
       xfce4-panel xfce4-session xfce4-settings xfce4-terminal xfdesktop4 xfwm4 thunar mousepad \
       adwaita-icon-theme gnome-themes-extra \

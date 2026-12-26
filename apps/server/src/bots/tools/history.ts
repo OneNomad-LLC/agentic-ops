@@ -1,6 +1,7 @@
 import type { Bot, Message } from "@agentic-ops/shared";
 import { z } from "zod";
 import type { Archive } from "../../archive";
+import { inWords } from "../../attachments";
 import { ends, short, type Ops } from "../../ops";
 import { sayer } from "../recap";
 import { defineTool, ToolError, type BotTool } from "./tool";
@@ -54,7 +55,7 @@ export function historyTools(ops: Ops, archive: Pick<Archive, "read" | "find">, 
         if (at === -1) throw new ToolError("That message is not in that chat.");
         const from = message ? Math.max(0, at - Math.floor(count / 2)) : 0;
         const said = all.slice(from, from + count).flatMap((entry) => {
-          if (entry.kind === "text") return [`${entry.createdAt.slice(0, 16)} ${sayer(ops, entry, reader.id)}: ${ends(entry.text, 4000)}`];
+          if (entry.kind === "text") return [`${entry.createdAt.slice(0, 16)} ${sayer(ops, entry, reader.id)}: ${ends(inWords(entry), 4000)}`];
           if (entry.kind === "tool") return [`(${entry.call.summary}: ${entry.call.status}${entry.id === message ? `\n${entry.call.output ?? ""}` : ""})`];
           return entry.kind === "event" ? [`(${entry.text})`] : [];
         });

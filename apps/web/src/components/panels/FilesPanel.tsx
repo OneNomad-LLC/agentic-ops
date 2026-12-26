@@ -1,8 +1,8 @@
-import type { Snapshot } from "@agentic-ops/shared";
+import { fmtBytes, type Snapshot } from "@agentic-ops/shared";
 import { cn } from "../../lib/cn";
 import { fileMenu } from "../../lib/menus";
 import { fmtRel } from "../../lib/time";
-import { Empty, fmtBytes, Panel, SectionTitle } from "../common/ui";
+import { Empty, Panel, SectionTitle } from "../common/ui";
 import { RightClick } from "../common/Menu";
 import { FileName } from "../common/FileName";
 import { authorName, rowCls, Wrap } from "./shared";

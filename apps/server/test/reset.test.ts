@@ -40,6 +40,12 @@ test("a master reset leaves an empty app that only the one who reset it can clai
   mkdirSync(join(dataDir, "claude"), { recursive: true });
   writeFileSync(join(dataDir, "claude/login"), "x");
 
+  const upload = (cookie: string) => fetch(`${HERE}/api/uploads?name=${encodeURIComponent("../ü plan.bin")}`, { method: "POST", headers: { origin: PUBLIC, cookie }, body: Buffer.alloc(3_000_000, 1) });
+  assert.equal((await upload("")).status, 401);
+  const sent = (await (await upload(session)).json()) as { id: string; name: string; sizeBytes: number };
+  assert.deepEqual([sent.name, sent.sizeBytes], ["ü plan.bin", 3_000_000]);
+  assert.ok(existsSync(join(dataDir, "uploads", sent.id, sent.name)));
+
   assert.equal((await post("/api/reset", { confirm: "RESET" })).status, 401);
   assert.equal((await post("/api/reset", { confirm: "RESET" }, session, "https://evil.example")).status, 403);
   assert.equal((await post("/api/reset", { confirm: "yes" }, session)).status, 422);
