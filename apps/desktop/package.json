@@ -1,7 +1,7 @@
 {
   "name": "@agentic-ops/desktop",
   "productName": "Agentic Ops",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "desktopName": "agentic-ops.desktop",
   "homepage": "https://onenomad.dev",
   "private": true,
