@@ -21,8 +21,16 @@ export function acrossTools(ops: Ops, crossings: Crossings, bot: Bot): BotTool[]
     run: (from, { agent, request: text }) => crossings.askAgent(from, agent, text),
   });
   if (bot.kind === "subchat" || (bot.projectId && !ops.isLead(bot))) return [askAgent];
+  const askDirector = defineTool({
+    name: "ask_director",
+    description: "Send the Director what you need from the owner: a decision, a go-ahead, a preference or a fact only they know. It answers what they have already settled, asks them the rest and sends you the answer.",
+    input: { questions: z.string().min(1).max(8000).describe("Each question so that it stands on its own, with what you recommend, what waits on it and what you do meanwhile") },
+    view: ({ questions }) => ({ name: "message", summary: `Asked ${ops.directorName()}`, input: questions }),
+    run: (lead, { questions }) => crossings.askDirector(lead, questions),
+  });
   return [
     askAgent,
+    ...(bot.projectId ? [askDirector] : []),
     defineTool({
       name: "ask_project",
       description: `Ask ${bot.projectId ? "another" : "one"} of the owner's projects for something. It goes to the project's lead, who speaks for it, gives its agents their work and hires new ones. The owner approves the first request to each project.`,

@@ -194,6 +194,37 @@ test("two projects ask each other through their leads, approved once for both wa
   assert.equal(pending().length, 0);
 });
 
+test("a lead's question reaches the owner through the Director, and the answer goes back", async () => {
+  const lead = leadOf(server.engine.createProject({ name: "Engine", brief: "" }).id);
+  const tools: Record<string, boolean> = {};
+  answer = (request) => {
+    if (!isDirector(request)) {
+      tools[request.system.includes("the lead of the owner's project Engine") ? "lead" : "chat"] = request.tools.some((name) => name.endsWith("ask_director"));
+      if (request.last === "Build it") return { tool: "ask_director", input: { questions: "May I use the log library? I recommend yes." } };
+      return { text: request.last };
+    }
+    if (request.last.startsWith("Questions for the owner")) return { text: `Engine asks: ${request.last}` };
+    if (request.last === "Yes") return { tool: "message", input: { id: lead, text: "The owner says yes.", kind: "unblocked", reason: "Answered." } };
+    return { text: request.last };
+  };
+  server.engine.sendMessage(lead, "Build it");
+  await server.until("the Director to ask", () => server.said(DIRECTOR).at(-1)?.startsWith("Engine asks:") && bot(DIRECTOR).state === "idle");
+  assert.match(server.said(DIRECTOR).at(-1)!, new RegExp(`${lead}[\\s\\S]*From Lead in Engine: May I use the log library\\?`));
+  const asked = server.snap().threads.find((message) => message.threadId === DIRECTOR && message.kind === "text" && message.botId === lead);
+  assert.equal(asked?.kind === "text" && asked.text, "From Lead in Engine: May I use the log library? I recommend yes.");
+  await server.until("the lead to stop", () => bot(lead).state === "idle");
+  server.engine.sendMessage(DIRECTOR, "Yes");
+  await server.until("the lead to hear", () => server.said(lead).at(-1)?.endsWith("The owner says yes.") && bot(lead).state === "idle");
+
+  server.engine.updateBot(DIRECTOR, { paused: true });
+  server.engine.sendMessage(lead, "Build it");
+  await server.until("the refusal", () => server.said(lead).at(-1)?.includes("Ask the owner in your last message instead"));
+  server.engine.updateBot(DIRECTOR, { paused: false });
+  const chat = server.engine.startChat({ projectId: bot(lead).projectId, firstMessage: "Hello" }).id;
+  await server.until("the chat", () => server.said(chat).at(-1) === "Hello" && bot(chat).state === "idle");
+  assert.deepEqual(tools, { lead: true, chat: false });
+});
+
 test("the Director speaks to leads only, and can start one over once", async () => {
   const projectId = server.engine.createProject({ name: "Stuck", brief: "" }).id;
   const old = leadOf(projectId);

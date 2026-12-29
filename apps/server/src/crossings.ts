@@ -3,7 +3,7 @@ import type { Database } from "better-sqlite3";
 import { ToolError } from "./bots/tools/tool";
 import type { Cards, Effect } from "./cards";
 import { DIRECTOR_ID } from "./initial";
-import { short, type Ops } from "./ops";
+import { nid, nowIso, short, type Ops } from "./ops";
 import type { Runtime } from "./types";
 
 interface Crossing {
@@ -17,6 +17,8 @@ export interface Crossings {
   askAgent(from: Bot, agentName: string, request: string): Promise<string>;
   /** Carries a request from outside a project to its lead, by the project's name. */
   askProject(from: Bot, projectName: string, request: string): Promise<string>;
+  /** Puts a lead's questions for the owner in the Director's conversation and wakes it. */
+  askDirector(lead: Bot, questions: string): string;
   approved: Effect;
 }
 
@@ -76,6 +78,16 @@ export function createCrossings(ops: Ops, db: Database, cards: Cards, runtime: R
       const project = others.find((entry) => same(projectName, entry.name));
       if (!project) throw new ToolError(`There is no other project called ${projectName}. There is: ${others.map((entry) => entry.name).join(", ") || "none yet"}.`);
       return cross(from, ops.ensureLead(project.id), pairWith(project.id, from), request, [ops.projectById(from.projectId)?.name ?? from.name, project.name]);
+    },
+    askDirector(lead, questions) {
+      const director = ops.botById(DIRECTOR_ID);
+      if (!director || ops.holdReason(director)) throw new ToolError(`${ops.directorName()} cannot run now. Ask the owner in your last message instead.`);
+      const text = `From ${lead.name} in ${ops.projectById(lead.projectId)?.name}: ${questions}`;
+      ops.record("crossing", lead.name, lead.projectId, DIRECTOR_ID, `Asked ${director.name}: ${short(questions, 100)}`);
+      ops.post({ id: nid("m"), kind: "text", threadId: DIRECTOR_ID, author: "bot", botId: lead.id, text, createdAt: nowIso(), streaming: false });
+      // Not a relay: the Director's last message is for the owner, so the answer comes back through its message tool.
+      runtime.deliver(DIRECTOR_ID, `Questions for the owner from the lead ${lead.id}.\n${text}`);
+      return "Sent. The answer comes as a message. Carry on with what does not depend on it. If nothing else is left to do, end your turn.";
     },
     approved(request, data) {
       const { fromId, toId, pair } = data as Crossing;

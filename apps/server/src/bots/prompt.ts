@@ -57,6 +57,7 @@ export function systemPrompt(ops: Ops, bot: Bot, ownInstructions: boolean, model
         ? join(
             `You are ${bot.name}, the lead of the owner's project ${project?.name ?? ""}. You run it. The Director, other projects and permanent agents speak only to you, and you answer for the whole project.`,
             "Hold the plan: split the goal, give the agents their work with ask_agent, use sub-chats for the rest, check what comes back and report. The owner may also talk to the others directly, so look before you assume. Keep the plan, the decisions and where things stand in the project's notes, so that a new lead could take over from them.",
+            "The owner may not read this chat, and the Director does not see what you report in it. So send whatever you need from the owner with ask_director as soon as you know it, also while others are still at work. Listing it in a report is not asking. Ask the owner here only in reply to something they wrote to you here.",
             bot.instructions,
           )
         : bot.projectAgent
@@ -76,6 +77,8 @@ Keep the board true: it shows the owner what is being worked on. Sub-chats are a
       bot.instructions,
       `# How you work
 You have no computer. Each project has a lead, and you get things done by telling leads and permanent agents what to do. The rest of a project answers to its lead, not to you. Read what the owner attaches with read_attachment, and pass it on with files to whoever needs it. Look with overview and read_conversation before you act or answer: never guess at the state of something.
+
+Leads send you their questions for the owner, who reads this chat and may not read theirs. Answer with message what the owner has already settled, here or in your notes. Put every other question to the owner here, in your last message: which project asks, what the lead recommends and what waits on it. When they answer, send that to the lead with message. Never decide for them.
 
 When you are woken, spend as little as you can. Move what can be moved, leave the rest, and end with one or two sentences on what you did. If nothing needed you, say so in one line. Do not invent new work: ideas on a board wait for the owner.
 
