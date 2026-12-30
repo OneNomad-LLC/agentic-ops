@@ -1,4 +1,4 @@
-import type { Bot, DirectorLogEntry, Project } from "@agentic-ops/shared";
+import type { Bot, DirectorLogEntry, OpsEvent, Project } from "@agentic-ops/shared";
 import type { Database } from "better-sqlite3";
 import { DIRECTOR_ID } from "./initial";
 import { pingsGuarded } from "./limits";
@@ -27,6 +27,15 @@ interface Finding {
   brief?: string;
 }
 
+/** Something that has just begun to need the owner. */
+interface Need {
+  subject: Subject;
+  /** For the owner, in the log. */
+  reason: string;
+  /** For the Director. */
+  brief: string;
+}
+
 export function createDirector(ops: Ops, db: Database, runtime: Runtime): Director {
   db.exec("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
   const readSeen = db.prepare("SELECT value FROM settings WHERE key = 'director_seen'");
@@ -36,13 +45,13 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
 
   const log = (entry: Finding["entry"]) => ops.emit({ type: "director_log", entry: { id: nid("dl"), at: nowIso(), ...entry } });
 
-  function inFocus(subject: Subject): boolean {
+  function inScope(subject: Subject): boolean {
     const { scope, scopeProjectIds } = snap().director.settings;
-    if (isBot(subject) ? subject.archivedAt : subject.status !== "active") return false;
     if (scope === "pinned") return subject.pinned;
     if (scope === "custom") return !isBot(subject) && scopeProjectIds.includes(subject.id);
     return true;
   }
+  const inFocus = (subject: Subject) => (isBot(subject) ? !subject.archivedAt : subject.status === "active") && inScope(subject);
 
   const lastSaid = (botId: string) => snap().threads.findLast((m) => m.threadId === botId && m.kind === "text");
 
@@ -68,7 +77,7 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
 
   function describe(bot: Bot): string {
     const last = lastSaid(bot.id);
-    const state = bot.state === "blocked" ? `blocked, ${bot.currentAction ?? "no reason given"}` : "idle";
+    const state = bot.state === "blocked" || bot.state === "waiting" ? `${bot.state}, ${bot.currentAction ?? "no reason given"}` : "idle";
     const said = last?.kind === "text" ? ` It last said: "${short(last.text.replace(/\s+/g, " "), 400)}"` : "";
     return `- ${ops.isLead(bot) ? "lead" : bot.projectAgent ? "agent" : bot.kind} ${bot.id} "${bot.name}" (${state}).${said}`;
   }
@@ -110,6 +119,55 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
 
   const survey = () =>
     [...snap().projects.filter(inFocus), ...snap().bots.filter((b) => b.kind === "agent" && inFocus(b))].flatMap((subject) => examine(subject) ?? []);
+
+  const knownCards = new Set(snap().cards.map((card) => card.id));
+  const waitingItems = new Set(snap().workItems.filter((item) => item.status === "waiting").map((item) => item.id));
+  /** Why each bot is blocked, kept until it gets through a turn, so that retrying one that fails again does not go round in circles. */
+  const blockedBy = new Map(snap().bots.filter((bot) => bot.state === "blocked").map((bot) => [bot.id, bot.currentAction]));
+
+  /** The same things the app shows as waiting on the owner or blocked, each as it begins. */
+  function needIn(event: OpsEvent): Need | null {
+    const placeOf = (bot: Bot): Subject => ops.projectById(bot.projectId) ?? ops.botById(bot.parentId) ?? bot;
+    if (event.type === "card_upsert") {
+      const { card } = event;
+      if (card.status !== "pending" || knownCards.has(card.id)) return null;
+      knownCards.add(card.id);
+      const asker = ops.botById(card.raisedById ?? card.botId);
+      if (!asker || asker.id === DIRECTOR_ID) return null;
+      return { subject: placeOf(asker), reason: `"${card.title}" needs you. Left the card with you.`, brief: `An approval card from ${asker.name}, in the chat of ${ops.botById(card.botId)?.name}: "${card.title}". ${card.summary}` };
+    }
+    if (event.type === "bot_state") {
+      const { botId, state, currentAction } = event;
+      const known = state === "blocked" && blockedBy.get(botId) === currentAction;
+      if (state === "blocked") blockedBy.set(botId, currentAction);
+      if (state === "waiting" || (state === "idle" && !currentAction)) blockedBy.delete(botId);
+      const bot = ops.botById(botId);
+      if (!bot || bot.id === DIRECTOR_ID || known || (state !== "waiting" && state !== "blocked")) return null;
+      // The card has woken it already, and a limit lifts by itself.
+      if (currentAction === "Waiting for your approval" || /^Waiting for the (limit|plan) /.test(currentAction ?? "")) return null;
+      return { subject: placeOf(bot), reason: `${bot.name}: ${currentAction ?? "see its chat"}`, brief: describe({ ...bot, state, currentAction }) };
+    }
+    if (event.type === "work_item_upsert") {
+      const { item } = event;
+      if (item.status !== "waiting") waitingItems.delete(item.id);
+      if (item.status !== "waiting" || waitingItems.has(item.id)) return null;
+      waitingItems.add(item.id);
+      const subject = ops.projectById(item.projectId) ?? ops.botById(item.assigneeId);
+      return subject ? { subject, reason: `"${item.title}" is waiting on you.`, brief: `The board item ${item.id} "${item.title}" was moved to waiting on the owner.` } : null;
+    }
+    return null;
+  }
+
+  const unwatch = ops.watch((events) => {
+    for (const event of events) {
+      const need = needIn(event);
+      if (!need || !snap().director.settings.enabled || !inScope(need.subject)) continue;
+      const { subject, reason, brief } = need;
+      log({ subject: subject.name, action: "escalated", reason });
+      ops.eventMessage(DIRECTOR_ID, `${subject.name}: ${reason}`, "warn");
+      runtime.deliver(DIRECTOR_ID, `<needs-owner>\n${isBot(subject) ? subject.name : `In the project "${subject.name}" (${subject.id})`}:\n${brief}\n</needs-owner>`);
+    }
+  });
 
   function setStatus(patch: Partial<ReturnType<typeof snap>["director"]["status"]>) {
     ops.emit({ type: "director_status", status: { ...snap().director.status, ...patch } });
@@ -164,6 +222,9 @@ export function createDirector(ops: Ops, db: Database, runtime: Runtime): Direct
     },
     wake,
     reschedule,
-    close: () => clearTimeout(timer),
+    close() {
+      unwatch();
+      clearTimeout(timer);
+    },
   };
 }

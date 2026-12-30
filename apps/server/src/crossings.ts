@@ -17,8 +17,8 @@ export interface Crossings {
   askAgent(from: Bot, agentName: string, request: string): Promise<string>;
   /** Carries a request from outside a project to its lead, by the project's name. */
   askProject(from: Bot, projectName: string, request: string): Promise<string>;
-  /** Puts a lead's questions for the owner in the Director's conversation and wakes it. */
-  askDirector(lead: Bot, questions: string): string;
+  /** Puts a lead's question or update for the owner in the Director's conversation and wakes it. */
+  tellDirector(lead: Bot, kind: "question" | "update", said: string): string;
   approved: Effect;
 }
 
@@ -79,15 +79,15 @@ export function createCrossings(ops: Ops, db: Database, cards: Cards, runtime: R
       if (!project) throw new ToolError(`There is no other project called ${projectName}. There is: ${others.map((entry) => entry.name).join(", ") || "none yet"}.`);
       return cross(from, ops.ensureLead(project.id), pairWith(project.id, from), request, [ops.projectById(from.projectId)?.name ?? from.name, project.name]);
     },
-    askDirector(lead, questions) {
+    tellDirector(lead, kind, said) {
       const director = ops.botById(DIRECTOR_ID);
-      if (!director || ops.holdReason(director)) throw new ToolError(`${ops.directorName()} cannot run now. Ask the owner in your last message instead.`);
-      const text = `From ${lead.name} in ${ops.projectById(lead.projectId)?.name}: ${questions}`;
-      ops.record("crossing", lead.name, lead.projectId, DIRECTOR_ID, `Asked ${director.name}: ${short(questions, 100)}`);
+      if (!director || ops.holdReason(director)) throw new ToolError(`${ops.directorName()} cannot run now. Tell the owner in your last message instead.`);
+      const text = `From ${lead.name} in ${ops.projectById(lead.projectId)?.name}: ${said}`;
+      ops.record("crossing", lead.name, lead.projectId, DIRECTOR_ID, `${kind === "question" ? "Asked" : "Updated"} ${director.name}: ${short(said, 100)}`);
       ops.post({ id: nid("m"), kind: "text", threadId: DIRECTOR_ID, author: "bot", botId: lead.id, text, createdAt: nowIso(), streaming: false });
       // Not a relay: the Director's last message is for the owner, so the answer comes back through its message tool.
-      runtime.deliver(DIRECTOR_ID, `Questions for the owner from the lead ${lead.id}.\n${text}`);
-      return "Sent. The answer comes as a message. Carry on with what does not depend on it. If nothing else is left to do, end your turn.";
+      runtime.deliver(DIRECTOR_ID, `<from-lead id="${lead.id}" kind="${kind}">\n${text}\n</from-lead>`);
+      return `Sent. ${kind === "question" ? "The answer comes as a message. Carry on with what does not depend on it." : "Carry on."} If nothing else is left to do, end your turn.`;
     },
     approved(request, data) {
       const { fromId, toId, pair } = data as Crossing;

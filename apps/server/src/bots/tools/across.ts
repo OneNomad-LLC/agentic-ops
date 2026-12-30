@@ -21,16 +21,19 @@ export function acrossTools(ops: Ops, crossings: Crossings, bot: Bot): BotTool[]
     run: (from, { agent, request: text }) => crossings.askAgent(from, agent, text),
   });
   if (bot.kind === "subchat" || (bot.projectId && !ops.isLead(bot))) return [askAgent];
-  const askDirector = defineTool({
-    name: "ask_director",
-    description: "Send the Director what you need from the owner: a decision, a go-ahead, a preference or a fact only they know. It answers what they have already settled, asks them the rest and sends you the answer.",
-    input: { questions: z.string().min(1).max(8000).describe("Each question so that it stands on its own, with what you recommend, what waits on it and what you do meanwhile") },
-    view: ({ questions }) => ({ name: "message", summary: `Asked ${ops.directorName()}`, input: questions }),
-    run: (lead, { questions }) => crossings.askDirector(lead, questions),
+  const tellDirector = defineTool({
+    name: "tell_director",
+    description: "Reach the owner through the Director. A question is anything you need from them: a decision, a go-ahead, a preference or a fact only they know. The Director answers what they have already settled, asks them the rest and sends you the answer. An update is news they would want now: a milestone, a first result, a problem or a change of plan.",
+    input: {
+      kind: z.enum(["question", "update"]),
+      text: z.string().min(1).max(8000).describe("Written so that it stands on its own. For a question, add what you recommend, what waits on it and what you do meanwhile. For an update, a few lines, and which files you showed in your chat"),
+    },
+    view: ({ kind, text }) => ({ name: "message", summary: `${kind === "question" ? "Asked" : "Updated"} ${ops.directorName()}`, input: text }),
+    run: (lead, { kind, text }) => crossings.tellDirector(lead, kind, text),
   });
   return [
     askAgent,
-    ...(bot.projectId ? [askDirector] : []),
+    ...(bot.projectId ? [tellDirector] : []),
     defineTool({
       name: "ask_project",
       description: `Ask ${bot.projectId ? "another" : "one"} of the owner's projects for something. It goes to the project's lead, who speaks for it, gives its agents their work and hires new ones. The owner approves the first request to each project.`,

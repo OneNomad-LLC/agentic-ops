@@ -194,16 +194,17 @@ test("two projects ask each other through their leads, approved once for both wa
   assert.equal(pending().length, 0);
 });
 
-test("a lead's question reaches the owner through the Director, and the answer goes back", async () => {
+test("a lead's questions and updates reach the owner through the Director, and the answer goes back", async () => {
   const lead = leadOf(server.engine.createProject({ name: "Engine", brief: "" }).id);
   const tools: Record<string, boolean> = {};
   answer = (request) => {
     if (!isDirector(request)) {
-      tools[request.system.includes("the lead of the owner's project Engine") ? "lead" : "chat"] = request.tools.some((name) => name.endsWith("ask_director"));
-      if (request.last === "Build it") return { tool: "ask_director", input: { questions: "May I use the log library? I recommend yes." } };
+      tools[request.system.includes("the lead of the owner's project Engine") ? "lead" : "chat"] = request.tools.some((name) => name.endsWith("tell_director"));
+      if (request.last === "Build it") return { tool: "tell_director", input: { kind: "question", text: "May I use the log library? I recommend yes." } };
+      if (request.last === "Draw it") return { tool: "tell_director", input: { kind: "update", text: "The first picture is there." } };
       return { text: request.last };
     }
-    if (request.last.startsWith("Questions for the owner")) return { text: `Engine asks: ${request.last}` };
+    if (request.last.includes('kind="question"')) return { text: `Engine asks: ${request.last}` };
     if (request.last === "Yes") return { tool: "message", input: { id: lead, text: "The owner says yes.", kind: "unblocked", reason: "Answered." } };
     return { text: request.last };
   };
@@ -216,13 +217,69 @@ test("a lead's question reaches the owner through the Director, and the answer g
   server.engine.sendMessage(DIRECTOR, "Yes");
   await server.until("the lead to hear", () => server.said(lead).at(-1)?.endsWith("The owner says yes.") && bot(lead).state === "idle");
 
+  server.engine.sendMessage(lead, "Draw it");
+  await server.until("the Director to wake on the update", () => server.said(DIRECTOR).at(-1)?.includes('kind="update"') && bot(DIRECTOR).state === "idle");
+  assert.ok(server.said(DIRECTOR).includes("From Lead in Engine: The first picture is there."));
+  await server.until("the lead to carry on", () => server.said(lead).at(-1)?.startsWith("Sent. Carry on.") && bot(lead).state === "idle");
+
   server.engine.updateBot(DIRECTOR, { paused: true });
   server.engine.sendMessage(lead, "Build it");
-  await server.until("the refusal", () => server.said(lead).at(-1)?.includes("Ask the owner in your last message instead"));
+  await server.until("the refusal", () => server.said(lead).at(-1)?.includes("Tell the owner in your last message instead"));
   server.engine.updateBot(DIRECTOR, { paused: false });
   const chat = server.engine.startChat({ projectId: bot(lead).projectId, firstMessage: "Hello" }).id;
   await server.until("the chat", () => server.said(chat).at(-1) === "Hello" && bot(chat).state === "idle");
   assert.deepEqual(tools, { lead: true, chat: false });
+});
+
+test("whatever begins to need the owner wakes the Director, once", async () => {
+  const projectId = server.engine.createProject({ name: "Shop", brief: "" }).id;
+  const lead = leadOf(projectId);
+  const heard: string[] = [];
+  answer = (request) => {
+    if (isDirector(request)) return heard.push(request.last), { text: "Noted." };
+    if (request.last === "Hire") return { tool: "propose_agent", input: { name: "Tess", title: "Tester", instructions: "Test.", reason: "The plan needs one." } };
+    if (request.last.endsWith("Sign in")) return { tool: "hand_over_screen", input: { reason: "Sign in to the shop" } };
+    // After a turn that failed, what was said then comes along with the next message.
+    if (request.last.endsWith("Fail")) return { status: 400, error: "invalid_request_error" };
+    return { text: "Fine." };
+  };
+  const rests = (state: string) => server.until(`the lead to be ${state}`, () => bot(lead).state === state && bot(DIRECTOR).state === "idle", 15_000);
+  const tell = async (text: string, state: string) => {
+    const turns = server.snap().threads.filter((message) => message.threadId === lead).length;
+    server.engine.sendMessage(lead, text);
+    await server.until("the lead to start", () => server.snap().threads.filter((message) => message.threadId === lead).length > turns + 1 || bot(lead).state === "thinking");
+    await rests(state);
+  };
+
+  await tell("Hire", "waiting");
+  assert.equal(heard.length, 1, "the card wakes it, and the lead that waits for the card does not do so again");
+  assert.match(heard[0]!, /the project "Shop" [\s\S]*approval card from Lead[\s\S]*Create the agent Tess in Shop[\s\S]*The plan needs one/);
+  server.engine.decideCard(pending()[0]!.id, "rejected");
+  await rests("idle");
+
+  await tell("Sign in", "waiting");
+  assert.equal(heard.length, 2);
+  assert.match(heard[1]!, /waiting, Sign in to the shop/);
+
+  await tell("Fail", "blocked");
+  await tell("Fail", "blocked");
+  assert.equal(heard.length, 3, "failing again right after is not news");
+  assert.match(heard[2]!, /blocked, Stopped by an error/);
+  await tell("Better", "idle");
+  await tell("Fail", "blocked");
+  assert.equal(heard.length, 4);
+
+  server.engine.addWorkItem({ projectId, assigneeId: null, title: "Pick a name" });
+  const item = server.snap().workItems.find((entry) => entry.title === "Pick a name")!;
+  server.engine.moveWorkItem(item.id, "waiting");
+  await server.until("the board to wake it", () => heard.length === 5 && bot(DIRECTOR).state === "idle");
+  assert.match(heard[4]!, /"Pick a name" was moved to waiting on the owner/);
+  assert.equal(server.snap().directorLog.filter((entry) => entry.subject === "Shop" && entry.action === "escalated").length, 5);
+
+  server.engine.updateDirectorSettings({ enabled: false });
+  await tell("Sign in", "waiting");
+  assert.equal(heard.length, 5, "it is left alone while it is off");
+  server.engine.updateDirectorSettings({ enabled: true });
 });
 
 test("the Director speaks to leads only, and can start one over once", async () => {
@@ -241,7 +298,8 @@ test("the Director speaks to leads only, and can start one over once", async () 
       return { text: request.last };
     }
     if (request.last === "Tell the chat") return { tool: "message", input: { id: chat, text: "Go on.", kind: "nudged", reason: "x" } };
-    if (request.last === "Start it over") return { tool: "restart_lead", input: { project_id: projectId, first_message: "Finish the page.", reason: "It repeats itself." } };
+    // The card can wake it at the same time, and then both are in one message.
+    if (request.last.endsWith("Start it over")) return { tool: "restart_lead", input: { project_id: projectId, first_message: "Finish the page.", reason: "It repeats itself." } };
     return { text: request.last };
   };
   server.engine.setBotArchived(old, true);
