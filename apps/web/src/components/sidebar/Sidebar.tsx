@@ -45,6 +45,8 @@ interface NavRowProps {
   label: string;
   active: boolean;
   onClick: () => void;
+  /** How many wait on the owner. */
+  pending?: number;
   /** Shows a + on hover that starts a new one of these. */
   onAdd?: () => void;
   addLabel?: string;
@@ -63,7 +65,7 @@ function AddButton({ onAdd, label }: { onAdd: () => void; label?: string }) {
   );
 }
 
-function NavRow({ icon: Icon, label, active, onClick, onAdd, addLabel }: NavRowProps) {
+function NavRow({ icon: Icon, label, active, onClick, pending = 0, onAdd, addLabel }: NavRowProps) {
   return (
     <div className="group relative">
       <button
@@ -75,6 +77,7 @@ function NavRow({ icon: Icon, label, active, onClick, onAdd, addLabel }: NavRowP
       >
         <Icon className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{label}</span>
+        {pending > 0 && <span className="shrink-0 rounded-full bg-warn-bg px-1.5 text-[10.5px] font-medium tabular-nums text-warn-ink">{pending}</span>}
       </button>
       {onAdd && <AddButton onAdd={onAdd} label={addLabel} />}
     </div>
@@ -340,21 +343,6 @@ export function Sidebar() {
         >
           {stopped ? <Play className="h-4 w-4 fill-current" /> : <Square className="h-4 w-4 fill-current" />}
         </button>
-        <button
-          onClick={() => setView({ kind: "inbox" })}
-          title={pending.length ? `Needs you: ${pending.length} waiting` : "Needs you"}
-          className={cn(
-            "relative rounded-lg p-1.5",
-            view.kind === "inbox" ? "bg-accent-soft text-accent-ink" : "text-ink-faint hover:bg-hover hover:text-ink",
-          )}
-        >
-          <Bell className="h-4 w-4" />
-          {pending.length > 0 && (
-            <span className="absolute -right-1 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-warn-bg px-0.5 text-[9.5px] font-semibold tabular-nums text-warn-ink">
-              {pending.length}
-            </span>
-          )}
-        </button>
       </div>
 
       {stopped && (
@@ -377,6 +365,13 @@ export function Sidebar() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <div className="pt-2">
+          <NavRow
+            icon={Bell}
+            label="Needs you"
+            active={view.kind === "inbox"}
+            onClick={() => setView({ kind: "inbox" })}
+            pending={pending.length}
+          />
           <NavRow
             icon={SquarePen}
             label="New chat"

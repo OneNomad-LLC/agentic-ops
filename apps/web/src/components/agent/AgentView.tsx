@@ -5,6 +5,7 @@ import { agentMenu } from "../../lib/menus";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { backend } from "../../state/backend";
 import { AGENT_TABS, useUi, type AgentTab } from "../../state/ui";
+import { CardStrip } from "../chat/CardStrip";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
 import { GoalStrip } from "../chat/GoalStrip";
@@ -37,6 +38,7 @@ function Conversation({ snap, agent }: { snap: Snapshot; agent: Bot }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <ChatThread key={`${agent.id}-thread`} bot={agent} messages={messages} cards={snap.cards} bots={snap.bots} />
       <GoalStrip bot={agent} />
+      <CardStrip snap={snap} bot={agent} />
       {!agent.archivedAt && <Composer key={`${agent.id}-composer`} bot={agent} disabledReason={reason} />}
     </div>
   );

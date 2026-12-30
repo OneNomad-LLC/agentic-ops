@@ -11,6 +11,7 @@ import { useUi, type DirectorTab } from "../../state/ui";
 import { BotTile } from "../common/BotTile";
 import { btnCls } from "../common/ui";
 import { StateBadge } from "../common/StateBadge";
+import { CardStrip } from "../chat/CardStrip";
 import { ChatThread } from "../chat/ChatThread";
 import { Composer } from "../chat/Composer";
 import { DirectorSettings, NextPing } from "./DirectorSettings";
@@ -104,6 +105,7 @@ export function DirectorView({ tab = "chat" }: { tab?: DirectorTab }) {
 
         <Tabs.Content value="chat" className="flex min-h-0 flex-1 flex-col outline-none">
           <ChatThread bot={director} messages={messages} cards={snap.cards} bots={snap.bots} />
+          <CardStrip snap={snap} bot={director} />
           <Composer bot={director} />
         </Tabs.Content>
 

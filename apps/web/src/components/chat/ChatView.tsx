@@ -14,6 +14,7 @@ import { MoreMenu, RightClick } from "../common/Menu";
 import { ComputerButton } from "../computer/ComputerButton";
 import { StateBadge, StateDot } from "../common/StateBadge";
 import { btnCls, Empty, LeadBadge, Panel, SectionTitle } from "../common/ui";
+import { CardStrip } from "./CardStrip";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { GoalStrip } from "./GoalStrip";
@@ -74,6 +75,7 @@ function Conversation({ snap, chat, live }: { snap: Snapshot; chat: Bot; live: B
       <ChatThread key={`${chat.id}-thread`} bot={chat} messages={messages} cards={snap.cards} bots={snap.bots} />
       {live.length > 0 && <LiveStrip live={live} />}
       <GoalStrip bot={chat} />
+      <CardStrip snap={snap} bot={chat} />
       {chat.archivedAt ? (
         <div className="flex items-center gap-3 border-t border-line bg-panel px-5 py-3 text-[12.5px] text-ink-soft">
           <span className="flex-1">Archived and read-only</span>
