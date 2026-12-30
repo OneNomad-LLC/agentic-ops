@@ -6,7 +6,7 @@ import { finished } from "node:stream/promises";
 import type { Bot, Snapshot } from "@agentic-ops/shared";
 import type { Machines } from "../machines";
 import type { Store } from "../types";
-import { SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "@agentic-ops/sandbox";
+import { DIRECT, SandboxError, type ExecOptions, type SandboxDriver, type SandboxSpec } from "@agentic-ops/sandbox";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** Kept from each end of a long output, so one command cannot fill the server's memory. */
@@ -43,6 +43,8 @@ export interface Computers {
   runIn(folder: Folder, argv: string[], options?: CommandOptions): Promise<CommandResult>;
   /** Runs a shell command there, and stops it when the signal fires. */
   shell(botId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
+  /** Runs a command on the owner's machine itself, in the folder that the bot's project is linked to. The desktop app there refuses unless the owner allowed it. */
+  shellDirect(botId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
   /** Runs a program in the separate computer that holds a folder the owner linked for an agent. It works in /workspace there. */
   runInLinked(folderId: string, argv: string[], options?: CommandOptions): Promise<CommandResult>;
   shellInLinked(folderId: string, command: string, seconds: number, signal?: AbortSignal): Promise<CommandResult>;
@@ -227,6 +229,11 @@ export function createComputers(store: Store, driver: SandboxDriver, dataDir: st
       await screenPort(botId);
     },
     shell: async (botId, command, seconds, signal) => shell(keyOf(findBot(botId)), command, seconds, signal, { OPS_SCREEN: botId }),
+    async shellDirect(botId, command, seconds, signal) {
+      const key = keyOf(findBot(botId));
+      if (!projectOf(key)?.localDirect) throw new SandboxError("The owner has not allowed commands on their computer itself for this project.");
+      return exec(key, [DIRECT, String(seconds), command], { signal });
+    },
     runInLinked: async (folderId, argv, options) => exec(linkedKey(folderId), argv, options),
     shellInLinked: async (folderId, command, seconds, signal) => shell(linkedKey(folderId), command, seconds, signal),
     async exclusive(botId, path, work) {

@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { connect as connectTo } from "node:net";
 import { Readable } from "node:stream";
-import { createLink, SandboxError, serveDriver, type Link, type SandboxDriver, type SandboxProcess } from "@agentic-ops/sandbox";
+import { createLink, DIRECT, SandboxError, serveDriver, type Link, type SandboxDriver, type SandboxProcess } from "@agentic-ops/sandbox";
 import WebSocket from "ws";
+import { runDirect } from "./direct";
 
 /** The same word as in the server's relays.ts. */
 const MODEL_SERVER = "model-server";
@@ -22,9 +23,11 @@ export interface Folder {
   /** The permanent agent that may use it. */
   agentId?: string;
   readOnly?: boolean;
+  /** Whether the project's bots may also run commands on this computer itself, as its owner. */
+  direct?: boolean;
 }
 
-/** Folders the owner picked on this computer. The server can name an id, never a folder, and cannot make one writable. */
+/** Folders the owner picked on this computer. The server can name an id, never a folder, and cannot make one writable or direct. */
 export interface Folders {
   all(): Folder[];
   put(folder: Folder): void;
@@ -133,6 +136,15 @@ export function startMachine({ server, id, name = machineName(), folders, driver
     return { stdin: socket, stdout: socket, stderr: Readable.from([]), kill: () => socket.destroy(), once: (event: "error" | "close", listener: (value: never) => void) => socket.once(event, () => listener((event === "close" ? 0 : new Error("Nothing answers there.")) as never)) };
   }
 
+  /** Runs a command here, outside any sandbox. It starts in the folder, but nothing keeps it there. */
+  function direct(id: string, [seconds, command]: string[]): SandboxProcess {
+    const entry = held(id);
+    if (!entry?.direct) throw new SandboxError("The owner has not allowed commands on this computer itself for that folder.");
+    if (!existsSync(entry.folder)) throw new SandboxError(`${entry.folder} is not there. It may have been moved, or be on a drive that is not connected.`);
+    if (!command || !(Number(seconds) > 0)) throw new SandboxError("There is nothing to run.");
+    return runDirect(entry.folder, command, Number(seconds));
+  }
+
   const retry = () => {
     clearTimeout(timer);
     if (resting) return;
@@ -154,7 +166,11 @@ export function startMachine({ server, id, name = machineName(), folders, driver
     socket = ws;
     const mine = createLink(ws, {
       call: (op, args) => (op === "forget" ? forget(String(args[0])) : sandboxes.call(op, args)),
-      spawn: (args) => (args[0] === MODEL_SERVER ? dial(Number(args[1])) : sandboxes.spawn!(args)),
+      spawn(args) {
+        if (args[0] === MODEL_SERVER) return dial(Number(args[1]));
+        const [id, argv] = args;
+        return Array.isArray(argv) && argv[0] === DIRECT ? direct(String(id), argv.slice(1).map(String)) : sandboxes.spawn!(args);
+      },
     });
     let heard = true;
     const pulse = setInterval(() => {
@@ -198,9 +214,9 @@ export function startMachine({ server, id, name = machineName(), folders, driver
   return {
     id,
     /** Moves a project's work to a folder here. */
-    async link(projectId: string, folder: string) {
+    async link(projectId: string, folder: string, direct = false) {
       if (link) await forget(projectId);
-      await offer({ id: projectId, folder });
+      await offer({ id: projectId, folder, direct });
     },
     /** Lets a permanent agent use a folder here, next to its own computer. */
     share: (agentId: string, folder: string, readOnly: boolean) => offer({ id: `fl_${randomBytes(9).toString("base64url")}`, folder, agentId, readOnly }),

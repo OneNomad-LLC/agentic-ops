@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createDockerDriver, type SandboxDriver } from "@agentic-ops/sandbox";
+import { createDockerDriver, DIRECT, type SandboxDriver } from "@agentic-ops/sandbox";
 import { WebSocketServer } from "ws";
 import { startMachine, type Folder } from "../../desktop/src/machine";
 import { findModels } from "../../desktop/src/models";
@@ -46,7 +46,9 @@ after(async () => {
   await server.close();
 });
 
-function laptop(folders: Folder[] = [], ports: number[] = []) {
+const dockerDriver = () => createDockerDriver({ image, runtime: null, memory: "1g", cpus: "2", resolvConf: fileURLToPath(new URL("../../../infra/sandbox/resolv.conf", import.meta.url)) });
+
+function laptop(folders: Folder[] = [], ports: number[] = [], driver = dockerDriver()) {
   const online: boolean[] = [];
   const machine = startMachine({
     server: `http://127.0.0.1:${(door.address() as AddressInfo).port}`,
@@ -57,7 +59,7 @@ function laptop(folders: Folder[] = [], ports: number[] = []) {
       put: (folder) => void folders.push(folder),
       drop: (id) => void folders.splice(0, folders.length, ...folders.filter((entry) => entry.id !== id)),
     },
-    driver: createDockerDriver({ image, runtime: null, memory: "1g", cpus: "2", resolvConf: fileURLToPath(new URL("../../../infra/sandbox/resolv.conf", import.meta.url)) }),
+    driver,
     cookie: async () => "session=test",
     modelPorts: () => ports,
     ready: async () => true,
@@ -243,6 +245,58 @@ test("a folder that Docker is kept from opening is not linked", async (t) => {
   assert.deepEqual([kept.length, server.snap().agentFolders.length], [0, 0]);
   allow();
   await server.until("the computer that came too late to be deleted", () => removed.length === 1);
+});
+
+test("a project's bots run commands on the laptop itself only when its owner allowed that there", async (t) => {
+  const folder = mkdtempSync(join(realpathSync(tmpdir()), "agentic-ops-direct-"));
+  // Nothing in this test needs the Linux computer, so it only says that it is there.
+  const nothing = { ensure: async () => {}, run: async () => Buffer.from(""), list: async () => [], spawn: () => spawn(process.execPath, ["-e", "process.exit(124)"]) } as unknown as SandboxDriver;
+  const { machine, online } = laptop([], [], nothing);
+  t.after(() => machine.close());
+  await server.until("the laptop", () => online.at(-1));
+  const project = server.engine.createProject({ name: "Engine", brief: "" });
+  const place = () => server.snap().projects.find((entry) => entry.id === project.id)!;
+  const offered: boolean[] = [];
+  const script = "const fs = require('fs'); fs.writeFileSync('made.txt', 'here'); console.log('on the laptop'); process.exit(3)";
+  answer = ({ last, tools }) => {
+    offered.push(tools.some((name) => name.endsWith("owner_computer_shell")));
+    return last === "Test it" ? { tool: "owner_computer_shell", input: { command: `node -e "${script}"`, description: "Testing" } } : { text: `I got ${last}` };
+  };
+
+  await machine.link(project.id, folder);
+  assert.equal(place().localDirect, false);
+  const chat = server.engine.startChat({ projectId: project.id, firstMessage: "Hello" });
+  await server.until("an answer", () => server.said(chat.id).length === 2);
+  assert.deepEqual([...new Set(offered.splice(0))], [false]);
+  const asked = server.machines.driverFor({ id: "mc_test_laptop", name: "Laptop" }).spawn(project.id, [DIRECT, "5", "node -v"]);
+  assert.match(await new Promise<string>((done) => asked.once("error", ({ message }) => done(message))), /not allowed/, "the server cannot allow it");
+
+  await machine.link(project.id, folder, true);
+  assert.equal(place().localDirect, true);
+  server.engine.sendMessage(chat.id, "Test it");
+  await server.until("the test", () => server.said(chat.id).length === 4);
+  assert.match(server.said(chat.id)[3]!, /on the laptop\s+Exit code 3/);
+  assert.equal(readFileSync(join(folder, "made.txt"), "utf8"), "here");
+  assert.deepEqual([...new Set(offered)], [true]);
+
+  assert.equal((await server.computers.shellDirect(chat.id, 'node -e "setTimeout(() => {}, 60000)"', 1)).code, 124);
+  const stop = new AbortController();
+  const long = server.computers.shellDirect(chat.id, `node -e "require('fs').writeFileSync('pid.txt', String(process.pid)); setTimeout(() => {}, 60000)"`, 60, stop.signal);
+  const pid = () => (existsSync(join(folder, "pid.txt")) ? Number(readFileSync(join(folder, "pid.txt"), "utf8")) : 0);
+  await server.until("the long command", pid);
+  stop.abort();
+  await assert.rejects(long);
+  await server.until("it to be stopped with what it started", () => {
+    try {
+      return !process.kill(pid(), 0);
+    } catch {
+      return true;
+    }
+  });
+
+  server.engine.unlinkFolder(project.id);
+  assert.equal(place().localDirect, false);
+  await assert.rejects(server.computers.shellDirect(chat.id, "node -v", 5), /not allowed/);
 });
 
 test("the desktop app keeps private folders out of reach", () => {

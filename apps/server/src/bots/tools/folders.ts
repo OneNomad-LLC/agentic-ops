@@ -4,6 +4,7 @@ import type { Bot } from "@agentic-ops/shared";
 import { z } from "zod";
 import type { Ops } from "../../ops";
 import type { CommandOptions, CommandResult, Computers } from "../../sandbox/computers";
+import type { Snapshots } from "../snapshots";
 import { inWorkspace, oneLine, shellOutput } from "./computer";
 import { defineTool, ToolError, type BotTool } from "./tool";
 
@@ -87,6 +88,30 @@ export function folderTools(ops: Ops, computers: Computers, bot: Bot): BotTool[]
         const [from, to] = direction === "to_my_computer" ? [there, here] : [here, there];
         await copy(from, inWorkspace(path), to, inWorkspace(into), signal);
         return `Copied it to ${posix.join(inWorkspace(into), posix.basename(inWorkspace(path)))}${direction === "to_my_computer" ? " on your computer" : ` in ${name}`}.`;
+      },
+    }),
+  ];
+}
+
+/** For a project in a folder on the owner's own computer, when the owner lets its bots run commands on that computer itself. */
+export function directTools(ops: Ops, computers: Computers, snapshots: Pick<Snapshots, "during">, bot: Bot): BotTool[] {
+  const { localDirect, localMachine, localFolder } = ops.projectById(bot.projectId) ?? {};
+  if (!localDirect || !localMachine) return [];
+  const system = ops.snap().machines.find(({ id }) => id === localMachine.id)?.system ?? "their system";
+  return [
+    defineTool({
+      name: "owner_computer_shell",
+      description: `Run a command directly on ${localMachine.name}, the owner's own computer, in ${system === "Windows" ? "Windows PowerShell 5.1" : `their login shell on ${system}`}. It starts in ${localFolder}, which is the same folder as your /workspace: read and edit files there as usual, and use this for git, to install the project's dependencies, and to build, test and run it with the owner's own programs and graphics card. Do not install dependencies or commit with bash in this folder: what it installs is for Linux and breaks what is here, and its git can take the line endings of another system for changes. It is not a sandbox. It runs as the owner, on the computer they use, and there is no undo: stay in the project's folder, leave their other files, programs and settings alone, never look for passwords or keys, and ask first when the work needs more than that. stdout and stderr come back together. To leave a server running, start it as a separate process with its output in a file, and stop it when you are done.`,
+      input: {
+        // Windows takes no longer line than 32,767 characters.
+        command: z.string().min(1).max(20_000),
+        description: z.string().max(200).describe("What it does, in a few plain words the owner will see"),
+        timeout_seconds: z.number().int().min(1).max(600).default(120),
+      },
+      view: ({ command, description }) => ({ name: "shell", summary: `On ${localMachine.name}: ${oneLine(description || command)}`, input: command }),
+      async run(_bot, { command, timeout_seconds }, signal) {
+        const result = await snapshots.during(bot, signal, () => computers.shellDirect(bot.id, command, timeout_seconds, signal));
+        return shellOutput(result, timeout_seconds, computers, bot);
       },
     }),
   ];

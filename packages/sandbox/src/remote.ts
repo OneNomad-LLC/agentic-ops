@@ -1,6 +1,9 @@
 import { connectThrough, type ExecOptions, type SandboxDriver, type SandboxSpec } from "./driver";
 import type { Handlers, Link } from "./link";
 
+/** Not a program: it asks the owner's machine to run a command there itself, outside any sandbox. Its app decides whether that is allowed. */
+export const DIRECT = "ops-direct";
+
 /**
  * A driver whose sandboxes are on the owner's machine. The other side knows a sandbox only by its id, and picks the
  * folder and every setting itself, so nothing sent from here can reach the rest of that machine.

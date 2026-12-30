@@ -124,6 +124,8 @@ export const projectSchema = z.object({
   localFolder: z.string().nullable(),
   localMachine: z.object({ id: z.string(), name: z.string() }).nullable(),
   localOffline: z.boolean(),
+  /** Whether its bots may also run commands on that machine itself, outside their own computer. */
+  localDirect: z.boolean().optional(),
   status: z.enum(projectStatuses),
   paused: z.boolean(),
   pinned: z.boolean(),

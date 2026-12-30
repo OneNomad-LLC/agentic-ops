@@ -12,6 +12,7 @@ const folder = z.object({
   folder: z.string().min(1).max(4000),
   agentId: z.string().max(64).optional(),
   readOnly: z.boolean().optional(),
+  direct: z.boolean().optional(),
 });
 type Given = z.infer<typeof folder>;
 const hello = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), name: z.string().trim().min(1).max(80), system: z.string().max(40).optional(), folders: z.array(folder).max(500) });
@@ -52,7 +53,7 @@ export function createMachines(ops: Ops): Machines {
   const botsOf = (projectId: string) => snap().bots.filter((bot) => bot.projectId === projectId && !bot.archivedAt);
 
   /** Halts the project's work, moves it, and lets it carry on in the new place. */
-  function move(project: Project, to: Pick<Project, "localFolder" | "localMachine" | "localOffline">) {
+  function move(project: Project, to: Pick<Project, "localFolder" | "localMachine" | "localOffline" | "localDirect">) {
     const elsewhere = project.localMachine?.id !== to.localMachine?.id || project.localFolder !== to.localFolder;
     if (elsewhere) freezer.freeze(botsOf(project.id), "Paused");
     emit({ type: "project_upsert", project: { ...project, ...to } });
@@ -63,7 +64,7 @@ export function createMachines(ops: Ops): Machines {
   }
 
   function release(project: Project) {
-    move(project, { localFolder: null, localMachine: null, localOffline: false });
+    move(project, { localFolder: null, localMachine: null, localOffline: false, localDirect: false });
     ops.record("project", "You", project.id, null, `Unlinked ${project.name} from ${project.localFolder ?? "its folder"}`);
   }
 
@@ -108,11 +109,11 @@ export function createMachines(ops: Ops): Machines {
   function join(machine: Machine, given: Given) {
     if (given.agentId) return give(machine, given.agentId, given);
     const { id, name } = machine;
-    const { id: projectId, folder: path } = given;
+    const { id: projectId, folder: path, direct = false } = given;
     const project = projectById(projectId);
     if (!project || project.status === "archived") throw new SandboxError("That project is not there, or is archived.");
-    move(project, { localFolder: path, localMachine: { id, name }, localOffline: false });
-    ops.record("project", "You", projectId, null, `Linked ${project.name} to ${path} on ${name}`);
+    move(project, { localFolder: path, localMachine: { id, name }, localOffline: false, localDirect: direct });
+    ops.record("project", "You", projectId, null, `Linked ${project.name} to ${path} on ${name}${direct ? ", and let its bots run commands on that computer itself" : ""}`);
   }
 
   function goOffline(machine: Machine) {
@@ -138,8 +139,8 @@ export function createMachines(ops: Ops): Machines {
     remember(id, { name, system, online: true });
     const has = new Map(folders.map((entry) => [entry.id, entry]));
     for (const project of linkedTo(id)) {
-      const place = has.get(project.id)?.folder;
-      if (place) move(project, { localFolder: place, localMachine: { id, name }, localOffline: false });
+      const place = has.get(project.id);
+      if (place) move(project, { localFolder: place.folder, localMachine: { id, name }, localOffline: false, localDirect: place.direct ?? false });
       else release(project);
     }
     for (const entry of foldersOn(id)) {

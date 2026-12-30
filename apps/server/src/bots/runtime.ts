@@ -17,7 +17,7 @@ import { deleteSession } from "./sessions";
 import { createSnapshots } from "./snapshots";
 import { startToolServer } from "./tool-server";
 import { computerTools } from "./tools/computer";
-import { folderTools } from "./tools/folders";
+import { directTools, folderTools } from "./tools/folders";
 import { ToolError, type BotTool } from "./tools/tool";
 import { workTools, type Crew } from "./tools/work";
 import { transcribe } from "./transcript";
@@ -73,7 +73,7 @@ export async function createClaudeRuntime(ops: Ops, db: Database, computers: Com
   const instructions = createInstructions(computers);
   const snapshots = createSnapshots(ops, db, computers);
   const onComputer = computerTools(computers, instructions, snapshots);
-  const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...folderTools(ops, computers, bot), ...workTools(ops, crew, bot), ...extraTools(bot)];
+  const toolsFor = (bot: Bot) => [...(bot.kind === "director" ? [] : onComputer), ...folderTools(ops, computers, bot), ...directTools(ops, computers, snapshots, bot), ...workTools(ops, crew, bot), ...extraTools(bot)];
   const toolServer = await startToolServer(ops.botById, toolsFor);
 
   // ---------- sub-chats ----------

@@ -121,8 +121,19 @@ async function prepare() {
 async function linkFolder(projectId: unknown): Promise<Linked> {
   if (typeof projectId !== "string") return {};
   return pickFolder({ title: "Pick the project's folder", message: "Bots in this project will be able to read and change everything in it." }, async (computer, folder) => {
+    const { response } = process.env.AGENTIC_OPS_TEST_FOLDER
+      ? { response: 0 }
+      : await dialog.showMessageBox(window!, {
+          message: `Where may bots run commands for ${basename(folder)}?`,
+          detail: `${folder}\n\nIn a Linux computer: Docker runs it here, and it sees this folder and nothing else of yours.\n\nOn this computer too: bots can also build and test with your own programs and graphics card. Those commands run as you, without asking each time. They can reach everything you can, not only this folder, and Agentic Ops cannot undo them.`,
+          buttons: ["In a Linux computer", "On this computer too", "Cancel"],
+          defaultId: 0,
+          cancelId: 2,
+          noLink: true,
+        });
+    if (response === 2) return false;
     await prepare();
-    await computer.link(projectId, folder);
+    await computer.link(projectId, folder, response === 1);
     return true;
   });
 }

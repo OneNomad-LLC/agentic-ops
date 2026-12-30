@@ -20,8 +20,8 @@ export function FolderSection({ project, readOnly }: { project: Project; readOnl
     setBusy(false);
   }
 
-  const { localFolder, localMachine, localOffline } = project;
-  const detail = localFolder ? `On ${localMachine?.name}${localOffline ? " (offline). Work is waiting for it." : ""}` : desktop ? null : "Link a folder from the desktop app.";
+  const { localFolder, localMachine, localOffline, localDirect } = project;
+  const detail = localFolder ? `On ${localMachine?.name}${localOffline ? " (offline). Work is waiting for it." : localDirect ? ". Bots can also run commands on that computer itself." : ""}` : desktop ? null : "Link a folder from the desktop app.";
 
   return (
     <>
